@@ -33,7 +33,7 @@ export function ForkTodoListCard({
     <div
       data-fork-todo-card="true"
       data-fork-todo-complete={allDone ? "true" : "false"}
-      className="my-1 flex w-full max-w-2xl flex-col gap-2 p-2.5 text-xs"
+      className="my-1 flex w-full flex-col gap-2 p-2.5 text-xs"
     >
       {/* Clickable Header + Progress Bar */}
       <button

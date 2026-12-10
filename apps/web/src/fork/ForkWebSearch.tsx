@@ -314,7 +314,7 @@ export function ForkWebSearch({
       data-fork-web-search="true"
       data-status={data.status}
       data-open={open ? "true" : "false"}
-      className="my-1 flex w-full max-w-2xl flex-col"
+      className="my-1 flex w-full flex-col"
     >
       {/* Compact Pill Trigger */}
       <button

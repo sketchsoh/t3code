@@ -829,9 +829,9 @@ export function ForkCacheDiagnostics({
                 </div>
               </div>
 
-              {/* Navigation Tabs + Live Search */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
-                <div className="flex items-center gap-1">
+              {/* Navigation Tabs + Live Search (fixed height, never jumps across tabs) */}
+              <div className="flex h-9 items-center justify-between gap-2 border-b border-border/50 pb-2">
+                <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     data-fork-filter-tab={activeTab === "tools" ? "active" : "idle"}
@@ -858,26 +858,28 @@ export function ForkCacheDiagnostics({
                   </button>
                 </div>
 
-                {activeTab !== "turns" ? (
-                  <label
-                    data-fork-insp-search="true"
-                    className="flex h-7 w-48 items-center gap-1.5 rounded-md px-2 text-2xs text-muted-foreground"
-                  >
-                    <SearchIcon className="size-3 shrink-0 opacity-70" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Filter tools, paths..."
-                      className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/70"
-                    />
-                  </label>
-                ) : null}
+                <label
+                  data-fork-insp-search="true"
+                  className="flex h-7 w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-2xs text-muted-foreground"
+                >
+                  <SearchIcon className="size-3 shrink-0 opacity-70" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      activeTab === "turns" ? "Filter model, cause..." : "Filter tools, paths..."
+                    }
+                    className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/70"
+                  />
+                </label>
               </div>
 
+              {/* Fixed-height tab viewport so switching tabs never shifts header or buttons */}
+              <div className="flex h-108 flex-col overflow-hidden">
               {/* Tab 1: Tools Breakdown with Proportional Fill Bars */}
               {activeTab === "tools" ? (
-                <div className="flex max-h-96 flex-col gap-1.5 overflow-y-auto pr-1 text-xs">
+                <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1 text-xs">
                   {filteredToolGroups.length === 0 ? (
                     <div className="py-6 text-center text-muted-foreground">
                       No matching tool calls in this context window.
@@ -981,7 +983,7 @@ export function ForkCacheDiagnostics({
 
               {/* Tab 2: Turns & Cache with Visual Growth Timeline */}
               {activeTab === "turns" ? (
-                <div className="flex flex-col gap-2.5">
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
                   <TurnGrowthChart
                     turns={summary.allTurns}
                     maxTokens={breakdown.maxTokens}
@@ -991,8 +993,17 @@ export function ForkCacheDiagnostics({
                     }
                   />
 
-                  <div className="flex max-h-72 flex-col gap-1 overflow-y-auto pr-1 text-xs">
-                    {summary.allTurns.toReversed().map((turn) => {
+                  <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1 text-xs">
+                    {summary.allTurns
+                      .filter((turn) =>
+                        normalizedQuery
+                          ? (turn.model?.toLowerCase().includes(normalizedQuery) ?? false) ||
+                            cacheCauseLabel(turn.cause).toLowerCase().includes(normalizedQuery) ||
+                            `#${turn.index}`.includes(normalizedQuery)
+                          : true,
+                      )
+                      .toReversed()
+                      .map((turn) => {
                       const expanded = selectedTurnId === turn.turnId;
                       return (
                         <div
@@ -1086,8 +1097,8 @@ export function ForkCacheDiagnostics({
 
               {/* Tab 3: All Items with Proportional Size Bars */}
               {activeTab === "items" ? (
-                <div className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1">
                       {(
                         [
@@ -1122,7 +1133,7 @@ export function ForkCacheDiagnostics({
                     </button>
                   </div>
 
-                  <div className="flex max-h-88 flex-col gap-1 overflow-y-auto pr-1 text-xs">
+                  <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1 text-xs">
                     {filteredItems.slice(0, 80).map((it) => {
                       const barPct = Math.max(2, Math.round((it.estTokens / maxItemTokens) * 100));
                       return (
@@ -1156,6 +1167,7 @@ export function ForkCacheDiagnostics({
                   </div>
                 </div>
               ) : null}
+              </div>
             </div>
           </DialogPanel>
         </DialogPopup>
