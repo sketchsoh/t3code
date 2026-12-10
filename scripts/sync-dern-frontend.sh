@@ -114,12 +114,15 @@ sync_mac() {
 }
 
 # Puts the installed app's stock frontend in dist and remembers that this tag failed, so the timer does not
-# retry (and re-notify) every 30 minutes; --force retries.
+# retry (and re-notify) every 30 minutes; --force retries. It also opens a fix thread, once per tag.
 fall_back() {
-  local reason="$1"
+  local reason="$1" fixer="Fix, then run sync-dern-frontend.sh --force."
   "$GUARD" --install-stock "$reason"
   printf '%s\n' "$TAG" > "$STATE_DIR/failed-tag"
-  notify "Custom frontend for $TAG failed ($reason); using the stock frontend. Fix, then run sync-dern-frontend.sh --force."
+  if [[ "${2:-}" != "--no-fix-thread" ]] && "$REPO_DIR/scripts/dern-frontend-fix-thread.sh" "$TAG" "$reason"; then
+    fixer="A T3 Code thread in the Frontend updates group is preparing a fix for your approval."
+  fi
+  notify "Custom frontend for $TAG failed ($reason); using the stock frontend. $fixer"
   sync_mac
   exit 2
 }
@@ -150,7 +153,8 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
-git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG"
+git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG" --no-fix-thread
+git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || echo "warning: could not fetch origin/$BRANCH" >&2
 git checkout -q "$BRANCH"
 OLD_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
 
