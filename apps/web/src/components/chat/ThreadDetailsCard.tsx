@@ -157,10 +157,52 @@ export function ThreadDetailsCard({
     return () => setForkRailDockable(false);
   }, [railDockable]);
 
+  // The rail slides in and out with T3's panel animation setting when it opens or closes while it can
+  // dock (toggle or right panel), never on mount, so switching threads does not replay it.
+  // Closing keeps it mounted until the slide ends.
+  const [closingRail, setClosingRail] = useState(false);
+  const [previousShowDockedRail, setPreviousShowDockedRail] = useState(showDockedRail);
+  const [railTransition, setRailTransition] = useState<{ id: number; opening: boolean } | null>(
+    null,
+  );
+  if (previousShowDockedRail !== showDockedRail) {
+    setPreviousShowDockedRail(showDockedRail);
+    const animated =
+      typeof window !== "undefined" &&
+      document.querySelector("[data-panel-animations]")?.getAttribute("data-panel-animations") ===
+        "true" &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setRailTransition(
+      animated ? { id: (railTransition?.id ?? 0) + 1, opening: showDockedRail } : null,
+    );
+    setClosingRail(animated && !showDockedRail);
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flags the root so CSS runs the enter or exit slide on T3's panel animation clock, then ends the exit
+  useLayoutEffect(() => {
+    if (!railTransition) return;
+    const root = document.documentElement;
+    const host = document.querySelector<HTMLElement>("[data-panel-animations]");
+    const durationMs =
+      Number.parseFloat(
+        host ? getComputedStyle(host).getPropertyValue("--panel-animation-duration") : "",
+      ) || 200;
+    const flag = railTransition.opening ? "forkRailOpening" : "forkRailClosing";
+    root.dataset[flag] = "true";
+    const timer = window.setTimeout(() => {
+      delete root.dataset[flag];
+      setClosingRail(false);
+    }, durationMs);
+    return () => {
+      window.clearTimeout(timer);
+      delete root.dataset[flag];
+    };
+  }, [railTransition]);
+  const renderDockedRail = showDockedRail || closingRail;
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so workspace reserves space beside the docked rail
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (showDockedRail) {
+    if (renderDockedRail) {
       root.dataset.forkRailActive = "true";
       root.style.setProperty("--fork-rail-width", `${detailsRailWidth}px`);
     } else {
@@ -171,7 +213,7 @@ export function ThreadDetailsCard({
       delete root.dataset.forkRailActive;
       root.style.removeProperty("--fork-rail-width");
     };
-  }, [showDockedRail, detailsRailWidth]);
+  }, [renderDockedRail, detailsRailWidth]);
 
   const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -252,7 +294,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {showDockedRail || (placement && !dockedDetailsRail && inlineOpen) ? (
+      {renderDockedRail || (placement && !dockedDetailsRail && inlineOpen) ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
@@ -262,7 +304,7 @@ export function ThreadDetailsCard({
             topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
           style={
-            showDockedRail
+            renderDockedRail
               ? undefined
               : placement
                 ? {
@@ -276,14 +318,16 @@ export function ThreadDetailsCard({
           data-density={density}
           data-thread-details-panel="inline"
         >
-          {showDockedRail ? (
+          {renderDockedRail ? (
             <div
               role="separator"
               aria-orientation="vertical"
               aria-label={gt`Resize thread details rail`}
               data-fork-rail-resizer="true"
               onPointerDown={startRailResize}
-              onDoubleClick={() => updateForkSettings({ detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH })}
+              onDoubleClick={() =>
+                updateForkSettings({ detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH })
+              }
             />
           ) : null}
           {card}
