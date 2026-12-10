@@ -49,7 +49,11 @@ saying which side you are dropping.
 Apply the answers, finish the rebase, and confirm that typecheck and build pass in the worktree. Then:
 
 1. Check that `{{REPO_DIR}}` has a clean `git status`. Stop and tell Dern if it does not.
-2. In `{{REPO_DIR}}`, run `git checkout dern-custom-frontend && git reset --hard {{FIX_BRANCH}}`.
+2. Other threads may have committed to `dern-custom-frontend` since you started from `{{BASE_SHA}}`.
+   Rebase those commits onto your branch with
+   `git rebase --onto {{FIX_BRANCH}} {{BASE_SHA}} dern-custom-frontend`, run in `{{REPO_DIR}}`. When
+   nothing was added, this just moves the branch to yours. Never use `reset --hard`. If this rebase
+   conflicts, run `git rebase --abort` and ask Dern.
 3. Run `{{REPO_DIR}}/scripts/sync-dern-frontend.sh --force --sync-mac`. It builds, swaps dist, pushes and
    updates the Mac.
 4. Leave this worktree and its branch in place. T3 Code removes them when Dern archives the thread.
