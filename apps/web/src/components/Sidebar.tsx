@@ -1790,26 +1790,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
   };
 
-  const navigateToDraft = (draftId: DraftId, state?: HistoryState) => {
-    clearSelection();
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-    return router.navigate({
-      to: "/draft/$draftId",
-      params: { draftId },
-      ...(state ? { state } : {}),
-    });
-  };
-
-  const handleFileDrop = async (target: ScopedThreadRef | DraftId, files: File[]) => {
-    const location =
-      typeof target === "string"
-        ? ({ to: "/draft/$draftId", params: { draftId: target } } as const)
-        : ({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(target) } as const);
-    const landedBefore = router.buildLocation(location).pathname === router.state.location.pathname;
+  const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
+    const landedBefore =
+      router.buildLocation({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(threadRef),
+      }).pathname === router.state.location.pathname;
     if (landedBefore) {
-      queuePendingFileDrop({ target, files });
+      queuePendingFileDrop({ threadRef, files });
       return;
     }
 
@@ -1821,16 +1809,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     let queuedId: string | null = null;
     const unsubscribeCommit = router.history.subscribe(({ location }) => {
       if (location.state.sidebarFileDropId !== navigationId) return;
-      if (queuedId === null) queuedId = queuePendingFileDrop({ target, files });
+      if (queuedId === null) queuedId = queuePendingFileDrop({ threadRef, files });
       settled.resolve();
     });
     const unsubscribeBlocked = onNavigationBlocked(router.history, (state) => {
       if (state.sidebarFileDropId === navigationId) settled.resolve();
     });
-    const state = { sidebarFileDropId: navigationId };
-    const navigation =
-      typeof target === "string" ? navigateToDraft(target, state) : navigateToThread(target, state);
-    navigation.catch(() => {
+    navigateToThread(threadRef, { sidebarFileDropId: navigationId }).catch(() => {
       if (queuedId !== null) clearPendingFileDrop(queuedId);
       settled.resolve();
     });
@@ -1838,6 +1823,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     unsubscribeCommit();
     unsubscribeBlocked();
   };
+
+  const navigateToDraft = (draftId: DraftId) => {
+    clearSelection();
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+    void router.navigate({ to: "/draft/$draftId", params: { draftId } });
+  };
+
 
   const changeThreadSearch = (query: string) => {
     setThreadSearchQuery(query);
@@ -4198,7 +4192,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   onHighlight={highlightHoveredSearchResult}
                   onSelect={selectThreadSearchResult}
                   onContextMenu={handleSearchResultContextMenu}
-                  onFileDropThreads={handleFileDrop}
+                  onFileDropThreads={handleThreadFileDrop}
                 />
               </DndContext>
             ) : (
@@ -4317,6 +4311,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : ({ "--sidebar-drag-reach": `${dragState.reach}px` } as CSSProperties)
                   }
                 >
+                  <SidebarDraftBlock
+                    draftIds={draftIds}
+                    routeDraftComposer={routeDraftComposer}
+                    terminalLabels={draftTerminalLabels}
+                    jumpLabelByDraftId={draftJumpLabelById}
+                    projectByKey={projectByKey}
+                    projectIconFallbacksByKey={projectIconFallbacksByKey}
+                    projectDisplayNameByKey={projectDisplayNameByKey}
+                    routeDraftId={routeDraftIdForRows}
+                    layout={rowLayout}
+                    onNavigateToDraft={navigateToDraft}
+                    onDraftContextMenu={handleDraftContextMenu}
+                  />
                   {(() => {
                     const draggedOutline =
                       dragState === null || rowsAtRest
@@ -4443,33 +4450,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnsnooze={attemptUnsnooze}
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
-                          onFileDropThreads={handleFileDrop}
+                          onFileDropThreads={handleThreadFileDrop}
                         />
                       );
                     };
                     const from =
-                      // The labels take room, which would move the rows from under a dragged group.
-                      isContextDrag ||
-                      (dragState !== null && groupOutlines.has(dragState.activeKey))
-                        ? null
-                        : (dragState?.activeSection ?? null);
-                    const items: ReactNode[] = [
-                      <SidebarDraftBlock
-                        key="draft-sessions"
-                        draftIds={draftIds}
-                        routeDraftComposer={routeDraftComposer}
-                        terminalLabels={draftTerminalLabels}
-                        jumpLabelByDraftId={draftJumpLabelById}
-                        projectByKey={projectByKey}
-                        projectIconFallbacksByKey={projectIconFallbacksByKey}
-                        projectDisplayNameByKey={projectDisplayNameByKey}
-                        routeDraftId={routeDraftIdForRows}
-                        layout={rowLayout}
-                        onNavigateToDraft={navigateToDraft}
-                        onDraftContextMenu={handleDraftContextMenu}
-                        onFileDropDraft={handleFileDrop}
-                      />,
-                    ];
+                      isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
+                    const items: ReactNode[] = [];
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
