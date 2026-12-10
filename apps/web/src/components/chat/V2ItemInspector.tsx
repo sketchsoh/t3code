@@ -44,6 +44,7 @@ import {
 } from "./CommandOutputPanel";
 import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
+import { ForkTodoListCard } from "../../fork/ForkTodoListCard";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import type { TurnItemSource } from "./timelineRowContext";
 import {
@@ -580,14 +581,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         <StructuredValue value={providerErrorPresentation(item, m, locale).detail} />
       ) : null}
       {item.type === "todo_list" ? (
-        <StructuredValue
-          value={item.steps
-            .map(
-              (step) =>
-                `${step.status === "completed" ? "✓" : step.status === "running" ? "◉" : "○"} ${step.text}`,
-            )
-            .join("\n")}
-        />
+        <ForkTodoListCard steps={item.steps} explanation={item.explanation} />
       ) : null}
     </div>
   );
