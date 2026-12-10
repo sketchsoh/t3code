@@ -1927,7 +1927,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-5",
+          (props.dragInGroup ?? outline) && "ps-[30px]",
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -1946,7 +1946,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+              "pointer-events-none absolute start-[19.5px] -top-px bottom-0 w-2.5",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
