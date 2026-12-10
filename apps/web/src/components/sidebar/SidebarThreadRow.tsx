@@ -1805,7 +1805,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const rowActions =
     canToggleSettlement || showSnoozeButton || (variant === "card" && hasUnsentDraft) ? (
       <span
-        className="fork-sidebar-row-actions absolute end-full z-20 me-1 flex h-6 items-stretch rounded-full bg-sidebar/85 px-0.5 shadow-sm backdrop-blur-sm"
+        className="fork-sidebar-row-actions absolute inset-e-0 z-20 flex h-6 items-stretch rounded-full bg-sidebar px-0.5 shadow-sm"
         data-open={snoozeMenuOpen || undefined}
       >
         {variant === "card" && hasUnsentDraft ? (
