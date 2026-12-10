@@ -1,16 +1,25 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { ArrowLeftIcon, CheckIcon, PlusIcon } from "lucide-react";
+import { formatModelSlugName } from "@t3tools/shared/model";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  FileTextIcon,
+  FolderIcon,
+  PlusIcon,
+} from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { cn } from "~/lib/utils";
 
 import { resolveEnvHue, summarizeGroupDiff } from "./sidebarFork";
 import {
   buildMissionBriefPrompt,
   exitMissionFocus,
+  isDefaultGitBranch,
   partitionMissionMembers,
 } from "./sidebarMissionState";
 
@@ -30,6 +39,21 @@ function memberKey(member: EnvironmentThreadShell) {
   return scopedThreadKey(scopeThreadRef(member.environmentId, member.id));
 }
 
+function shortMachineLabel(label: string): string {
+  const cleaned = label
+    .replace(/^dern['’]s\s+/i, "")
+    .replace(/\b(desktop|book\s*pro|macbook\s*pro|macbook)\b/gi, (m) =>
+      /mac/i.test(m) ? "Mac" : "",
+    )
+    .replace(/\bserver\b/gi, "Srv")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || label;
+}
+
+const ACTION_BUTTON_CLASS =
+  "inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sidebar-border/70 bg-sidebar-accent/40 px-2.5 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
 export function ForkMissionFocusView({
   groupName,
   members,
@@ -45,7 +69,7 @@ export function ForkMissionFocusView({
   const activeMembers = [...blocked, ...running];
   const canSettle = members.some((member) => member.settledOverride !== "settled");
   const { prNumber, checksState, additions, deletions } = summarizeGroupDiff(members);
-  const machineIds = new Set(members.map((member) => member.environmentId));
+  const machineIds = [...new Set(members.map((member) => member.environmentId))];
   const rowsRef = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
   const [broadcastCount, setBroadcastCount] = useState(0);
@@ -73,94 +97,186 @@ export function ForkMissionFocusView({
   };
 
   return (
-    <section aria-label={groupName} className="flex min-h-0 flex-1 flex-col gap-4">
-      <header className="space-y-2 px-2 pt-2">
-        <Button variant="ghost" size="compact" onClick={exitMissionFocus}>
-          <ArrowLeftIcon aria-hidden="true" />
-          All threads
-        </Button>
-        <h2 className="wrap-anywhere px-(--sidebar-row-content-inset) text-sm font-semibold">{groupName}</h2>
-        {(prNumber !== null || additions !== 0 || deletions !== 0 || machineIds.size > 0) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-(--sidebar-row-content-inset) text-xs text-sidebar-muted-foreground">
-            {prNumber !== null && (
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                #{prNumber}
-                {checksState === "passing" && (
-                  <CheckIcon
-                    role="img"
-                    aria-label="Checks passing"
-                    className="size-3 text-success"
-                  />
-                )}
-              </span>
-            )}
-            {(additions !== 0 || deletions !== 0) && (
-              <span className="inline-flex gap-1 tabular-nums">
-                <span className="text-success">+{additions}</span>
-                <span className="text-destructive">−{deletions}</span>
-              </span>
-            )}
-            {[...machineIds].map((id) => {
-              const label = environmentLabels.get(id) ?? id;
-              return (
-                <span key={id} className="inline-flex min-w-0 items-center gap-1">
-                  <span
-                    aria-hidden="true"
-                    data-env-hue={resolveEnvHue(label)}
-                    className="size-1.5 shrink-0 rounded-full data-[env-hue=desktop]:bg-muted-foreground data-[env-hue=mac]:bg-guest data-[env-hue=remote]:bg-info"
-                  />
-                  <span className="wrap-anywhere">{label}</span>
-                </span>
-              );
-            })}
-          </div>
-        )}
-        <div className="flex flex-wrap items-center">
-          <Button variant="ghost" size="micro" onClick={onNewThreadInGroup}>
-            <PlusIcon aria-hidden="true" />
-            Thread
-          </Button>
-          <Button
-            variant="ghost"
-            size="micro"
-            onClick={() => onBriefGroup(buildMissionBriefPrompt(groupName, members))}
+    <section aria-label={groupName} className="flex min-h-0 flex-1 flex-col gap-3">
+      <header className="space-y-2.5 border-b border-sidebar-border/50 px-2 pt-1.5 pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={exitMissionFocus}
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            Brief me
-          </Button>
+            <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+            All threads
+          </button>
+          <span className="px-1.5 font-mono text-2xs text-sidebar-muted-foreground tabular-nums">
+            {completed.length}/{members.length}
+          </span>
+        </div>
+
+        <div className="space-y-1.5 px-(--sidebar-row-content-inset)">
+          <div className="flex items-center gap-2">
+            <span className="grid size-5 shrink-0 place-items-center rounded-md bg-sidebar-accent/70 text-sidebar-foreground/80">
+              <FolderIcon aria-hidden="true" className="size-3.5" />
+            </span>
+            <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground">
+              {groupName}
+            </h2>
+          </div>
+
+          {(prNumber !== null || additions !== 0 || deletions !== 0 || machineIds.length > 0) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-sidebar-muted-foreground">
+              {prNumber !== null && (
+                <span className="inline-flex items-center gap-0.5 font-mono text-success-foreground tabular-nums">
+                  #{prNumber}
+                  {checksState === "passing" && (
+                    <CheckIcon
+                      role="img"
+                      aria-label="Checks passing"
+                      className="size-3 text-success-foreground"
+                    />
+                  )}
+                </span>
+              )}
+              {(additions !== 0 || deletions !== 0) && (
+                <span className="inline-flex gap-1 font-mono tabular-nums">
+                  <span className="text-success-foreground">+{additions}</span>
+                  <span className="text-destructive">-{deletions}</span>
+                </span>
+              )}
+              {machineIds.map((id) => {
+                const rawLabel = environmentLabels.get(id) ?? id;
+                return (
+                  <span key={id} className="inline-flex min-w-0 items-center gap-1">
+                    <span
+                      aria-hidden="true"
+                      data-env-hue={resolveEnvHue(rawLabel)}
+                      className="size-1.5 shrink-0 rounded-full data-[env-hue=desktop]:bg-muted-foreground data-[env-hue=mac]:bg-guest data-[env-hue=remote]:bg-info"
+                    />
+                    <span className="truncate">{shortMachineLabel(rawLabel)}</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {members.length > 1 && (
+            <div className="flex gap-1 pt-0.5" aria-hidden="true">
+              {members.slice(0, 12).map((member) => {
+                const isDone = completed.includes(member);
+                const isRunning = running.includes(member);
+                const isBlocked = blocked.includes(member);
+                return (
+                  <span
+                    key={memberKey(member)}
+                    className={cn(
+                      "h-1 flex-1 rounded-full",
+                      isBlocked
+                        ? "bg-warning/80"
+                        : isRunning
+                          ? "bg-info"
+                          : isDone
+                            ? "bg-success/75"
+                            : "bg-sidebar-border",
+                    )}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 pt-0.5">
+          <button type="button" onClick={onNewThreadInGroup} className={ACTION_BUTTON_CLASS}>
+            <PlusIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>Thread</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onBriefGroup(buildMissionBriefPrompt(groupName, members))}
+            className={ACTION_BUTTON_CLASS}
+          >
+            <FileTextIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>Brief me</span>
+          </button>
           {canSettle && (
-            <Button variant="ghost" size="micro" onClick={() => onSettleAll(members)}>
-              Settle all
-            </Button>
+            <button
+              type="button"
+              onClick={() => onSettleAll(members)}
+              className={ACTION_BUTTON_CLASS}
+            >
+              <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Settle all</span>
+            </button>
           )}
         </div>
       </header>
 
-      <div ref={rowsRef} className="flex flex-1 flex-col gap-3 px-2">
+      <div ref={rowsRef} className="flex flex-1 flex-col gap-3 overflow-y-auto px-2 pb-2">
         {(
           [
-            ["Blocked", blocked],
-            ["Running", running],
-            ["Completed", completed],
+            ["Blocked", blocked, "blocked"],
+            ["Running", running, "running"],
+            ["Completed", completed, "completed"],
           ] as const
         ).map(
-          ([label, threads]) =>
+          ([label, threads, state]) =>
             threads.length > 0 && (
-              <section key={label}>
-                <h3 className="px-(--sidebar-row-content-inset) pb-1 text-xs font-medium text-sidebar-muted-foreground">
-                  {label}
-                </h3>
-                <ul>
+              <section key={label} className="space-y-1">
+                <div className="flex items-center gap-1.5 px-(--sidebar-row-content-inset)">
+                  <h3 className="text-[10.5px] font-semibold tracking-wider text-sidebar-muted-foreground/80 uppercase">
+                    {label}
+                  </h3>
+                  <span
+                    aria-hidden="true"
+                    className="font-mono text-[10.5px] text-sidebar-muted-foreground/65 tabular-nums"
+                  >
+                    {threads.length}
+                  </span>
+                </div>
+                <ul className="space-y-0.5">
                   {threads.map((member) => {
                     const key = memberKey(member);
+                    const modelName = formatModelSlugName(member.modelSelection.model);
+                    const branch = isDefaultGitBranch(member.branch) ? null : member.branch;
                     return (
                       <li key={key}>
                         <button
                           type="button"
+                          aria-label={member.title}
                           aria-current={selectedThreadKey === key ? "page" : undefined}
                           onClick={() => onOpenThread(member)}
-                          className="relative flex min-h-8 w-full min-w-0 cursor-pointer items-center rounded-md px-(--sidebar-row-content-inset) text-left text-sm outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-hover"
+                          className="relative flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-(--sidebar-row-content-inset) py-1.5 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-hover"
                         >
-                          <span className="truncate">{member.title}</span>
+                          <span
+                            aria-hidden="true"
+                            className="grid size-5 shrink-0 place-items-center"
+                          >
+                            {state === "completed" ? (
+                              <CheckIcon className="size-3.5 text-success-foreground" />
+                            ) : state === "running" ? (
+                              <span className="grid size-2.5 place-items-center rounded-full border border-info/50">
+                                <span className="size-1 rounded-full bg-info" />
+                              </span>
+                            ) : (
+                              <span className="size-2 rounded-full bg-warning" />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-medium text-sidebar-foreground">
+                              {member.title}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5 truncate text-2xs text-sidebar-muted-foreground">
+                              <span className="truncate">{modelName}</span>
+                              {branch ? (
+                                <>
+                                  <span aria-hidden="true" className="opacity-40">
+                                    ·
+                                  </span>
+                                  <span className="truncate">{branch}</span>
+                                </>
+                              ) : null}
+                            </span>
+                          </span>
                           <span
                             aria-hidden="true"
                             data-broadcast-target={key}
@@ -183,7 +299,7 @@ export function ForkMissionFocusView({
       {activeMembers.length > 0 && (
         <form
           aria-label="Broadcast"
-          className="sticky bottom-0 flex items-center gap-2 border-t border-sidebar-border bg-sidebar px-2 py-2"
+          className="sticky bottom-0 flex items-center gap-2 border-t border-sidebar-border/60 bg-sidebar/90 px-2 py-2 backdrop-blur-sm"
           onSubmit={(event) => {
             event.preventDefault();
             broadcast();
