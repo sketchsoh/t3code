@@ -33,6 +33,7 @@ export function ForkTodoListCard({
   const completed = steps.filter((s) => s.status === "completed").length;
   const activeStep = steps.find((s) => s.status === "running" || s.status === "in_progress");
   const allDone = total > 0 && completed === total;
+  if (pinned && allDone) return null;
   const progressPct = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   return (
