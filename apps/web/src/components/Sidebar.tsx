@@ -94,12 +94,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { type AnyRouter, type HistoryState, useMatches, useRouter } from "@tanstack/react-router";
 
@@ -220,6 +218,10 @@ import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn, newMessageId, newThreadId } from "~/lib/utils";
 import { ForkMissionFocusView } from "../fork/sidebar/ForkMissionFocusView";
+import {
+  ForkRaceModelsDialog,
+  type ForkRaceLaunchInput,
+} from "../fork/sidebar/ForkRaceModelsDialog";
 import { ForkSidebarFilterBar } from "../fork/sidebar/ForkSidebarFilterBar";
 import { matchesSidebarFilter, type SidebarForkFilter } from "../fork/sidebar/sidebarFork";
 import {
@@ -410,15 +412,11 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
 // Most sidebar renders, such as each environment's reconnect, leave a row's props unchanged.
 const MemoSortableThreadRow = memo(SortableThreadRow);
 
-// Rows call the strategy only while dragging, so between drags one fixed strategy keeps them still.
-const IDLE_SORTING_STRATEGY = () => null;
-
 // A new strategy changes SortableContext's value, which re-renders every row. React Compiler can't
 // memoize one built in the sidebar body from the derived drag order, but it memoizes one built here.
 function SidebarSortableContext({
   children,
   items,
-  dragging,
   enabled,
   settledOrder,
   settledExpanded,
@@ -428,20 +426,17 @@ function SidebarSortableContext({
 }: Required<
   Omit<Parameters<typeof createSidebarSortingStrategy>[0], "cardHeight" | "slimHeight">
 > & {
-  dragging: boolean;
   children: ReactNode;
 }) {
-  const strategy = dragging
-    ? createSidebarSortingStrategy({
-        items,
-        enabled,
-        settledOrder,
-        settledExpanded,
-        settledVisibleCount,
-        routeThreadKey,
-        snoozedThreadCount,
-      })
-    : IDLE_SORTING_STRATEGY;
+  const strategy = createSidebarSortingStrategy({
+    items,
+    enabled,
+    settledOrder,
+    settledExpanded,
+    settledVisibleCount,
+    routeThreadKey,
+    snoozedThreadCount,
+  });
   return (
     <SortableContext items={items.map(sidebarListItemId)} strategy={strategy}>
       {children}
@@ -714,10 +709,7 @@ function useSidebarThreads(input: {
     unloadedSettledCount:
       activeFilter === "all" ? olderSettledShelf.unloadedCount(partition.visibleThreads) : 0,
   });
-  const olderSettledFailed = useOlderSettledShelfGrowth(
-    olderSettledShelf,
-    shelves.listedSettledThreads,
-  );
+  useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
   const {
     settledCount,
     hiddenSettledCount,
@@ -789,7 +781,6 @@ function useSidebarThreads(input: {
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
-    olderSettledFailed,
     hiddenSettledCount,
     showMoreSettled: () =>
       setSettledTail((current) => ({
@@ -1186,9 +1177,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
-  const manualProjectOrder = useClientSettings(
-    (settings) => settings.sidebarProjectSortOrder === "manual",
-  );
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1233,6 +1221,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [lostSearchHighlightKey, setLostSearchHighlightKey] = useState<string | null>(null);
   const clearSearchHighlight = () => searchHighlight.setState({ key: null, scrollIntoView: true });
   const [activeFilter, setActiveFilter] = useState<SidebarForkFilter>("all");
+  const [raceDialogOpen, setRaceDialogOpen] = useState(false);
   const missionFocusGroupId = useMissionFocusGroupId();
   const connectedEnvironmentIds = useConnectedEnvironmentIds().filter(
     (id) => !excludedEnvironmentIds.has(id),
@@ -1510,22 +1499,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   const { canPinProjectGroup: canPinProject, setProjectGroupPinned } = useProjectPin();
-  const [draggedProjectKey, setDraggedProjectKey] = useState<string | null>(null);
-  const draggedProject =
-    draggedProjectKey === null
-      ? undefined
-      : projectGroups.find((group) => group.projectKey === draggedProjectKey);
-  const dropProject = useStableCallback((target: SidebarProjectSnapshot) => {
-    if (!draggedProject) return;
-    useUiStateStore
-      .getState()
-      .reorderProjects(
-        projectGroups,
-        projectGroups.indexOf(draggedProject),
-        projectGroups.indexOf(target),
-      );
-    setDraggedProjectKey(null);
-  });
   const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
     const [entry] = buildSidebarProjectPickerEntries({
@@ -1600,7 +1573,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
-    olderSettledFailed,
     hiddenSettledCount,
     showMoreSettled,
     settledShelfExpanded,
@@ -2245,9 +2217,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
-  // order, so only Pinned sorts in the list.
+  // order, so nothing sorts in the list.
   const isContextDrag =
-    (projectFolders !== null && dragState?.activeSection !== "pinned") ||
+    projectFolders !== null ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   // Over a folder or a captain that takes the thread, the lifted row goes home so it does not cover
@@ -2315,10 +2287,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return null;
     }
-    // A lifted pinned row lies between the pointer and the folder.
     const row = document
-      .elementsFromPoint(point.x, point.y)
-      .find((element) => element.closest("[data-project-folder]"))
+      .elementFromPoint(point.x, point.y)
       ?.closest<HTMLElement>("[data-project-folder]");
     const group = row
       ? projectGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
@@ -2660,10 +2630,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       16;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport &&
-      (projectFolders === null || activeSection === "pinned") &&
-      activeSection !== "working" &&
-      !draggedGroup
+      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
@@ -2707,27 +2674,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       };
     }
     dragCarriedRef.current = carried;
-    const firstShelf = list?.querySelector(
-      '[data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
-    );
-    const scale = labelHeight / SIDEBAR_DRAG_LABEL_HEIGHT;
-    // Match the sorting strategy's measured card height and fallback when the list has only slim rows.
-    const cardGrowth =
-      activeSection === "settled" || activeSection === "snoozed"
-        ? (list
-            ?.querySelector('[data-testid="sidebar-row-card"]')
-            ?.closest("li")
-            ?.getBoundingClientRect().height ?? 82 * scale) -
-          36 * scale
-        : 0;
-    const hints =
-      Number(
-        activeThreads.length === 0 || (activeSection === "active" && activeThreads.length === 1),
-      ) +
-      Number(
-        renderedSettledThreads.length === 0 ||
-          (activeSection === "settled" && renderedSettledThreads.length === 1),
-      );
     setDragState({
       activeKey,
       activeSection,
@@ -2869,17 +2815,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Update the local list too; threadByKey already omits rows moved into collapsed shelves.
     sidebarListItems = sidebarListItemsFresh;
   }
-  // Nothing below Pinned takes a drop between folders, and the sorting strategy has no place for
-  // folder headers, so those rows stay out of it.
-  const sortableListItems =
-    projectFolders !== null && dragState?.activeSection === "pinned"
-      ? sidebarListItems.slice(
-          0,
-          sidebarListItems.findIndex(
-            (item) => item.kind === "marker" && item.marker === "pinned-divider",
-          ) + 1,
-        )
-      : sidebarListItems;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the dnd-kit drag sensor when the dragged row leaves the list
   useEffect(() => {
     if (
@@ -2960,10 +2895,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
     if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
-    const listed = outline?.section ?? sectionByThreadKey.get(activeKey);
-    // Between folders, only a drag within Pinned changes the list.
-    if (projectFolders !== null && (listed !== "pinned" || target.section !== "pinned"))
-      return null;
     if (outline) {
       const pinned = target.section === "pinned";
       const order = pinned ? target.pinnedOrder : target.activeOrder;
@@ -2997,6 +2928,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       };
     }
     const thread = threadByKey.get(activeKey);
+    const listed = sectionByThreadKey.get(activeKey);
     if (thread === undefined || listed === undefined) return null;
     // An unpinned member of a pinned group lists under Pinned. A drop there pins it.
     const source = listed === "pinned" && thread.pinnedAt == null ? "active" : listed;
@@ -3055,6 +2987,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
+    if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -4112,6 +4045,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
   };
 
+  const scratchProject =
+    projects.find(
+      (project) =>
+        project.isScratch &&
+        project.archivedAt == null &&
+        project.environmentId === primaryEnvironmentId,
+    ) ?? projects.find((project) => project.isScratch && project.archivedAt == null);
+
+  const handleNewScratchThreadClick = useStableCallback(() => {
+    if (!scratchProject) return;
+    if (isMobile) setOpenMobile(false);
+    void handleNewThread(scopeProjectRef(scratchProject.environmentId, scratchProject.id));
+  });
+
   const handleNewMissionClick = useStableCallback(() => {
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
@@ -4124,10 +4071,68 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
     if (isMobile) setOpenMobile(false);
-    const group = { id: buildTypedGroupId("race"), name: "Model race" };
-    void handleNewThread(projectRef, { group });
-    void handleNewThread(projectRef, { group });
+    setRaceDialogOpen(true);
   });
+
+  const raceTargetProjectRef = resolveForkCreationProjectRef();
+  const raceTargetProjectName = raceTargetProjectRef
+    ? (projectDisplayNameByKey.get(
+        `${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`,
+      ) ?? "current project")
+    : "current project";
+  const raceTargetProviders = raceTargetProjectRef
+    ? [...(providerEntriesByEnvironment.get(raceTargetProjectRef.environmentId)?.values() ?? [])]
+    : [];
+
+  const handleLaunchRace = useStableCallback(async (input: ForkRaceLaunchInput) => {
+      const projectRef = resolveForkCreationProjectRef();
+      if (!projectRef) return;
+      const group = { id: buildTypedGroupId("race", input.name), name: input.name };
+      const createdAt = new Date().toISOString();
+      const runtimeMode = newThreadContext.activeThread?.runtimeMode ?? "full-access";
+      const interactionMode = "default";
+      let firstCreatedThreadId: ReturnType<typeof newThreadId> | null = null;
+      await Promise.all(
+        input.selections.map(async (modelSelection) => {
+          const threadId = newThreadId();
+          const result = await startMissionTurn({
+            environmentId: projectRef.environmentId,
+            input: {
+              threadId,
+              message: {
+                messageId: newMessageId(),
+                role: "user",
+                text: input.prompt,
+                attachments: [],
+              },
+              runtimeMode,
+              interactionMode,
+              bootstrap: {
+                createThread: {
+                  projectId: projectRef.projectId,
+                  title: `${input.name} (${modelSelection.model})`,
+                  modelSelection,
+                  runtimeMode,
+                  interactionMode,
+                  branch: null,
+                  worktreePath: null,
+                  createdAt,
+                  group,
+                },
+              },
+              createdAt,
+            },
+          });
+          if (result._tag === "Success" && firstCreatedThreadId === null) {
+            firstCreatedThreadId = threadId;
+          }
+        }),
+      );
+      if (firstCreatedThreadId !== null) {
+        void navigateToThread(scopeThreadRef(projectRef.environmentId, firstCreatedThreadId));
+      }
+    },
+  );
 
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
@@ -4251,16 +4256,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}
-        className={cn(
-          "min-h-full",
-          // dnd-kit scrolls by the labels that open above the lifted row; a short list must have that room.
-          dragState !== null &&
-            !isContextDrag &&
-            !groupOutlines.has(dragState.activeKey) &&
-            (dragState.activeSection === "pinned"
-              ? "min-h-[calc(100%+1.5rem)]"
-              : "min-h-[calc(100%+3rem)]"),
-        )}
+        className="min-h-full"
         fixedHeader={
           <SidebarGroup
             className="z-[1]"
@@ -4298,6 +4294,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 />
               }
               onNewThread={handleNewThreadClick}
+              onNewScratchThread={scratchProject ? handleNewScratchThreadClick : undefined}
               onNewMission={handleNewMissionClick}
               onRaceModels={handleRaceModelsClick}
               newThreadDisabled={projects.length === 0}
@@ -4497,7 +4494,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {showThreadList ? (
             <DndContext
               sensors={dndSensors}
-              autoScroll={rowsAtRest ? false : SIDEBAR_AUTO_SCROLL}
+              autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
               collisionDetection={dndCollisionDetection}
               modifiers={dndModifiers}
               onDragStart={handleThreadDragStart}
@@ -4505,9 +4502,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onDragEnd={handleThreadDragEnd}
             >
               <SidebarSortableContext
-                items={sortableListItems}
-                dragging={dragState !== null}
-                enabled={!rowsAtRest}
+                items={sidebarListItems}
+                enabled={!isContextDrag}
                 settledOrder={draggedSettledOrder}
                 settledExpanded={settledShelfExpanded}
                 settledVisibleCount={settledVisibleCount}
@@ -4547,15 +4543,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
                     // A group drag projects none.
                     dragState !== null &&
-                      !isContextDrag &&
                       !groupOutlines.has(dragState.activeKey) &&
-                      "after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-(--sidebar-drag-reach) after:h-px after:content-['']",
+                      "after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-30 after:h-px after:content-['']",
                   )}
-                  style={
-                    dragState === null
-                      ? undefined
-                      : ({ "--sidebar-drag-reach": `${dragState.reach}px` } as CSSProperties)
-                  }
                 >
                   <SidebarDraftBlock
                     draftIds={draftIds}
@@ -4600,7 +4590,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <MemoSortableThreadRow
                           key={threadKey}
                           sortableId={threadKey}
-                          contextDrag={rowsAtRest}
+                          contextDrag={isContextDrag}
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
                             activeFilter !== "all" ||
@@ -4614,7 +4604,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
                           dragInGroup={
-                            dragState?.activeKey === threadKey && !rowsAtRest
+                            dragState?.activeKey === threadKey && !isContextDrag
                               ? dragState.targetSection !== "settled" &&
                                 dragState.targetGroup !== null
                               : null
@@ -4825,9 +4815,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
-                              onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
-                              draggedProject={draggedProject}
-                              onDropProject={dropProject}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
@@ -4952,7 +4939,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}
-                              dragging={from !== null && projectFolders === null}
+                              dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
@@ -4969,7 +4956,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Settled`}
                               showHint={
                                 from !== null &&
-                                projectFolders === null &&
                                 (renderedSettledThreads.length === 0 ||
                                   (from === "settled" &&
                                     renderedSettledThreads.length === 1 &&
@@ -4995,7 +4981,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           if (olderSettledShelf.loading) return;
                           olderSettledShelf.retry();
                           // A failed page was already counted when it was first asked for.
-                          if (!olderSettledFailed) showMoreSettled();
+                          if (!olderSettledShelf.failed) showMoreSettled();
                         }}
                         className={REVEAL_ROW_CLASS_NAME}
                       >
@@ -5003,7 +4989,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
                         {olderSettledShelf.loading
                           ? gt`Loading`
-                          : olderSettledFailed
+                          : olderSettledShelf.failed
                             ? gt`Could not load older threads. Retry`
                             : gt`${plural(
                                 {
@@ -5026,7 +5012,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter isElectron={isElectron} />
+      <SidebarChromeFooter />
+      {raceDialogOpen ? (
+        <ForkRaceModelsDialog
+          open={raceDialogOpen}
+          onOpenChange={setRaceDialogOpen}
+          projectName={raceTargetProjectName}
+          providers={raceTargetProviders}
+          onLaunchRace={handleLaunchRace}
+        />
+      ) : null}
     </SidebarFolderDrop>
   );
 }
