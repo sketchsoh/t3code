@@ -189,6 +189,10 @@ import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn, newMessageId, newThreadId } from "~/lib/utils";
 import { ForkMissionFocusView } from "../fork/sidebar/ForkMissionFocusView";
+import {
+  ForkRaceModelsDialog,
+  type ForkRaceLaunchInput,
+} from "../fork/sidebar/ForkRaceModelsDialog";
 import { ForkSidebarFilterBar } from "../fork/sidebar/ForkSidebarFilterBar";
 import { matchesSidebarFilter, type SidebarForkFilter } from "../fork/sidebar/sidebarFork";
 import {
@@ -1122,6 +1126,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<SidebarForkFilter>("all");
+  const [raceDialogOpen, setRaceDialogOpen] = useState(false);
   const missionFocusGroupId = useMissionFocusGroupId();
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
@@ -3586,6 +3591,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
   };
 
+  const scratchProject =
+    projects.find(
+      (project) =>
+        project.isScratch &&
+        project.archivedAt == null &&
+        project.environmentId === primaryEnvironmentId,
+    ) ?? projects.find((project) => project.isScratch && project.archivedAt == null);
+
+  const handleNewScratchThreadClick = useStableCallback(() => {
+    if (!scratchProject) return;
+    if (isMobile) setOpenMobile(false);
+    void handleNewThread(scopeProjectRef(scratchProject.environmentId, scratchProject.id));
+  });
+
   const handleNewMissionClick = useStableCallback(() => {
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
@@ -3598,10 +3617,68 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
     if (isMobile) setOpenMobile(false);
-    const group = { id: buildTypedGroupId("race"), name: "Model race" };
-    void handleNewThread(projectRef, { group });
-    void handleNewThread(projectRef, { group });
+    setRaceDialogOpen(true);
   });
+
+  const raceTargetProjectRef = resolveForkCreationProjectRef();
+  const raceTargetProjectName = raceTargetProjectRef
+    ? (projectDisplayNameByKey.get(
+        `${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`,
+      ) ?? "current project")
+    : "current project";
+  const raceTargetProviders = raceTargetProjectRef
+    ? [...(providerEntriesByEnvironment.get(raceTargetProjectRef.environmentId)?.values() ?? [])]
+    : [];
+
+  const handleLaunchRace = useStableCallback(async (input: ForkRaceLaunchInput) => {
+      const projectRef = resolveForkCreationProjectRef();
+      if (!projectRef) return;
+      const group = { id: buildTypedGroupId("race", input.name), name: input.name };
+      const createdAt = new Date().toISOString();
+      const runtimeMode = newThreadContext.activeThread?.runtimeMode ?? "full-access";
+      const interactionMode = "default";
+      let firstCreatedThreadId: ReturnType<typeof newThreadId> | null = null;
+      await Promise.all(
+        input.selections.map(async (modelSelection) => {
+          const threadId = newThreadId();
+          const result = await startMissionTurn({
+            environmentId: projectRef.environmentId,
+            input: {
+              threadId,
+              message: {
+                messageId: newMessageId(),
+                role: "user",
+                text: input.prompt,
+                attachments: [],
+              },
+              runtimeMode,
+              interactionMode,
+              bootstrap: {
+                createThread: {
+                  projectId: projectRef.projectId,
+                  title: `${input.name} (${modelSelection.model})`,
+                  modelSelection,
+                  runtimeMode,
+                  interactionMode,
+                  branch: null,
+                  worktreePath: null,
+                  createdAt,
+                  group,
+                },
+              },
+              createdAt,
+            },
+          });
+          if (result._tag === "Success" && firstCreatedThreadId === null) {
+            firstCreatedThreadId = threadId;
+          }
+        }),
+      );
+      if (firstCreatedThreadId !== null) {
+        void navigateToThread(scopeThreadRef(projectRef.environmentId, firstCreatedThreadId));
+      }
+    },
+  );
 
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
@@ -3748,6 +3825,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 />
               }
               onNewThread={handleNewThreadClick}
+              onNewScratchThread={scratchProject ? handleNewScratchThreadClick : undefined}
               onNewMission={handleNewMissionClick}
               onRaceModels={handleRaceModelsClick}
               newThreadDisabled={projects.length === 0}
@@ -4421,6 +4499,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter />
+      {raceDialogOpen ? (
+        <ForkRaceModelsDialog
+          open={raceDialogOpen}
+          onOpenChange={setRaceDialogOpen}
+          projectName={raceTargetProjectName}
+          providers={raceTargetProviders}
+          onLaunchRace={handleLaunchRace}
+        />
+      ) : null}
     </SidebarFolderDrop>
   );
 }

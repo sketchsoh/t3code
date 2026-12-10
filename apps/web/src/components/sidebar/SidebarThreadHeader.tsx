@@ -1,6 +1,16 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useGT } from "gt-react";
-import { ChevronDownIcon, HistoryIcon, LayersIcon, SearchIcon, SquarePenIcon, XIcon, ZapIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  HistoryIcon,
+  LayersIcon,
+  NotebookPenIcon,
+  PlusIcon,
+  SearchIcon,
+  SquarePenIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -13,15 +23,24 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } from "../ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuItemDetail,
+  MenuItemLabel,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
-  onNewMission?: () => void;
-  onRaceModels?: () => void;
+  onNewScratchThread?: (() => void) | undefined;
+  onNewMission?: (() => void) | undefined;
+  onRaceModels?: (() => void) | undefined;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
   newThreadInProjectShortcutLabel: string | null | undefined;
@@ -40,6 +59,7 @@ export function SidebarThreadHeader({
   hasProjects,
   projectScope,
   onNewThread,
+  onNewScratchThread,
   onNewMission,
   onRaceModels,
   newThreadDisabled,
@@ -60,9 +80,8 @@ export function SidebarThreadHeader({
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
-  const newThreadLabel = newThreadShortcutLabel
-    ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
-    : gt`New thread`;
+  void newThreadInProjectShortcutLabel;
+  void showNewThreadInProjectHint;
 
   return (
     <div className="isolate flex items-center gap-1">
@@ -131,60 +150,53 @@ export function SidebarThreadHeader({
           </Button>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center">
+      <div className="flex shrink-0 items-center gap-1">
         {hasProjects ? projectScope : null}
-        <SidebarHeaderIconButton
-          label={gt`New thread`}
-          tooltip={
-            showNewThreadInProjectHint ? (
-              <span className="flex flex-col gap-0.5">
-                <span>{newThreadLabel}</span>
-                <span className="text-muted-foreground">
-                  {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current project: Shift+click`}
-                </span>
-              </span>
-            ) : (
-              newThreadLabel
-            )
-          }
-          disabled={newThreadDisabled}
-          onClick={onNewThread}
-        >
-          <SquarePenIcon />
-        </SidebarHeaderIconButton>
-        {onNewMission || onRaceModels ? (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  disabled={newThreadDisabled}
-                  aria-label="New mission or race"
-                  className="size-6 shrink-0"
-                />
-              }
-            >
-              <ChevronDownIcon className="size-3" />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {onNewMission ? (
-                <MenuItem onClick={onNewMission}>
-                  <LayersIcon className="size-3.5" />
-                  <MenuItemLabel>New mission</MenuItemLabel>
-                </MenuItem>
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={newThreadDisabled}
+                aria-label="New"
+                className="h-8 shrink-0 gap-1 rounded-lg border border-border/60 bg-sidebar-accent/45 px-2.5 text-xs font-medium text-sidebar-foreground hover:bg-sidebar-accent/80"
+              />
+            }
+          >
+            <PlusIcon className="size-3.5" />
+            <span>New</span>
+            <ChevronDownIcon className="size-3 opacity-65" />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={(event) => onNewThread(event)}>
+              <SquarePenIcon className="size-3.5" />
+              <MenuItemLabel>New thread</MenuItemLabel>
+              {newThreadShortcutLabel ? (
+                <MenuItemDetail>{newThreadShortcutLabel}</MenuItemDetail>
               ) : null}
-              {onRaceModels ? (
-                <MenuItem onClick={onRaceModels}>
-                  <ZapIcon className="size-3.5" />
-                  <MenuItemLabel>Race models</MenuItemLabel>
-                </MenuItem>
-              ) : null}
-            </MenuPopup>
-          </Menu>
-        ) : null}
+            </MenuItem>
+            {onNewScratchThread ? (
+              <MenuItem onClick={onNewScratchThread}>
+                <NotebookPenIcon className="size-3.5" />
+                <MenuItemLabel>Scratch thread</MenuItemLabel>
+              </MenuItem>
+            ) : null}
+            {onNewMission || onRaceModels ? <MenuSeparator /> : null}
+            {onNewMission ? (
+              <MenuItem onClick={onNewMission}>
+                <LayersIcon className="size-3.5" />
+                <MenuItemLabel>New mission</MenuItemLabel>
+              </MenuItem>
+            ) : null}
+            {onRaceModels ? (
+              <MenuItem onClick={onRaceModels}>
+                <ZapIcon className="size-3.5" />
+                <MenuItemLabel>Race models</MenuItemLabel>
+              </MenuItem>
+            ) : null}
+          </MenuPopup>
+        </Menu>
       </div>
     </div>
   );

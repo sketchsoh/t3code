@@ -145,7 +145,8 @@ describe("sidebar header new thread", () => {
       </SidebarProvider>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
+    await userEvent.click(screen.getByRole("button", { name: "New", exact: true }));
+    await userEvent.click(page.getByRole("menuitem", { name: "New thread" }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
