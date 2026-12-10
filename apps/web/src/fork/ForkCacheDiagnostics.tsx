@@ -363,16 +363,16 @@ export function ForkCacheDiagnostics({
 
   return (
     <>
-      <section data-fork-cache-panel="true" className="flex flex-col gap-2 px-2 py-1.5 text-xs">
-        {/* Card 1: Context Window Breakdown */}
-        <div data-fork-ctx-card="true" className="flex flex-col gap-2 p-2.5">
+      <section data-fork-cache-panel="true" className="flex flex-col text-xs">
+        {/* Section 1: Context Window Breakdown (flat, strict 16px lead / 16px trailing gridlines) */}
+        <div data-fork-ctx-card="true" className="flex flex-col gap-2 py-2.5">
           <button
             type="button"
             onClick={() => openInspector("tools", null)}
-            className="group flex w-full cursor-pointer flex-col gap-1 text-left"
+            className="group flex w-full cursor-pointer flex-col gap-1 px-4 text-left"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs font-medium text-muted-foreground group-hover:text-foreground">
+              <span className="text-2xs font-semibold tracking-wider text-muted-foreground uppercase group-hover:text-foreground">
                 Context Window
               </span>
               <ChevronRightIcon className="size-3 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
@@ -381,18 +381,18 @@ export function ForkCacheDiagnostics({
               <span className="text-sm font-semibold text-foreground">
                 {usedPct !== null ? `${usedPct}% used` : formatShortTokens(breakdown.totalTokens)}
               </span>
-              <span className="text-2xs text-muted-foreground">
+              <span className="font-mono text-2xs text-muted-foreground">
                 {formatShortTokens(breakdown.totalTokens)}
                 {breakdown.maxTokens
-                  ? ` of ${formatShortTokens(breakdown.maxTokens)} tokens`
-                  : " tokens"}
+                  ? ` / ${formatShortTokens(breakdown.maxTokens)}`
+                  : " tok"}
               </span>
             </div>
           </button>
 
-          {/* Segmented Bar */}
-          <div className="relative h-1.5 w-full">
-            <div className="flex h-full w-full gap-px overflow-hidden rounded-full bg-foreground/12">
+          {/* Segmented Bar locked to 16px..16px */}
+          <div className="relative px-4">
+            <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-foreground/12">
               <div
                 data-fork-seg="instructions"
                 className={`transition-opacity duration-150 ${segOpacity("instructions")}`}
@@ -417,7 +417,7 @@ export function ForkCacheDiagnostics({
             ) : null}
           </div>
 
-          {/* Unobfuscated Category Rows with Hover Inspection */}
+          {/* Unobfuscated Category Rows: box at 8px (mx-2), padding 8px (px-2) -> text sits at exact 16px */}
           <div
             className="flex flex-col gap-0.5 text-2xs tabular-nums"
             onMouseLeave={() => setHoveredSeg(null)}
@@ -426,7 +426,7 @@ export function ForkCacheDiagnostics({
               type="button"
               onMouseEnter={() => setHoveredSeg("instructions")}
               onClick={() => openInspector("items", null)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-foreground/6"
+              className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
             >
               <span className="flex min-w-0 items-center gap-2 text-foreground/90">
                 <span data-fork-swatch="instructions" className="size-1.5 shrink-0 rounded-full" />
@@ -441,7 +441,7 @@ export function ForkCacheDiagnostics({
               type="button"
               onMouseEnter={() => setHoveredSeg("tools")}
               onClick={() => openInspector("tools", null)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-foreground/6"
+              className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
             >
               <span className="flex min-w-0 items-center gap-2 text-foreground/90">
                 <span data-fork-swatch="tools" className="size-1.5 shrink-0 rounded-full" />
@@ -464,7 +464,7 @@ export function ForkCacheDiagnostics({
                 setItemFilter("user");
                 openInspector("items", null);
               }}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-foreground/6"
+              className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
             >
               <span className="flex min-w-0 items-center gap-2 text-foreground/90">
                 <span data-fork-swatch="conversation" className="size-1.5 shrink-0 rounded-full" />
@@ -483,7 +483,7 @@ export function ForkCacheDiagnostics({
             {breakdown.maxTokens !== null ? (
               <div
                 onMouseEnter={() => setHoveredSeg("free")}
-                className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-0.5 text-muted-foreground transition-colors hover:bg-foreground/4"
+                className="mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-foreground/4"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span data-fork-swatch="free" className="size-1.5 shrink-0 rounded-full" />
@@ -498,7 +498,7 @@ export function ForkCacheDiagnostics({
           {hoveredSeg !== null ? (
             <div
               data-fork-hover-card="true"
-              className="flex flex-col gap-1 px-2 py-1.5 text-2xs text-muted-foreground"
+              className="mx-4 flex flex-col gap-1 px-2.5 py-2 text-2xs text-muted-foreground"
             >
               {hoveredSeg === "instructions" ? (
                 <>
@@ -588,24 +588,21 @@ export function ForkCacheDiagnostics({
           ) : null}
         </div>
 
-        {/* Card 2: Token Usage, Prompt Cache & Live Speed */}
+        {/* Section 2: Token Usage, Prompt Cache & Live Speed (flat, full-bleed hairline divider) */}
         {summary.totalRequests > 0 ? (
           <button
             type="button"
             data-fork-usage-card="true"
             data-fork-cache-status={cacheTone}
             onClick={() => openInspector("turns", null)}
-            className="group flex w-full cursor-pointer flex-col gap-1.5 p-2.5 text-left transition-colors hover:bg-foreground/4"
+            className="group flex w-full cursor-pointer flex-col gap-1.5 border-t border-border/35 px-4 py-2.5 text-left transition-colors hover:bg-foreground/4"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-                <ActivityIcon className="size-3 text-muted-foreground" />
+              <span className="inline-flex items-center gap-1.5 text-2xs font-semibold tracking-wider text-muted-foreground uppercase group-hover:text-foreground">
+                <ActivityIcon className="size-3" />
                 Token Usage
               </span>
-              <span
-                data-fork-ctx-badge="true"
-                className="rounded-md px-1.5 py-0.5 font-mono text-2xs tabular-nums"
-              >
+              <span className="font-mono text-2xs text-muted-foreground tabular-nums">
                 {formatShortTokens(summary.cumulativeTotalTokens)} tok
               </span>
             </div>
