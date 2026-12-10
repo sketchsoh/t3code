@@ -11,10 +11,14 @@ type RowPosition = {
   section: string | undefined;
 };
 
-// Starting or finishing a run can carry a row across the whole list, so it fades out at its old
-// place and in at its new one instead of sliding.
+const CROSSFADE_SECTIONS = new Set(["working", "drafts", "needs_you"]);
+
+// Starting, blocking, or finishing a run can carry a row across the whole list, so it fades out
+// at its old place and in at its new one instead of sliding.
 const crossesWorking = (from: RowPosition, to: RowPosition) =>
-  from.section !== to.section && (from.section === "working" || to.section === "working");
+  from.section !== to.section &&
+  ((from.section !== undefined && CROSSFADE_SECTIONS.has(from.section)) ||
+    (to.section !== undefined && CROSSFADE_SECTIONS.has(to.section)));
 
 function progress(animation: Animation) {
   return animation.playState === "finished"
