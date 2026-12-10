@@ -1,8 +1,9 @@
+/* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import {
   keptProviderTurns,
   type ContextWindowSnapshot,
 } from "@t3tools/client-runtime/state/context-window";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 export type CacheTurnKind = "hit" | "miss" | "rebuild" | "unknown";
@@ -28,7 +29,9 @@ export interface PromptCacheTurnPoint {
   readonly cause: CacheMissCause | null;
   readonly recachedTokens: number;
   readonly startedAtMs: number;
+  readonly completedAtMs: number | null;
   readonly durationMs: number | null;
+  readonly tokensPerSec: number | null;
 }
 
 export interface PromptCacheSummary {
@@ -43,32 +46,70 @@ export interface PromptCacheSummary {
   readonly ttlMs: number | null;
   readonly warmUntilMs: number | null;
   readonly recacheIfColdTokens: number | null;
+  readonly cumulativeTotalTokens: number;
+  readonly cumulativeCachedRead: number;
+  readonly cumulativeUncachedInput: number;
+  readonly cumulativeCacheWrite: number;
+  readonly cumulativeOutput: number;
+  readonly cumulativeReasoning: number;
+  readonly cumulativeReply: number;
+  readonly lastSpeedTokPerSec: number | null;
+  readonly avgSpeedTokPerSec: number | null;
+  readonly activeTurnStartedAtMs: number | null;
+  readonly activeTurnOutputTokens: number;
 }
 
-export type ContextItemCategory = "user" | "tool" | "command" | "file_edit" | "compaction";
+export type ContextItemCategory =
+  | "user"
+  | "assistant"
+  | "reasoning"
+  | "tool"
+  | "command"
+  | "file_edit"
+  | "compaction";
 
 export interface ContextThreadItemEntry {
   readonly id: string;
   readonly index: number;
   readonly category: ContextItemCategory;
+  readonly toolGroup: string | null;
   readonly typeLabel: string;
   readonly title: string;
+  readonly detail: string | null;
   readonly estTokens: number;
+  readonly omitted: boolean;
+}
+
+export interface ToolUsageGroup {
+  readonly name: string;
+  readonly count: number;
+  readonly estTokens: number;
+  readonly omittedCount: number;
 }
 
 export interface ExactContextBreakdown {
   readonly totalTokens: number;
   readonly maxTokens: number | null;
+  readonly freeTokens: number;
   readonly autoCompactThreshold: number | null;
+  readonly instructionsTokens: number;
+  readonly turn1BaselineTokens: number | null;
+  readonly toolsTokens: number;
+  readonly conversationTokens: number;
+  readonly userTokens: number;
+  readonly assistantTokens: number;
+  readonly reasoningEstTokens: number;
   readonly cachedTokens: number;
   readonly freshInputTokens: number;
   readonly outputTokens: number;
   readonly reasoningTokens: number;
   readonly userMessages: number;
+  readonly assistantMessages: number;
   readonly toolCalls: number;
   readonly fileEdits: number;
   readonly commands: number;
   readonly compactions: number;
+  readonly toolGroups: readonly ToolUsageGroup[];
   readonly items: readonly ContextThreadItemEntry[];
 }
 
@@ -82,7 +123,7 @@ function toEpochMs(value: string | DateTime.Utc | null | undefined): number | nu
 }
 
 export function formatShortTokens(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(tokens >= 10_000_000 ? 1 : 2)}M`;
   if (tokens >= 1000) return `${(tokens / 1000).toFixed(tokens >= 100_000 ? 0 : 1)}k`;
   return String(Math.round(tokens));
 }
@@ -109,6 +150,12 @@ export function formatTtlRemaining(remainingMs: number): string {
   return `${Math.round(totalSec / 60)}m`;
 }
 
+export function formatTokPerSec(speed: number | null): string {
+  if (speed === null || !Number.isFinite(speed) || speed <= 0) return "--";
+  if (speed >= 100) return `${Math.round(speed)} tok/s`;
+  return `${speed.toFixed(1)} tok/s`;
+}
+
 export function cacheCauseLabel(cause: CacheMissCause | null): string {
   switch (cause) {
     case "ttl_expired":
@@ -124,8 +171,56 @@ export function cacheCauseLabel(cause: CacheMissCause | null): string {
   }
 }
 
+function safeJsonLength(value: unknown): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === "string") return value.length;
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return 0;
+  }
+}
+
+function extractToolDetail(input: unknown): string | null {
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    return trimmed ? trimmed.slice(0, 120).replace(/\s+/g, " ") : null;
+  }
+  if (!input || typeof input !== "object") return null;
+  const rec = input as Record<string, unknown>;
+  for (const key of [
+    "Path",
+    "path",
+    "file_path",
+    "CommandLine",
+    "command",
+    "query",
+    "url",
+    "pattern",
+    "ToolName",
+    "ServerName",
+  ]) {
+    const val = rec[key];
+    if (typeof val === "string" && val.trim()) {
+      return val.trim().slice(0, 120).replace(/\s+/g, " ");
+    }
+  }
+  return null;
+}
+
+function formatToolGroupName(rawName: string | null | undefined): string {
+  if (!rawName) return "Tool";
+  const cleaned = rawName.trim();
+  if (!cleaned) return "Tool";
+  if (cleaned.startsWith("mcp__")) {
+    const parts = cleaned.slice(5).split("__");
+    return parts.length >= 2 ? `${parts[0]}:${parts.slice(1).join("_")}` : parts[0] || cleaned;
+  }
+  return cleaned;
+}
+
 export function computePromptCacheSummary(
-  thread: ThreadStructure,
+  thread: OrchestrationV2ThreadProjection,
   contextWindow: ContextWindowSnapshot,
 ): PromptCacheSummary {
   const turns = keptProviderTurns(thread);
@@ -143,6 +238,15 @@ export function computePromptCacheSummary(
   let rebuildCount = 0;
   let totalRecachedTokens = 0;
   let lastMiss: PromptCacheTurnPoint | null = null;
+
+  let cumulativeCachedRead = 0;
+  let cumulativeUncachedInput = 0;
+  let cumulativeCacheWrite = 0;
+  let cumulativeOutput = 0;
+  let cumulativeReasoning = 0;
+  let speedTotalOut = 0;
+  let speedTotalSec = 0;
+  let lastSpeedTokPerSec: number | null = null;
 
   const attemptToRunId = new Map<string, string>();
   for (const attempt of thread.attempts) {
@@ -176,6 +280,35 @@ export function computePromptCacheSummary(
     const cacheCreation = agg?.cacheCreationTokens ?? null;
     const outputTokens = req?.outputTokens ?? agg?.outputTokens ?? null;
     const reasoningTokens = req?.reasoningOutputTokens ?? agg?.reasoningTokens ?? null;
+
+    // Cumulative totals use turn-level aggregates when available (covers multi-step tool turns)
+    const turnIn = agg?.inputTokens ?? req?.inputTokens ?? 0;
+    const turnCached = agg?.cachedInputTokens ?? req?.cachedInputTokens ?? 0;
+    const turnWrite = agg?.cacheCreationTokens ?? 0;
+    const turnOut = agg?.outputTokens ?? req?.outputTokens ?? 0;
+    const turnReason = agg?.reasoningTokens ?? req?.reasoningOutputTokens ?? 0;
+
+    cumulativeCachedRead += Math.max(0, turnCached);
+    cumulativeUncachedInput += Math.max(0, turnIn - turnCached);
+    cumulativeCacheWrite += Math.max(0, turnWrite);
+    cumulativeOutput += Math.max(0, turnOut);
+    cumulativeReasoning += Math.max(0, turnReason);
+
+    const effectiveOutForSpeed =
+      turnOut > 0
+        ? turnReason > turnOut
+          ? turnOut + turnReason
+          : turnOut
+        : turnReason;
+    const tokensPerSec =
+      durationMs !== null && durationMs >= 250 && effectiveOutForSpeed > 0
+        ? effectiveOutForSpeed / (durationMs / 1000)
+        : null;
+    if (tokensPerSec !== null && durationMs !== null) {
+      lastSpeedTokPerSec = tokensPerSec;
+      speedTotalOut += effectiveOutForSpeed;
+      speedTotalSec += durationMs / 1000;
+    }
 
     const hitRatio =
       inputTokens !== null && inputTokens > 0 && cachedTokens !== null
@@ -246,7 +379,9 @@ export function computePromptCacheSummary(
       cause,
       recachedTokens,
       startedAtMs,
+      completedAtMs,
       durationMs,
+      tokensPerSec,
     };
     points.push(point);
     if (kind === "miss") lastMiss = point;
@@ -269,6 +404,37 @@ export function computePromptCacheSummary(
     if (snapMs !== null) lastWarmUntilMs = snapMs + carriedTtlMs;
   }
 
+  // Detect live active turn for real-time tok/s
+  const latestTurn = points.at(-1) ?? null;
+  let activeTurnStartedAtMs: number | null = null;
+  let activeTurnOutputTokens = 0;
+  if (latestTurn && latestTurn.completedAtMs === null && latestTurn.startedAtMs > 0) {
+    activeTurnStartedAtMs = latestTurn.startedAtMs;
+    const wireOut = (latestTurn.outputTokens ?? 0) + (latestTurn.reasoningTokens ?? 0);
+    if (wireOut > 0) {
+      activeTurnOutputTokens = wireOut;
+    } else {
+      // Fallback: count streaming chars in the active turn's assistant + reasoning items
+      let streamChars = 0;
+      for (let i = thread.turnItems.length - 1; i >= 0; i -= 1) {
+        const item = thread.turnItems[i];
+        if (!item) continue;
+        if (item.type === "user_message") break;
+        if (item.type === "assistant_message" || item.type === "reasoning") {
+          streamChars += item.text.length;
+        }
+      }
+      activeTurnOutputTokens = Math.round(streamChars / 3.8);
+    }
+  }
+
+  const cumulativeReply =
+    cumulativeOutput >= cumulativeReasoning
+      ? cumulativeOutput - cumulativeReasoning
+      : cumulativeOutput;
+  const cumulativeTotalTokens =
+    cumulativeCachedRead + cumulativeUncachedInput + cumulativeCacheWrite + cumulativeOutput;
+
   return {
     allTurns: points,
     turns: points.slice(-12),
@@ -281,11 +447,22 @@ export function computePromptCacheSummary(
     ttlMs: carriedTtlMs,
     warmUntilMs: lastWarmUntilMs,
     recacheIfColdTokens: contextWindow.inputTokens ?? contextWindow.usedTokens ?? null,
+    cumulativeTotalTokens,
+    cumulativeCachedRead,
+    cumulativeUncachedInput,
+    cumulativeCacheWrite,
+    cumulativeOutput,
+    cumulativeReasoning,
+    cumulativeReply,
+    lastSpeedTokPerSec,
+    avgSpeedTokPerSec: speedTotalSec > 0 ? speedTotalOut / speedTotalSec : null,
+    activeTurnStartedAtMs,
+    activeTurnOutputTokens,
   };
 }
 
 export function computeExactContextBreakdown(
-  thread: ThreadStructure,
+  thread: OrchestrationV2ThreadProjection,
   contextWindow: ContextWindowSnapshot,
 ): ExactContextBreakdown {
   const totalTokens = Math.max(0, contextWindow.usedTokens);
@@ -293,6 +470,7 @@ export function computeExactContextBreakdown(
     contextWindow.maxTokens != null && contextWindow.maxTokens > 0
       ? contextWindow.maxTokens
       : null;
+  const freeTokens = maxTokens !== null ? Math.max(0, maxTokens - totalTokens) : 0;
 
   const turns = keptProviderTurns(thread);
   const latest = turns.at(-1) ?? null;
@@ -321,81 +499,297 @@ export function computeExactContextBreakdown(
   );
   const freshInputTokens = Math.max(0, rawInput - cachedTokens);
 
+  // Build message lookup for deduped textOmitted items
+  const messageTextById = new Map<string, string>();
+  for (const message of thread.messages) {
+    if (message.text) messageTextById.set(message.id, message.text);
+  }
+
+  // Only count items after the latest compaction so the breakdown reflects the live window
+  let lastCompactionIdx = -1;
+  let compactions = 0;
+  for (let i = 0; i < thread.turnItems.length; i += 1) {
+    if (thread.turnItems[i]?.type === "compaction") {
+      lastCompactionIdx = i;
+      compactions += 1;
+    }
+  }
+  const activeItems =
+    lastCompactionIdx >= 0 ? thread.turnItems.slice(lastCompactionIdx) : thread.turnItems;
+
   let userMessages = 0;
+  let assistantMessages = 0;
   let toolCalls = 0;
   let fileEdits = 0;
   let commands = 0;
-  let compactions = 0;
-  const items: ContextThreadItemEntry[] = [];
-  let itemIdx = 0;
 
-  for (const item of thread.turnItems) {
+  let rawUserEst = 0;
+  let rawAssistantEst = 0;
+  let rawReasoningEst = 0;
+  let rawToolsEst = 0;
+  let firstUserTokens = 0;
+
+  const toolGroupMap = new Map<
+    string,
+    { count: number; estTokens: number; omittedCount: number }
+  >();
+  const items: ContextThreadItemEntry[] = [];
+
+  let itemIdx = 0;
+  for (const item of activeItems) {
     itemIdx += 1;
-    const record = item as Record<string, unknown>;
-    const textStr = typeof record.text === "string" ? record.text : "";
-    const titleStr = typeof item.title === "string" ? item.title.trim() : "";
-    const dataLen =
-      record.data !== null && record.data !== undefined ? JSON.stringify(record.data).length : 0;
-    const estTokens = Math.max(0, Math.round((textStr.length + titleStr.length + dataLen) / 3.8));
 
     let category: ContextItemCategory | null = null;
+    let toolGroup: string | null = null;
     let typeLabel = item.type.replaceAll("_", " ");
+    let title = item.title?.trim() ?? "";
+    let detail: string | null = null;
+    let chars = 0;
+    let omitted = false;
 
-    if (item.type === "user_message") {
-      userMessages += 1;
-      category = "user";
-      typeLabel = "User";
-    } else if (item.type === "file_change") {
-      fileEdits += 1;
-      category = "file_edit";
-      typeLabel = "Edit";
-    } else if (item.type === "command_execution") {
-      commands += 1;
-      category = "command";
-      typeLabel = "Shell";
-    } else if (item.type === "compaction") {
-      compactions += 1;
-      category = "compaction";
-      typeLabel = "Compaction";
-    } else if (
-      item.type === "dynamic_tool" ||
-      item.type === "file_search" ||
-      item.type === "web_search" ||
-      item.type.includes("tool")
-    ) {
-      toolCalls += 1;
-      category = "tool";
-      typeLabel = "Tool";
+    switch (item.type) {
+      case "user_message": {
+        userMessages += 1;
+        category = "user";
+        typeLabel = "User";
+        const body = item.text || messageTextById.get(item.messageId) || "";
+        chars = body.length + item.attachments.length * 1200;
+        title = title || body.trim().slice(0, 96).replace(/\s+/g, " ") || "User message";
+        const est = Math.max(1, Math.round(chars / 3.8));
+        if (userMessages === 1) firstUserTokens = est;
+        rawUserEst += est;
+        break;
+      }
+      case "assistant_message": {
+        assistantMessages += 1;
+        category = "assistant";
+        typeLabel = "Assistant";
+        const body = item.text || messageTextById.get(item.messageId) || "";
+        chars = body.length;
+        title = title || body.trim().slice(0, 96).replace(/\s+/g, " ") || "Assistant reply";
+        rawAssistantEst += Math.round(chars / 3.8);
+        break;
+      }
+      case "reasoning": {
+        category = "reasoning";
+        typeLabel = "Reasoning";
+        chars = item.text.length;
+        omitted = Boolean(item.textOmitted);
+        title = title || item.text.trim().slice(0, 96).replace(/\s+/g, " ") || "Reasoning";
+        rawReasoningEst += Math.round(chars / 3.8);
+        break;
+      }
+      case "proposed_plan": {
+        category = "assistant";
+        typeLabel = "Plan";
+        chars = item.markdown.length;
+        title = title || item.markdown.trim().slice(0, 96).replace(/\s+/g, " ") || "Proposed plan";
+        rawAssistantEst += Math.round(chars / 3.8);
+        break;
+      }
+      case "command_execution": {
+        commands += 1;
+        toolCalls += 1;
+        category = "command";
+        toolGroup = "Shell";
+        typeLabel = "Shell";
+        chars = item.input.length + (item.output?.length ?? 0);
+        omitted = Boolean(item.outputOmitted);
+        title = title || item.input.trim().slice(0, 96).replace(/\s+/g, " ") || "Shell command";
+        detail = item.input.trim().slice(0, 120).replace(/\s+/g, " ");
+        rawToolsEst += Math.max(20, Math.round(chars / 3.8));
+        break;
+      }
+      case "file_change": {
+        fileEdits += 1;
+        toolCalls += 1;
+        category = "file_edit";
+        toolGroup = "File edit";
+        typeLabel = "Edit";
+        chars =
+          item.fileName.length +
+          (item.diffStr?.length ?? 0) +
+          (item.oldStr?.length ?? 0) +
+          (item.newStr?.length ?? 0) +
+          safeJsonLength(item.changes);
+        title = item.fileName;
+        detail =
+          item.additions !== undefined || item.deletions !== undefined
+            ? `+${item.additions ?? 0} -${item.deletions ?? 0}`
+            : null;
+        rawToolsEst += Math.max(20, Math.round(chars / 3.8));
+        break;
+      }
+      case "file_search": {
+        toolCalls += 1;
+        category = "tool";
+        toolGroup = "File search";
+        typeLabel = "File search";
+        chars = (item.pattern?.length ?? 0) + safeJsonLength(item.results);
+        title = title || item.pattern || "File search";
+        detail = item.results ? `${item.results.length} results` : null;
+        rawToolsEst += Math.max(15, Math.round(chars / 3.8));
+        break;
+      }
+      case "web_search": {
+        toolCalls += 1;
+        category = "tool";
+        toolGroup = "Web search";
+        typeLabel = "Web search";
+        chars = (item.patterns?.join(" ").length ?? 0) + safeJsonLength(item.results);
+        title = title || item.patterns?.join(", ") || "Web search";
+        detail = item.results ? `${item.results.length} sites` : null;
+        rawToolsEst += Math.max(20, Math.round(chars / 3.8));
+        break;
+      }
+      case "subagent": {
+        toolCalls += 1;
+        category = "tool";
+        toolGroup = "Subagent";
+        typeLabel = "Subagent";
+        chars = item.prompt.length + (item.result?.length ?? 0);
+        omitted = Boolean(item.promptOmitted || item.resultOmitted);
+        title = title || item.prompt.trim().slice(0, 96).replace(/\s+/g, " ") || "Subagent";
+        rawToolsEst += Math.max(30, Math.round(chars / 3.8));
+        break;
+      }
+      case "dynamic_tool": {
+        toolCalls += 1;
+        category = "tool";
+        toolGroup = formatToolGroupName(item.toolName);
+        typeLabel = toolGroup;
+        chars = safeJsonLength(item.input) + safeJsonLength(item.output);
+        omitted = Boolean(item.outputOmitted);
+        detail = extractToolDetail(item.input);
+        title = title || detail || toolGroup;
+        rawToolsEst += Math.max(20, Math.round(chars / 3.8));
+        break;
+      }
+      case "compaction": {
+        category = "compaction";
+        typeLabel = "Compaction";
+        chars = item.summary?.length ?? 0;
+        title = title || "Context compacted";
+        rawAssistantEst += Math.round(chars / 3.8);
+        break;
+      }
+      default:
+        break;
     }
 
     if (category !== null) {
-      const preview =
-        titleStr ||
-        (textStr.trim().slice(0, 90).replace(/\s+/g, " ") || typeLabel);
+      const estTokens = Math.max(0, Math.round(chars / 3.8));
       items.push({
         id: item.id,
         index: itemIdx,
         category,
+        toolGroup,
         typeLabel,
-        title: preview,
+        title,
+        detail,
         estTokens,
+        omitted,
       });
+
+      if (toolGroup !== null) {
+        const existing = toolGroupMap.get(toolGroup);
+        if (existing) {
+          existing.count += 1;
+          existing.estTokens += Math.max(20, estTokens);
+          if (omitted) existing.omittedCount += 1;
+        } else {
+          toolGroupMap.set(toolGroup, {
+            count: 1,
+            estTokens: Math.max(20, estTokens),
+            omittedCount: omitted ? 1 : 0,
+          });
+        }
+      }
     }
   }
+
+  // Turn #1 inputTokens minus the first user message gives the provider-measured system+schemas baseline
+  const firstTurn = turns[0] ?? null;
+  const firstTurnIn = firstTurn?.tokenUsage?.inputTokens ?? firstTurn?.turnTokenUsage?.inputTokens ?? null;
+  const turn1BaselineTokens =
+    firstTurnIn !== null && firstTurnIn > 0
+      ? Math.max(0, firstTurnIn - firstUserTokens)
+      : null;
+
+  const rawConversationEst = rawUserEst + rawAssistantEst + rawReasoningEst;
+  const rawActiveContentEst = rawConversationEst + rawToolsEst;
+
+  // Reconcile estimates with exact provider totalTokens so segments always sum cleanly to totalTokens
+  let instructionsTokens = 0;
+  let toolsTokens = 0;
+  let conversationTokens = 0;
+  let userTokens = rawUserEst;
+  let assistantTokens = rawAssistantEst;
+  let reasoningEstTokens = rawReasoningEst;
+
+  if (totalTokens > 0) {
+    if (rawActiveContentEst <= totalTokens) {
+      // Standard case: provider total includes system prompt + schemas + any omitted tool outputs
+      conversationTokens = rawConversationEst;
+      if (
+        turn1BaselineTokens !== null &&
+        turn1BaselineTokens < totalTokens - conversationTokens &&
+        rawToolsEst < totalTokens - conversationTokens - turn1BaselineTokens
+      ) {
+        // When older tool outputs were omitted on the wire, attribute the post-turn-1 growth to tools
+        instructionsTokens = turn1BaselineTokens;
+        toolsTokens = Math.max(rawToolsEst, totalTokens - instructionsTokens - conversationTokens);
+      } else {
+        toolsTokens = rawToolsEst;
+        instructionsTokens = Math.max(0, totalTokens - conversationTokens - toolsTokens);
+      }
+    } else {
+      // Over-estimated chars (e.g. dense code): scale proportionally while keeping baseline if valid
+      const base =
+        turn1BaselineTokens !== null ? Math.min(turn1BaselineTokens, Math.round(totalTokens * 0.6)) : 0;
+      const budget = Math.max(0, totalTokens - base);
+      const scale = rawActiveContentEst > 0 ? budget / rawActiveContentEst : 0;
+      instructionsTokens = base;
+      toolsTokens = Math.round(rawToolsEst * scale);
+      conversationTokens = Math.max(0, totalTokens - instructionsTokens - toolsTokens);
+      userTokens = Math.round(rawUserEst * scale);
+      assistantTokens = Math.round(rawAssistantEst * scale);
+      reasoningEstTokens = Math.max(0, conversationTokens - userTokens - assistantTokens);
+    }
+  }
+
+  const toolGroups: ToolUsageGroup[] = [...toolGroupMap.entries()]
+    .map(([name, stats]) => ({
+      name,
+      count: stats.count,
+      estTokens: stats.estTokens,
+      omittedCount: stats.omittedCount,
+    }))
+    .toSorted((a, b) => b.estTokens - a.estTokens || b.count - a.count);
 
   return {
     totalTokens,
     maxTokens,
+    freeTokens,
     autoCompactThreshold: contextWindow.autoCompactThreshold ?? null,
+    instructionsTokens,
+    turn1BaselineTokens,
+    toolsTokens,
+    conversationTokens,
+    userTokens,
+    assistantTokens,
+    reasoningEstTokens,
     cachedTokens,
     freshInputTokens,
     outputTokens,
     reasoningTokens,
     userMessages,
-    toolCalls: toolCalls + fileEdits + commands,
+    assistantMessages,
+    toolCalls,
     fileEdits,
     commands,
     compactions,
+    toolGroups,
     items,
   };
 }
