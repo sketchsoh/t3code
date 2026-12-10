@@ -664,7 +664,7 @@ export function SidebarThreadGroup(props: {
           </MenuPopup>
         </Menu>
       </div>
-      {!collapsed ? (
+      {!collapsed && kind === "race" ? (
         <ForkSidebarHookGroup groupId={group.id} kind={kind} members={members} />
       ) : null}
     </li>
