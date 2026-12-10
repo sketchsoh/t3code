@@ -40,7 +40,7 @@ interface FilterChip {
 }
 
 const CHIP_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-2xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-inset data-[fork-filter-tab=active]:bg-accent data-[fork-filter-tab=active]:text-accent-foreground";
+  "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/70 hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-inset data-[fork-filter-tab=active]:bg-accent data-[fork-filter-tab=active]:text-accent-foreground";
 
 function ChipLabel({ chip, inline }: { chip: FilterChip; inline?: boolean }) {
   return (
@@ -63,7 +63,17 @@ function ChipLabel({ chip, inline }: { chip: FilterChip; inline?: boolean }) {
       </span>
       {chip.count !== undefined &&
         (inline ? (
-          <span className="font-mono text-3xs opacity-80 tabular-nums">{chip.count}</span>
+          <span
+            className={
+              chip.id === "needs_you"
+                ? "font-mono text-3xs text-warning tabular-nums"
+                : chip.id === "working"
+                  ? "font-mono text-3xs text-info tabular-nums"
+                  : "font-mono text-3xs opacity-80 tabular-nums"
+            }
+          >
+            {chip.count}
+          </span>
         ) : (
           <MenuItemDetail>{chip.count}</MenuItemDetail>
         ))}
@@ -87,7 +97,9 @@ export function ForkSidebarFilterBar({
   if (needsYou > 0 || activeFilter === "needs_you") {
     options.push({ id: "needs_you", label: "Needs", count: needsYou, priority: 2 });
   }
-  options.push({ id: "working", label: "Live", count: working, priority: 3 });
+  if (working > 0 || activeFilter === "working") {
+    options.push({ id: "working", label: "Live", count: working, priority: 3 });
+  }
   if (prs > 0 || activeFilter === "prs") {
     options.push({ id: "prs", label: "PRs", count: prs, priority: 4 });
   }
@@ -106,6 +118,9 @@ export function ForkSidebarFilterBar({
     chip.id !== "all" && chip.id === activeFilter ? { ...chip, priority: 1 } : chip,
   );
 
+  const statusChips = chips.filter((chip) => !chip.id.startsWith("env:") || chip.id === activeFilter);
+  const envOverflowChips = chips.filter((chip) => chip.id.startsWith("env:") && chip.id !== activeFilter);
+
   const rowRef = useRef<HTMLDivElement>(null);
   const sizingRowRef = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState({
@@ -123,7 +138,7 @@ export function ForkSidebarFilterBar({
     const measure = () => {
       const availableWidth = row.getBoundingClientRect().width;
       const gap = Number.parseFloat(getComputedStyle(sizingRow).columnGap) || 0;
-      const widths = chips.map(
+      const widths = statusChips.map(
         (_, index) => sizingRow.children[index]?.getBoundingClientRect().width ?? 0,
       );
       widths.push(sizingRow.lastElementChild?.getBoundingClientRect().width ?? 0);
@@ -139,16 +154,24 @@ export function ForkSidebarFilterBar({
 
     measure();
     return observeResize([row, sizingRow], measure);
-  }, [chips]);
+  }, [statusChips]);
 
-  const { visible, overflow } = partitionSidebarFilterChips(
-    chips.map((chip, index) => ({
+  const overflowBtnWidth = (sizes.widths[statusChips.length] ?? 0) + sizes.gap;
+  const effectiveAvailable =
+    envOverflowChips.length > 0
+      ? Math.max(0, sizes.availableWidth + sizes.gap - overflowBtnWidth)
+      : sizes.availableWidth + sizes.gap;
+
+  const partitioned = partitionSidebarFilterChips(
+    statusChips.map((chip, index) => ({
       ...chip,
       widthEstimate: (sizes.widths[index] ?? 0) + sizes.gap,
     })),
-    sizes.availableWidth + sizes.gap,
-    (sizes.widths[chips.length] ?? 0) + sizes.gap,
+    effectiveAvailable,
+    envOverflowChips.length > 0 ? 0 : overflowBtnWidth,
   );
+  const visible = partitioned.visible;
+  const overflow = [...partitioned.overflow, ...envOverflowChips];
 
   return (
     <div data-fork-sidebar-filters="true" className="min-w-0 px-3.5 pt-1.5 pb-0.5">
@@ -210,7 +233,7 @@ export function ForkSidebarFilterBar({
           className="pointer-events-none invisible absolute inset-0 overflow-hidden"
         >
           <div ref={sizingRowRef} className="flex w-max items-center gap-1">
-            {chips.map((chip) => (
+            {statusChips.map((chip) => (
               <span
                 key={chip.id}
                 data-fork-filter-tab={activeFilter === chip.id ? "active" : "idle"}
@@ -220,7 +243,7 @@ export function ForkSidebarFilterBar({
               </span>
             ))}
             <span data-fork-filter-tab="idle" className={`${CHIP_CLASS} tabular-nums`}>
-              +{chips.length - 1}
+              +{chips.length}
             </span>
           </div>
         </div>
