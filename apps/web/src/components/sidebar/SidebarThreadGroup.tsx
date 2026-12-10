@@ -16,6 +16,7 @@ import {
   resolveThreadListRowStatus,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
+import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -50,7 +51,7 @@ import { ThreadGroupIcon } from "../ProjectFavicon";
 import { projectIconTintClassName } from "../../projectIconColors";
 import {
   animateSidebarLayoutChanges,
-  resolveThreadLastVisitedAt,
+  resolveSidebarFolderDot,
   type SidebarSection,
 } from "../Sidebar.logic";
 import {
@@ -61,6 +62,7 @@ import {
   TopStatusIcon,
   resolveThreadStatusPresentation,
 } from "./SidebarThreadRow";
+import { summarizeGroupDiff } from "../../fork/sidebar/sidebarFork";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -124,6 +126,14 @@ function resolveHeadingStatus(
     }
   }
   return best;
+}
+
+function hasVisiblePullRequest(thread: Thread) {
+  return (
+    resolveThreadCurrentPullRequestLink(thread.pullRequests) !== null ||
+    thread.linkedPullRequest != null ||
+    thread.branchPullRequest != null
+  );
 }
 
 /** The group of a heading's row id. Undefined for a thread row. */
@@ -226,6 +236,16 @@ export function useSidebarOutlines(input: {
     input.settledThreads,
     input.loadedThreads,
   );
+  // Alt+click leaves only this group open. A saved key flips a group from how its section starts.
+  const focusGroup = (section: SidebarSection, groupId: string) => {
+    const targetKey = collapseKey(section, groupId);
+    const keys = new Set<string>();
+    for (const outline of outlines.values()) {
+      const key = collapseKey(outline.section, outline.group.id);
+      if ((key !== targetKey) !== startsCollapsed(outline.section)) keys.add(key);
+    }
+    setStored([...keys].slice(-MAX_COLLAPSED_GROUPS));
+  };
   return {
     /** By thread key. */
     outlines,
@@ -236,6 +256,7 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
+    focusGroup,
     // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
     orderedThreadKeys: threadKeys.filter(
       (key) => key === routeKey || !outlines.get(key)?.collapsed,
@@ -255,6 +276,7 @@ export function SidebarThreadGroup(props: {
   /** The drag left the list, so the heading stays in place. */
   contextDrag: boolean;
   onToggle: () => void;
+  onFocusGroup?: () => void;
   onSettle: () => void;
   timestampFormat: TimestampFormat;
   onSnooze: (choice: Pick<SnoozePreset, "snoozedUntil">) => void;
@@ -322,6 +344,10 @@ export function SidebarThreadGroup(props: {
     ? resolveThreadStatusPresentation(gt, { ...headingStatus, woke: false })
     : null;
   const pullRequestCount = threadGroupPullRequestCount(members);
+  const dot = resolveSidebarFolderDot(members);
+  const diffRollup = summarizeGroupDiff(members);
+  const hasDiffRollup = diffRollup.additions > 0 || diffRollup.deletions > 0;
+  const pullRequestThreadCount = members.filter(hasVisiblePullRequest).length;
   const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
@@ -389,7 +415,14 @@ export function SidebarThreadGroup(props: {
           section === "active" || section === "pinned" ? undefined : `shelf:${section}`
         }
         aria-expanded={!collapsed}
-        onClick={props.onToggle}
+        onClick={(event) => {
+          if (event.altKey && props.onFocusGroup) {
+            event.preventDefault();
+            props.onFocusGroup();
+            return;
+          }
+          props.onToggle();
+        }}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
           "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -421,6 +454,42 @@ export function SidebarThreadGroup(props: {
         >
           {group.name}
         </SharedTooltipTrigger>
+
+        {hasDiffRollup ? (
+          <span
+            data-fork-group-rollup="true"
+            className="hidden shrink-0 items-center gap-1 font-mono text-2xs font-normal tabular-nums sm:inline-flex"
+          >
+            {diffRollup.additions > 0 ? (
+              <span data-fork-diff-add="true">+{diffRollup.additions}</span>
+            ) : null}
+            {diffRollup.deletions > 0 ? (
+              <span data-fork-diff-del="true">-{diffRollup.deletions}</span>
+            ) : null}
+          </span>
+        ) : null}
+        {diffRollup.prNumber !== null ? (
+          <span
+            data-fork-group-pr={diffRollup.checksState ?? "unknown"}
+            className="shrink-0 font-mono text-2xs font-normal text-muted-foreground tabular-nums"
+          >
+            #{diffRollup.prNumber}
+          </span>
+        ) : null}
+        {dot ? (
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              dot === "attention"
+                ? "bg-warning"
+                : dot === "failed"
+                  ? "bg-error"
+                  : dot === "unread"
+                    ? "bg-success"
+                    : "bg-info",
+            )}
+          />
+        ) : null}
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
             <ClockIcon className="size-3" />
@@ -436,24 +505,12 @@ export function SidebarThreadGroup(props: {
         ) : null}
         <span
           className={cn(
-            "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
+            "min-w-3 text-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
             menuOpen && "not-any-pointer-coarse:opacity-0",
           )}
         >
-          {status ? (
-            <>
-              <TopStatusIcon
-                icon={status.icon}
-                className={status.icon === "waiting" ? "text-info-foreground" : status.className}
-              />
-              <span className="sr-only">{status.label}</span>
-            </>
-          ) : (
-            <>
-              {members.length}
-              {props.outline.partial ? "+" : null}
-            </>
-          )}
+          {members.length}
+          {props.outline.partial ? "+" : null}
         </span>
       </button>
       <Menu

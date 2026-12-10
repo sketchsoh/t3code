@@ -272,6 +272,11 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
+import { ForkSidebarFilterBar } from "../fork/sidebar/ForkSidebarFilterBar";
+import {
+  matchesSidebarFilter,
+  type SidebarForkFilter,
+} from "../fork/sidebar/sidebarFork";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -1147,6 +1152,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchHighlightMoved = useStore(searchHighlight, ({ key }) => key !== null);
   const [lostSearchHighlightKey, setLostSearchHighlightKey] = useState<string | null>(null);
   const clearSearchHighlight = () => searchHighlight.setState({ key: null, scrollIntoView: true });
+  const [forkFilter, setForkFilter] = useState<SidebarForkFilter>("all");
   const connectedEnvironmentIds = useConnectedEnvironmentIds().filter(
     (id) => !excludedEnvironmentIds.has(id),
   );
@@ -1518,7 +1524,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads:
+      forkFilter === "all"
+        ? listedThreads
+        : listedThreads.filter((thread) => matchesSidebarFilter(thread, forkFilter)),
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1533,7 +1542,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
-  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
+  const {
+    outlines,
+    groupOutlines,
+    groupOutlinesByGroup,
+    toggleGroup,
+    focusGroup,
+    orderedThreadKeys,
+  } =
     useSidebarOutlines({
       sections: [
         ["pinned", pinnedThreads],
@@ -3875,6 +3891,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 </SharedTooltipTrigger>
               </div>
             ) : null}
+            <ForkSidebarFilterBar
+              threads={listedThreads}
+              activeFilter={forkFilter}
+              onChangeFilter={setForkFilter}
+              environments={[...environmentLabelById.entries()].map(([id, label]) => ({
+                id,
+                label,
+              }))}
+              activeThreadKey={routeRowThreadKey}
+              onJumpToThread={(thread) => {
+                void router.navigate({
+                  to: "/$environmentId/$threadId",
+                  params: buildThreadRouteParams(
+                    scopeThreadRef(thread.environmentId, thread.id),
+                  ),
+                });
+              }}
+            />
           </SidebarGroup>
         }
       >
@@ -4238,6 +4272,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
                             }}
                             onToggle={() => toggleGroup(outline.section, outline.group.id)}
+                            onFocusGroup={() => focusGroup(outline.section, outline.group.id)}
                             onSettle={() => {
                               if (!checkThreadOperations(outline.members, true, messages)) return;
                               if (outline.section === "settled") {
