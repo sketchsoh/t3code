@@ -12,6 +12,7 @@ import {
   DEFAULT_DETAILS_RAIL_WIDTH,
   MAX_DETAILS_RAIL_WIDTH,
   MIN_DETAILS_RAIL_WIDTH,
+  setForkRailDockable,
   updateForkSettings,
   useForkSettings,
 } from "../../fork/forkSettings";
@@ -133,7 +134,7 @@ export function ThreadDetailsCard({
     environmentId,
     threadId,
   ]);
-  const { dockedDetailsRail, detailsRailWidth } = useForkSettings();
+  const { dockedDetailsRail, detailsRailWidth, detailsRailOpen } = useForkSettings();
   const [isWideViewport, setIsWideViewport] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 1680px)").matches : false,
   );
@@ -145,9 +146,16 @@ export function ThreadDetailsCard({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const showDockedRail = Boolean(
+  const railDockable = Boolean(
     dockedDetailsRail && (placement || isWideViewport) && (!rightPanelOpen || isWideViewport),
   );
+  const showDockedRail = railDockable && detailsRailOpen;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes rail availability so the header toggle drives the docked rail
+  useLayoutEffect(() => {
+    setForkRailDockable(railDockable);
+    return () => setForkRailDockable(false);
+  }, [railDockable]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so workspace reserves space beside the docked rail
   useLayoutEffect(() => {

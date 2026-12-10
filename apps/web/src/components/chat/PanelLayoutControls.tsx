@@ -18,6 +18,7 @@ import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { preloadThreadTerminalDrawer } from "../PersistentThreadTerminals";
+import { updateForkSettings, useForkRailDockable, useForkSettings } from "../../fork/forkSettings";
 
 /** Matches the right inset of `ThreadPanelHeaderControl`. */
 const THREAD_PANEL_HEADER_INSET_PX = 12;
@@ -64,11 +65,19 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const gt = useGT();
   const ownerDocument = useOwnerWindow().document;
   const closeFromPanelByPointer = useRef(false);
+  const railDockable = useForkRailDockable();
+  const { detailsRailOpen } = useForkSettings();
   const threadPanelToggle = (
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"
-      pressed={threadPanelOpen}
-      onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
+      pressed={railDockable ? detailsRailOpen : threadPanelOpen}
+      onPressedChange={
+        railDockable
+          ? () => updateForkSettings({ detailsRailOpen: !detailsRailOpen })
+          : threadPanelPresentation === "popover"
+            ? undefined
+            : onToggleThreadPanel
+      }
       aria-label={gt`Toggle thread details panel`}
       variant="ghost"
       size="sm"
@@ -86,7 +95,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       }
       side="bottom"
     >
-      {threadPanelPresentation === "popover" ? (
+      {threadPanelPresentation === "popover" && !railDockable ? (
         <PopoverTrigger handle={threadPanelPopoverHandle} render={threadPanelToggle} />
       ) : (
         threadPanelToggle
