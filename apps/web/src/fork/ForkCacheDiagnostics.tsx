@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useEnvironmentThread } from "../state/threads";
 import {
   cacheCauseLabel,
-  computeContextComposition,
+  computeExactContextBreakdown,
   computePromptCacheSummary,
   formatShortTokens,
   formatTtlRemaining,
@@ -42,18 +42,22 @@ export function ForkCacheDiagnostics({
   const threadState = useEnvironmentThread(environmentId, threadId);
   const thread = Option.getOrNull(threadState.data);
   const summary = thread ? computePromptCacheSummary(thread, usage) : null;
-  const composition = thread ? computeContextComposition(thread, usage) : null;
+  const breakdown = thread ? computeExactContextBreakdown(thread, usage) : null;
   const now = useAdaptiveNow(summary?.warmUntilMs ?? null);
 
-  if (!thread || !summary || !composition) return null;
+  if (!thread || !summary || !breakdown) return null;
 
-  const denom = composition.maxTokens ?? Math.max(1, composition.totalTokens);
-  const pct = (n: number) => `${Math.max(0, Math.min(100, (n / denom) * 100)).toFixed(1)}%`;
+  const denom = breakdown.maxTokens ?? Math.max(1, breakdown.totalTokens);
+  const pct = (n: number) => `${Math.max(0, Math.min(100, (n / denom) * 100)).toFixed(2)}%`;
+  const totalPct =
+    breakdown.maxTokens !== null
+      ? Math.round(Math.min(100, (breakdown.totalTokens / breakdown.maxTokens) * 100))
+      : null;
   const compactTick =
-    composition.maxTokens &&
-    composition.autoCompactThreshold &&
-    composition.autoCompactThreshold < composition.maxTokens
-      ? `${((composition.autoCompactThreshold / composition.maxTokens) * 100).toFixed(1)}%`
+    breakdown.maxTokens &&
+    breakdown.autoCompactThreshold &&
+    breakdown.autoCompactThreshold < breakdown.maxTokens
+      ? `${((breakdown.autoCompactThreshold / breakdown.maxTokens) * 100).toFixed(1)}%`
       : null;
 
   const remainingMs = summary.warmUntilMs !== null ? summary.warmUntilMs - now : null;
@@ -77,134 +81,115 @@ export function ForkCacheDiagnostics({
         ? "1h"
         : `${Math.round(summary.ttlMs / 60_000)}m`;
 
-  return (
-    <div data-fork-cache-panel="true" className="flex flex-col gap-2.5 px-3 py-2 text-xs">
-      <div data-fork-context-breakdown="true" className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-foreground">Context mix</span>
-          <span className="font-mono text-2xs text-muted-foreground tabular-nums">
-            {formatShortTokens(composition.totalTokens)}
-            {composition.maxTokens ? ` / ${formatShortTokens(composition.maxTokens)}` : ""}
-          </span>
-        </div>
+  const outTotal = breakdown.outputTokens + breakdown.reasoningTokens;
 
-        <div className="relative h-2 w-full">
-          <div className="flex h-full w-full gap-px overflow-hidden rounded-full bg-foreground/10">
-            <div data-fork-seg="system" style={{ width: pct(composition.systemMcpTokens) }} />
-            <div data-fork-seg="tools" style={{ width: pct(composition.toolsTokens) }} />
-            <div data-fork-seg="chat" style={{ width: pct(composition.chatTokens) }} />
-            <div data-fork-seg="output" style={{ width: pct(composition.outputTokens) }} />
+  return (
+    <section
+      data-fork-cache-panel="true"
+      className="flex flex-col gap-2 px-3 py-2 text-xs"
+    >
+      {/* Unified Context Row (matches native UsageRow geometry) */}
+      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] items-center gap-x-3">
+        <span className="text-muted-foreground">Context</span>
+        <div className="relative h-1 w-full">
+          <div className="flex h-full w-full gap-px overflow-hidden rounded-full bg-foreground/12">
+            <div data-fork-seg="cached" style={{ width: pct(breakdown.cachedTokens) }} />
+            <div data-fork-seg="fresh" style={{ width: pct(breakdown.freshInputTokens) }} />
+            <div data-fork-seg="output" style={{ width: pct(outTotal) }} />
           </div>
           {compactTick ? (
             <div
-              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-px bg-foreground/75"
+              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-px bg-foreground/70"
               style={{ left: compactTick }}
             />
           ) : null}
         </div>
-
-        <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <span data-fork-swatch="system" className="size-1.5 rounded-xs" />
-            Sys/MCP {formatShortTokens(composition.systemMcpTokens)}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span data-fork-swatch="tools" className="size-1.5 rounded-xs" />
-            Tools {formatShortTokens(composition.toolsTokens)}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span data-fork-swatch="chat" className="size-1.5 rounded-xs" />
-            Chat {formatShortTokens(composition.chatTokens)}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span data-fork-swatch="output" className="size-1.5 rounded-xs" />
-            Out {formatShortTokens(composition.outputTokens)}
-          </span>
-        </div>
-
-        {composition.heaviestTools.length > 0 ? (
-          <div className="mt-0.5 flex flex-col gap-0.5 rounded-md border border-border/50 bg-foreground/3 px-2 py-1 text-2xs text-muted-foreground">
-            {composition.heaviestTools.map((tool) => (
-              <div key={tool.id} className="flex items-center justify-between gap-2">
-                <span className="truncate font-mono text-foreground/85">{tool.label}</span>
-                <span className="shrink-0 font-mono tabular-nums">
-                  ~{formatShortTokens(tool.tokens)}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <span className="text-muted-foreground tabular-nums">
+          {formatShortTokens(breakdown.totalTokens)}
+          {breakdown.maxTokens ? ` / ${formatShortTokens(breakdown.maxTokens)}` : ""}
+          {totalPct !== null ? ` (${totalPct}%)` : ""}
+        </span>
       </div>
 
+      {/* Exact wire token split + thread activity counts */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs text-muted-foreground tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+          <span className="inline-flex items-center gap-1">
+            <span data-fork-swatch="cached" className="size-1.5 rounded-full" />
+            Cached {formatShortTokens(breakdown.cachedTokens)}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span data-fork-swatch="fresh" className="size-1.5 rounded-full" />
+            New {formatShortTokens(breakdown.freshInputTokens)}
+          </span>
+          {outTotal > 0 ? (
+            <span className="inline-flex items-center gap-1">
+              <span data-fork-swatch="output" className="size-1.5 rounded-full" />
+              Out {formatShortTokens(outTotal)}
+            </span>
+          ) : null}
+        </div>
+        <span className="opacity-75">
+          {breakdown.userMessages}m · {breakdown.toolCalls} tools
+        </span>
+      </div>
+
+      {/* Prompt Cache Row (matches native UsageRow geometry) */}
       {summary.totalRequests > 0 ? (
         <div
           data-fork-cache-status={cacheTone}
-          className="flex flex-col gap-1.5 border-t border-border/40 pt-2"
+          className="flex flex-col gap-1.5 pt-0.5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-foreground">Prompt cache</span>
-            <span data-fork-cache-ttl={cacheTone} className="font-mono text-2xs tabular-nums">
+          <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] items-center gap-x-3">
+            <span className="text-muted-foreground">Cache</span>
+            {ttlShare !== null ? (
+              <div className="h-1 w-full overflow-hidden rounded-full bg-foreground/12">
+                <div
+                  data-fork-cache-bar={cacheTone}
+                  className="h-full rounded-full transition-[width] duration-300"
+                  style={{ width: `${Math.round(ttlShare * 100)}%` }}
+                />
+              </div>
+            ) : (
+              <div className="flex items-center gap-1" aria-label="Per-turn cache history">
+                {summary.turns.map((turn) => (
+                  <span
+                    key={turn.turnId}
+                    data-fork-spark-bar={turn.kind}
+                    className="h-1.5 flex-1 rounded-full"
+                  />
+                ))}
+              </div>
+            )}
+            <span data-fork-cache-ttl={cacheTone} className="tabular-nums">
               {remainingMs === null
                 ? summary.overallHitRatio !== null
                   ? `${Math.round(summary.overallHitRatio * 100)}% hit`
                   : "--"
                 : isCold
                   ? `cold · ~${formatShortTokens(summary.recacheIfColdTokens ?? 0)}`
-                  : `${formatTtlRemaining(remainingMs)} left${ttlLabel ? ` (${ttlLabel})` : ""}`}
+                  : `${formatTtlRemaining(remainingMs)}${ttlLabel ? `/${ttlLabel}` : ""}`}
             </span>
           </div>
-
-          {ttlShare !== null ? (
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
-              <div
-                data-fork-cache-bar={cacheTone}
-                className="h-full rounded-full transition-[width] duration-300"
-                style={{ width: `${Math.round(ttlShare * 100)}%` }}
-              />
-            </div>
-          ) : null}
 
           <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
             <span>
               {summary.overallHitRatio !== null
-                ? `${Math.round(summary.overallHitRatio * 100)}% cached`
-                : "No cache reads yet"}
-            </span>
-            <span>
+                ? `${Math.round(summary.overallHitRatio * 100)}% hit`
+                : "No cache reads"}
+              {" · "}
               {summary.missCount} {summary.missCount === 1 ? "miss" : "misses"}
               {summary.rebuildCount > 0 ? ` · ${summary.rebuildCount} rebuild` : ""}
             </span>
+            {summary.lastMiss ? (
+              <span data-fork-miss-note="true" className="truncate font-mono">
+                {cacheCauseLabel(summary.lastMiss.cause)} (+
+                {formatShortTokens(summary.lastMiss.recachedTokens)})
+              </span>
+            ) : null}
           </div>
-
-          {summary.turns.length > 1 ? (
-            <div className="flex items-end justify-between gap-2 pt-0.5">
-              <div className="flex h-6 items-end gap-1" aria-label="Per-turn cache hit rate">
-                {summary.turns.map((turn) => {
-                  const h =
-                    turn.hitRatio !== null ? Math.max(4, Math.round(turn.hitRatio * 24)) : 6;
-                  return (
-                    <div
-                      key={turn.turnId}
-                      data-fork-spark-bar={turn.kind}
-                      className="w-2 rounded-t-xs"
-                      style={{ height: `${h}px` }}
-                    />
-                  );
-                })}
-              </div>
-              {summary.lastMiss ? (
-                <span
-                  data-fork-miss-note="true"
-                  className="truncate font-mono text-2xs tabular-nums"
-                >
-                  miss: {cacheCauseLabel(summary.lastMiss.cause)} (+
-                  {formatShortTokens(summary.lastMiss.recachedTokens)})
-                </span>
-              ) : null}
-            </div>
-          ) : null}
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
