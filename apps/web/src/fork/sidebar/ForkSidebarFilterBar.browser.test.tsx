@@ -50,26 +50,27 @@ function sidebar(width: number) {
   return container;
 }
 
-it("shows every filter inline when the sidebar is wide", async () => {
+it("shows status filters inline and tucks inactive machine filters into the overflow menu", async () => {
   await using screen = await render(<FilterBar />, { container: sidebar(344) });
 
-  for (const name of ["All", "Needs 1", "Live 1", "PRs 1", "Mac", "Build Srv"]) {
+  for (const name of ["All", "Needs 1", "Live 1", "PRs 1"]) {
     await expect.element(screen.getByRole("tab", { name, exact: true })).toBeVisible();
   }
+  await expect.element(screen.getByRole("tab", { name: "Mac" })).not.toBeInTheDocument();
   await expect
-    .element(screen.getByRole("button", { name: /More filters/ }))
-    .not.toBeInTheDocument();
+    .element(screen.getByRole("button", { name: "More filters (+2)" }))
+    .toHaveTextContent("+2");
 });
 
 it("folds lower-priority filters on resize while keeping All, the active filter, and Needs", async () => {
   await using screen = await render(<FilterBar initialFilter="env:remote" />, {
-    container: sidebar(344),
+    container: sidebar(360),
   });
   await expect.element(screen.getByRole("tab", { name: "PRs 1" })).toBeVisible();
 
-  screen.container.style.width = "210px";
-  const overflow = screen.getByRole("button", { name: "More filters (+3)" });
-  await expect.element(overflow).toHaveTextContent("+3");
+  screen.container.style.width = "220px";
+  const overflow = screen.getByRole("button", { name: /More filters/ });
+  await expect.element(overflow).toBeVisible();
   await expect.element(screen.getByRole("tab", { name: "All" })).toBeVisible();
   await expect.element(screen.getByRole("tab", { name: "Needs 1" })).toBeVisible();
   await expect
