@@ -3722,6 +3722,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       "after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-30 after:h-px after:content-['']",
                   )}
                 >
+                  <SidebarDraftBlock
+                    draftIds={draftIds}
+                    routeDraftComposer={routeDraftComposer}
+                    terminalLabels={draftTerminalLabels}
+                    jumpLabelByDraftId={draftJumpLabelById}
+                    projectByKey={projectByKey}
+                    projectIconFallbacksByKey={projectIconFallbacksByKey}
+                    projectDisplayNameByKey={projectDisplayNameByKey}
+                    routeDraftId={routeDraftIdForRows}
+                    layout={rowLayout}
+                    onNavigateToDraft={navigateToDraft}
+                    onDraftContextMenu={handleDraftContextMenu}
+                  />
                   {(() => {
                     const draggedOutline =
                       dragState === null || isContextDrag
@@ -3860,22 +3873,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     };
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
-                    const items: ReactNode[] = [
-                      <SidebarDraftBlock
-                        key="draft-sessions"
-                        draftIds={draftIds}
-                        routeDraftComposer={routeDraftComposer}
-                        terminalLabels={draftTerminalLabels}
-                        jumpLabelByDraftId={draftJumpLabelById}
-                        projectByKey={projectByKey}
-                        projectIconFallbacksByKey={projectIconFallbacksByKey}
-                        projectDisplayNameByKey={projectDisplayNameByKey}
-                        routeDraftId={routeDraftIdForRows}
-                        layout={rowLayout}
-                        onNavigateToDraft={navigateToDraft}
-                        onDraftContextMenu={handleDraftContextMenu}
-                      />,
-                    ];
+                    const items: ReactNode[] = [];
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);

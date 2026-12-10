@@ -2869,3 +2869,38 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+/* fork: minimal hook sidebar rows */
+.fork-sidebar-host-dot {
+  background-color: var(--color-sky-500);
+}
+
+.fork-sidebar-host-dot[data-hue="mac"] {
+  background-color: var(--color-violet-500);
+}
+
+.fork-sidebar-host-dot[data-hue="desktop"] {
+  background-color: var(--color-emerald-500);
+}
+
+.fork-sidebar-row-actions {
+  pointer-events: none;
+  opacity: 0;
+}
+
+@media (any-hover: hover) {
+  .fork-sidebar-row:hover .fork-sidebar-row-actions {
+    pointer-events: auto;
+    opacity: 1;
+    transition:
+      opacity 0s 95ms,
+      pointer-events 0s 95ms allow-discrete;
+  }
+}
+
+.fork-sidebar-row:focus-within .fork-sidebar-row-actions,
+.fork-sidebar-row-actions[data-open] {
+  pointer-events: auto;
+  opacity: 1;
+  transition: none;
+}
