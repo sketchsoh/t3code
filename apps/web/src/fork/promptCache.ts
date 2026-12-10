@@ -36,19 +36,18 @@ export interface PromptCacheSummary {
   readonly recacheIfColdTokens: number | null;
 }
 
-export interface ContextCompositionBreakdown {
+export interface ExactContextBreakdown {
   readonly totalTokens: number;
   readonly maxTokens: number | null;
   readonly autoCompactThreshold: number | null;
-  readonly systemMcpTokens: number;
-  readonly toolsTokens: number;
-  readonly chatTokens: number;
+  readonly cachedTokens: number;
+  readonly freshInputTokens: number;
   readonly outputTokens: number;
-  readonly heaviestTools: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly tokens: number;
-  }[];
+  readonly reasoningTokens: number;
+  readonly userMessages: number;
+  readonly toolCalls: number;
+  readonly fileEdits: number;
+  readonly commands: number;
 }
 
 function toEpochMs(value: string | DateTime.Utc | null | undefined): number | null {
@@ -58,10 +57,6 @@ function toEpochMs(value: string | DateTime.Utc | null | undefined): number | nu
     return Number.isFinite(ms) ? ms : null;
   }
   return DateTime.toEpochMillis(value);
-}
-
-function estimateTokensFromChars(chars: number): number {
-  return Math.max(0, Math.round(chars / 3.8));
 }
 
 export function formatShortTokens(tokens: number): string {
@@ -155,7 +150,8 @@ export function computePromptCacheSummary(
     let cause: CacheMissCause | null = null;
     let recachedTokens = 0;
 
-    const turnRunId = turn.runAttemptId !== null ? attemptToRunId.get(turn.runAttemptId) : undefined;
+    const turnRunId =
+      turn.runAttemptId !== null ? attemptToRunId.get(turn.runAttemptId) : undefined;
     const hadCompaction = turnRunId !== undefined && compactedRunIds.has(turnRunId);
 
     if (prevPrefixTokens !== null && inputTokens !== null && prevPrefixTokens >= 2000) {
@@ -238,83 +234,62 @@ export function computePromptCacheSummary(
   };
 }
 
-export function computeContextComposition(
+export function computeExactContextBreakdown(
   thread: ThreadStructure,
   contextWindow: ContextWindowSnapshot,
-): ContextCompositionBreakdown {
+): ExactContextBreakdown {
   const totalTokens = Math.max(0, contextWindow.usedTokens);
   const maxTokens =
     contextWindow.maxTokens != null && contextWindow.maxTokens > 0
       ? contextWindow.maxTokens
       : null;
 
-  let chatChars = 0;
-  let toolChars = 0;
-  const toolEntries: { id: string; label: string; tokens: number }[] = [];
+  // Read exact wire token counts from the newest turn snapshot (falling back to contextWindow).
+  const turns = keptProviderTurns(thread);
+  const latestTurn = turns.at(-1)?.tokenUsage ?? null;
+
+  const rawInput = latestTurn?.inputTokens ?? contextWindow.inputTokens ?? totalTokens;
+  const cachedTokens = Math.min(
+    totalTokens,
+    Math.max(0, latestTurn?.cachedInputTokens ?? contextWindow.cachedInputTokens ?? 0),
+  );
+  const outputTokens = Math.max(0, latestTurn?.outputTokens ?? contextWindow.outputTokens ?? 0);
+  const reasoningTokens = Math.max(
+    0,
+    latestTurn?.reasoningOutputTokens ?? contextWindow.reasoningOutputTokens ?? 0,
+  );
+  const freshInputTokens = Math.max(0, rawInput - cachedTokens);
+
+  let userMessages = 0;
+  let toolCalls = 0;
+  let fileEdits = 0;
+  let commands = 0;
 
   for (const item of thread.turnItems) {
-    const record = item as Record<string, unknown>;
-    const textLen = typeof record.text === "string" ? record.text.length : 0;
-    const titleLen = typeof item.title === "string" ? item.title.length : 0;
-    const dataLen =
-      record.data !== null && record.data !== undefined ? JSON.stringify(record.data).length : 0;
-    const combined = textLen + titleLen + dataLen;
-
-    if (item.type === "user_message") {
-      chatChars += combined;
-    } else if (
-      item.type === "command_execution" ||
-      item.type === "file_change" ||
+    if (item.type === "user_message") userMessages += 1;
+    else if (item.type === "file_change") fileEdits += 1;
+    else if (item.type === "command_execution") commands += 1;
+    else if (
       item.type === "dynamic_tool" ||
       item.type === "file_search" ||
       item.type === "web_search" ||
       item.type.includes("tool")
     ) {
-      toolChars += combined;
-      const est = estimateTokensFromChars(combined);
-      if (est >= 500) {
-        const label =
-          (typeof item.title === "string" && item.title.trim()) || item.type.replaceAll("_", " ");
-        toolEntries.push({ id: item.id, label, tokens: est });
-      }
+      toolCalls += 1;
     }
   }
-
-  const rawTools = estimateTokensFromChars(toolChars);
-  const rawChat = estimateTokensFromChars(chatChars);
-  const rawOut = Math.max(
-    0,
-    (contextWindow.outputTokens ?? 0) + (contextWindow.reasoningOutputTokens ?? 0),
-  );
-  const visibleSum = rawTools + rawChat + rawOut;
-
-  let toolsTokens = rawTools;
-  let chatTokens = rawChat;
-  let outputTokens = rawOut;
-  let systemMcpTokens = 0;
-
-  if (totalTokens > 0) {
-    if (visibleSum >= totalTokens) {
-      const scale = (totalTokens * 0.9) / Math.max(1, visibleSum);
-      toolsTokens = Math.round(rawTools * scale);
-      chatTokens = Math.round(rawChat * scale);
-      outputTokens = Math.round(rawOut * scale);
-      systemMcpTokens = Math.max(0, totalTokens - toolsTokens - chatTokens - outputTokens);
-    } else {
-      systemMcpTokens = totalTokens - visibleSum;
-    }
-  }
-
-  toolEntries.sort((a, b) => b.tokens - a.tokens);
 
   return {
     totalTokens,
     maxTokens,
     autoCompactThreshold: contextWindow.autoCompactThreshold ?? null,
-    systemMcpTokens,
-    toolsTokens,
-    chatTokens,
+    cachedTokens,
+    freshInputTokens,
     outputTokens,
-    heaviestTools: toolEntries.slice(0, 2),
+    reasoningTokens,
+    userMessages,
+    toolCalls: toolCalls + fileEdits + commands,
+    fileEdits,
+    commands,
   };
 }
