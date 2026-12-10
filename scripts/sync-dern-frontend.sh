@@ -1,13 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Syncs Dern's custom T3 Code frontend branch with the installed T3 Code nightly,
-# rebuilds apps/web/dist, pushes to GitHub, and optionally syncs the built dist to MacBook Pro.
+# Syncs Dern's custom T3 Code frontend branch with the installed T3 Code nightly.
+#
+# On a new nightly it rebases the fork onto that nightly's tag, typechecks, builds into a temporary
+# folder, and only then swaps the build into apps/web/dist. If the rebase conflicts or the typecheck or
+# build fails, dist gets the stock frontend from the installed app instead, so the UI always matches its
+# server; the fork build comes back on the next run that succeeds (or with --force after a fix).
+# It also republishes the One Dark Glass theme with `t3 theme set`, and with --sync-mac does the same on
+# the MacBook Pro, where dern-frontend-guard.sh covers the Mac updating before this runs.
+#
+#   --force      rebuild even if this nightly was already built or already failed
+#   --sync-mac   also update the MacBook Pro
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BRANCH="${DERN_FRONTEND_BRANCH:-dern-custom-frontend}"
 MAC_HOST="${DERN_MAC_HOST:-100.113.244.8}"
 MAC_REPO_DIR="${DERN_MAC_REPO_DIR:-/Users/dern/.t3/source/t3code-main}"
+THEME_DIR="${DERN_THEME_DIR:-$HOME/.t3/themes-src/one-dark-glass}"
+THEME_ID="${DERN_THEME_ID:-one-dark-glass}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dern-frontend"
+DIST_DIR="$REPO_DIR/apps/web/dist"
+GUARD="$REPO_DIR/scripts/dern-frontend-guard.sh"
+STAMP_NAME=".dern-frontend-stamp"
 FORCE=0
 SYNC_MAC=0
 
@@ -15,29 +30,96 @@ for arg in "$@"; do
   case "$arg" in
     --force) FORCE=1 ;;
     --sync-mac) SYNC_MAC=1 ;;
+    *) echo "usage: $0 [--force] [--sync-mac]" >&2; exit 64 ;;
   esac
 done
 
 export PATH="$HOME/.local/share/vite-plus/bin:$HOME/.vite-plus/bin:/opt/homebrew/bin:$PATH"
-
 T3_BIN="${T3_BIN:-$HOME/.t3/bin/t3}"
-if [[ ! -x "$T3_BIN" ]]; then
-  echo "error: t3 CLI not found at $T3_BIN" >&2
-  exit 1
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/lock"
+if ! flock -n 9; then
+  echo "Another sync is running; skipping."
+  exit 0
 fi
 
-RAW_VER="$("$T3_BIN" --version 2>/dev/null | head -n 1 | awk '{print $NF}')"
-if [[ -z "$RAW_VER" ]]; then
-  echo "error: could not detect installed t3 version" >&2
-  exit 1
-fi
-TAG="${RAW_VER#v}"
-TAG="v${TAG}"
+notify() {
+  echo "$1"
+  [[ -z "${DERN_FRONTEND_QUIET:-}" ]] || return 0
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send "T3 Custom Frontend" "$1" >/dev/null 2>&1 || true
+  fi
+}
 
-STAMP_FILE="$REPO_DIR/.dern-built-tag"
-if [[ "$FORCE" -eq 0 && -f "$STAMP_FILE" && -f "$REPO_DIR/apps/web/dist/index.html" ]]; then
-  if [[ "$(cat "$STAMP_FILE")" == "$TAG" ]]; then
+stamp_field() {
+  if [[ -f "$DIST_DIR/$STAMP_NAME" ]]; then
+    sed -n "s/^$1=//p" "$DIST_DIR/$STAMP_NAME" | head -n 1
+  elif [[ -f "$REPO_DIR/.dern-built-tag" ]]; then
+    # Builds made before stamps existed: the old marker file names the tag of a fork build.
+    case "$1" in
+      tag) head -n 1 "$REPO_DIR/.dern-built-tag" ;;
+      kind) echo fork ;;
+    esac
+  fi
+}
+
+TAG="$("$GUARD" --installed-tag)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dern-frontend-build.XXXXXX")"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+publish_theme_local() {
+  [[ -f "$THEME_DIR/build.py" ]] || return 0
+  (cd "$THEME_DIR" && python3 -I build.py >/dev/null && "$T3_BIN" theme set ./"$THEME_ID".json --id "$THEME_ID" >/dev/null) \
+    && echo "Theme $THEME_ID published locally." \
+    || notify "Could not publish the $THEME_ID theme locally."
+}
+
+sync_mac() {
+  [[ "$SYNC_MAC" -eq 1 ]] || return 0
+  local mac_tag kind
+  if ! ssh -o ConnectTimeout=10 -o BatchMode=yes "$MAC_HOST" true 2>/dev/null; then
+    echo "MacBook Pro unreachable; its guard keeps it on a matching frontend."
+    return 0
+  fi
+  # Update the Mac checkout first so its copy of the guard is current.
+  ssh -o ConnectTimeout=10 "$MAC_HOST" "cd '$MAC_REPO_DIR' && git fetch -q origin '$BRANCH' && git checkout -q -B '$BRANCH' 'origin/$BRANCH'" \
+    || echo "warning: could not update the Mac checkout" >&2
+  mac_tag="$(ssh -o ConnectTimeout=10 "$MAC_HOST" "'$MAC_REPO_DIR/scripts/dern-frontend-guard.sh' --installed-tag" 2>/dev/null || true)"
+  kind="$(stamp_field kind)"
+  if [[ "$mac_tag" == "$TAG" ]]; then
+    echo "Syncing $kind frontend for $TAG to MacBook Pro..."
+    ssh -o ConnectTimeout=10 "$MAC_HOST" "mkdir -p '$MAC_REPO_DIR/apps/web/dist'"
+    rsync -az --delete-after "$DIST_DIR/" "$MAC_HOST:$MAC_REPO_DIR/apps/web/dist/"
+  else
+    echo "MacBook Pro runs ${mac_tag:-unknown}, not $TAG; its guard picks a matching frontend."
+    ssh -o ConnectTimeout=10 "$MAC_HOST" "'$MAC_REPO_DIR/scripts/dern-frontend-guard.sh'" || true
+  fi
+  if [[ -f "$THEME_DIR/$THEME_ID-mac.json" ]]; then
+    scp -q "$THEME_DIR/$THEME_ID-mac.json" "$MAC_HOST:/tmp/$THEME_ID.json" \
+      && ssh -o ConnectTimeout=10 "$MAC_HOST" "~/.t3/bin/t3 theme set /tmp/$THEME_ID.json --id $THEME_ID >/dev/null" \
+      && echo "Theme $THEME_ID published on MacBook Pro." \
+      || notify "Could not publish the $THEME_ID theme on the MacBook Pro."
+  fi
+}
+
+# Puts the installed app's stock frontend in dist and remembers that this tag failed, so the timer does not
+# retry (and re-notify) every 30 minutes; --force retries.
+fall_back() {
+  local reason="$1"
+  "$GUARD" --install-stock "$reason"
+  printf '%s\n' "$TAG" > "$STATE_DIR/failed-tag"
+  notify "Custom frontend for $TAG failed ($reason); using the stock frontend. Fix, then run sync-dern-frontend.sh --force."
+  sync_mac
+  exit 2
+}
+
+if [[ "$FORCE" -eq 0 && -f "$DIST_DIR/index.html" && "$(stamp_field tag)" == "$TAG" ]]; then
+  if [[ "$(stamp_field kind)" == "fork" ]]; then
     echo "Custom frontend already built for $TAG."
+    exit 0
+  fi
+  if [[ "$(cat "$STATE_DIR/failed-tag" 2>/dev/null)" == "$TAG" ]]; then
+    echo "Stock frontend in use for $TAG after a failed build; run with --force to retry."
     exit 0
   fi
 fi
@@ -45,40 +127,44 @@ fi
 cd "$REPO_DIR"
 echo "Updating custom frontend for $TAG..."
 
-git fetch upstream "tag" "$TAG" --no-tags
-
 if [[ -n "$(git status --porcelain)" ]]; then
-  echo "error: working tree in $REPO_DIR has uncommitted changes; skipping rebase." >&2
+  # Never touch uncommitted work; just make sure the running UI matches the installed nightly.
+  echo "Working tree has uncommitted changes; not rebasing." >&2
+  if [[ "$(stamp_field tag)" != "$TAG" ]]; then
+    "$GUARD" --install-stock "uncommitted changes in $REPO_DIR"
+    notify "T3 is on $TAG but $REPO_DIR has uncommitted changes, so the fork was not rebuilt; using the stock frontend."
+  fi
   exit 1
 fi
 
-git checkout "$BRANCH"
+git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG"
+git checkout -q "$BRANCH"
 OLD_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
 
-if ! git rebase "$TAG"; then
+if ! git rebase -q "$TAG"; then
   git rebase --abort || true
-  echo "error: rebase onto $TAG had conflicts (aborted safely; existing dist preserved)." >&2
-  if command -v notify-send >/dev/null 2>&1; then
-    notify-send "T3 Custom Frontend" "Rebase onto $TAG hit conflicts; existing build kept." || true
-  fi
-  exit 2
+  fall_back "rebase onto $TAG had conflicts"
 fi
 
 NEW_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
 if [[ ! -d node_modules || "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ]]; then
-  vp i
+  vp i || fall_back "dependency install failed"
 fi
 
-(cd apps/web && vp build)
-printf '%s\n' "$TAG" > "$STAMP_FILE"
+vp run --filter @t3tools/web typecheck >"$TMP_ROOT/typecheck.log" 2>&1 \
+  || { tail -n 30 "$TMP_ROOT/typecheck.log" >&2; fall_back "typecheck failed"; }
 
-git push --force-with-lease origin "$BRANCH" || true
+(cd apps/web && vp build --outDir "$TMP_ROOT/dist" --emptyOutDir) >"$TMP_ROOT/build.log" 2>&1 \
+  || { tail -n 30 "$TMP_ROOT/build.log" >&2; fall_back "build failed"; }
+[[ -f "$TMP_ROOT/dist/index.html" ]] || fall_back "build produced no index.html"
 
-if [[ "$SYNC_MAC" -eq 1 ]]; then
-  echo "Syncing built dist to MacBook Pro ($MAC_HOST)..."
-  ssh -o ConnectTimeout=10 "$MAC_HOST" "mkdir -p '$MAC_REPO_DIR/apps/web/dist'"
-  rsync -az --delete "$REPO_DIR/apps/web/dist/" "$MAC_HOST:$MAC_REPO_DIR/apps/web/dist/"
-  ssh -o ConnectTimeout=10 "$MAC_HOST" "cd '$MAC_REPO_DIR' && git fetch origin '$BRANCH' 2>/dev/null && git checkout -B '$BRANCH' 'origin/$BRANCH' 2>/dev/null || true"
-fi
+printf 'tag=%s\nkind=fork\ncommit=%s\n' "$TAG" "$(git rev-parse --short HEAD)" > "$TMP_ROOT/dist/$STAMP_NAME"
+rsync -a --delete-after "$TMP_ROOT/dist/" "$DIST_DIR/"
+rm -f "$STATE_DIR/failed-tag"
+printf '%s\n' "$TAG" > "$REPO_DIR/.dern-built-tag"
 
-echo "Done: custom frontend ready for $TAG at $REPO_DIR/apps/web/dist"
+git push -q --force-with-lease origin "$BRANCH" || echo "warning: push to origin failed" >&2
+publish_theme_local
+sync_mac
+
+echo "Done: custom frontend ready for $TAG at $DIST_DIR"
