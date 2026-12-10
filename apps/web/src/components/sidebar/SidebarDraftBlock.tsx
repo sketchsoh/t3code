@@ -186,7 +186,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         aria-current={accessibility.current}
         data-testid="sidebar-draft-row"
         className={cn(
-          "fork-sidebar-row relative flex h-12 w-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-md px-(--sidebar-row-content-inset) text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "fork-sidebar-row relative flex h-12 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-(--sidebar-row-content-inset) text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           props.isActive ? SIDEBAR_ACTIVE_ROW_CLASS_NAME : "hover:bg-sidebar-row-hover",
           props.isActive && "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
         )}
