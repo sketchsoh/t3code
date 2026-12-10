@@ -72,8 +72,16 @@ export function resolveActiveWallpaper(prefs = readPrefs()): {
   };
 }
 
+export function forkWallpaperUrl(entry: ForkWallpaperEntry): string {
+  try {
+    return new URL(`fork-wallpapers/${entry.file}`, document.baseURI).href;
+  } catch {
+    return `./fork-wallpapers/${entry.file}`;
+  }
+}
+
 export function applyWallpaperToDocument(entry: ForkWallpaperEntry): void {
-  const url = `url("./fork-wallpapers/${entry.file}")`;
+  const url = `url("${forkWallpaperUrl(entry)}")`;
   document.documentElement.style.setProperty("--fork-wall", url);
   document.documentElement.dataset.forkWallpaper = entry.id;
 }
