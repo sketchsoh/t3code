@@ -408,7 +408,11 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
       terminalCursor,
       isDark ? { r: 180, g: 203, b: 255 } : { r: 38, g: 56, b: 78 },
     ),
-    palette: TERMINAL_PALETTES[isDark ? "dark" : "light"],
+    // Themes can override any of the 16 ANSI colors with --terminal-ansi-0 through --terminal-ansi-15.
+    palette: TERMINAL_PALETTES[isDark ? "dark" : "light"].map((color, index) => {
+      const value = rootThemeStyles.getPropertyValue(`--terminal-ansi-${index}`).trim();
+      return value ? parseTerminalColor(value, color) : color;
+    }),
     selectionBackground: terminalSelection,
   };
 }
