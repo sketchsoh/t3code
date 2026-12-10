@@ -133,6 +133,8 @@ export interface GhosttyTheme {
   readonly cursor: GhosttyColor;
   readonly palette?: readonly GhosttyColor[];
   readonly selectionBackground?: string;
+  /** Leave default-background cells transparent so the page shows through, for glass themes. */
+  readonly transparentBackground?: boolean;
 }
 
 export interface GhosttyCell {

@@ -673,6 +673,8 @@ export class GhosttyTerminalSurface {
     readonly ratio: number;
   } | null = null;
   private theme: GhosttyTheme;
+  /** Fixed at mount: a canvas context's alpha mode cannot change afterwards. */
+  private readonly transparentBackground: boolean;
   // App capture can hide keydowns, so only encoded presses qualify for Kitty releases.
   private readonly encodedKeyCodes = new Set<string>();
   private pasteShortcutToken = 0;
@@ -725,6 +727,7 @@ export class GhosttyTerminalSurface {
     this.options = options;
     this.visible = options.visible ?? true;
     this.theme = options.theme;
+    this.transparentBackground = options.theme.transparentBackground === true;
     this.fontFamily = fontFamily;
     this.requestedFontFamily = options.font?.family;
     this.fontSize = terminalFontSize(options.font?.size);
@@ -774,10 +777,13 @@ export class GhosttyTerminalSurface {
     updateAccessibleNames();
     mount.replaceChildren(canvas, input, scrollbar);
 
-    const context = canvas.getContext("2d", { alpha: false });
+    const transparentBackground = options.theme.transparentBackground === true;
+    const context = canvas.getContext("2d", { alpha: transparentBackground });
     if (!context) throw new Error("Canvas 2D is unavailable");
-    context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!transparentBackground) {
+      context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const stopObservingI18n = onCurrentMessagesChange(updateAccessibleNames);
     try {
       const fontSize = terminalFontSize(options.font?.size);
@@ -2277,6 +2283,7 @@ export class GhosttyTerminalSurface {
       previousCursorY: this.renderedCursorY,
       focused: this.focused,
       hoveredLinkRange: this.hoveredLink?.range ?? null,
+      transparentBackground: this.transparentBackground,
       ...(this.theme.selectionBackground !== undefined
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),

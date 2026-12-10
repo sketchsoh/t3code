@@ -414,6 +414,8 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
       return value ? parseTerminalColor(value, color) : color;
     }),
     selectionBackground: terminalSelection,
+    transparentBackground:
+      rootThemeStyles.getPropertyValue("--terminal-background-transparent").trim() === "1",
   };
 }
 
