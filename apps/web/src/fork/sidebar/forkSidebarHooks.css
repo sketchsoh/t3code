@@ -1,0 +1,44 @@
+[data-fork-sidebar-thread-group] {
+  --fork-hook-inset: calc(var(--spacing) * 1.5);
+  --fork-hook-icon-width: calc(var(--spacing) * 3.5);
+  --fork-hook-axis: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) / 2 - 0.5px);
+}
+
+[data-fork-sidebar-hook] {
+  position: relative;
+  padding-inline-start: calc(var(--fork-hook-axis) + var(--spacing) * 4);
+  --fork-hook-curve: 7px;
+}
+
+[data-fork-sidebar-hook]::before,
+[data-fork-sidebar-hook]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: var(--fork-hook-axis);
+  pointer-events: none;
+}
+
+[data-fork-sidebar-hook]::before {
+  inset-block: 0;
+  border-inline-start: 1px solid var(--contrast-sidebar-border);
+}
+
+[data-fork-sidebar-hook]::after {
+  inset-block-end: 50%;
+  inline-size: calc(var(--spacing) * 3);
+  block-size: var(--fork-hook-curve);
+  border-inline-start: 1px solid var(--contrast-sidebar-border);
+  border-block-end: 1px solid var(--contrast-sidebar-border);
+  border-end-start-radius: var(--fork-hook-curve);
+}
+
+[data-fork-sidebar-hook]:last-child::before {
+  inset-block-end: calc(50% + var(--fork-hook-curve));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-fork-sidebar-thread-group],
+  [data-fork-sidebar-thread-group] button {
+    transition: none !important;
+  }
+}
