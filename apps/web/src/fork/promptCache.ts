@@ -758,19 +758,25 @@ export function computeExactContextBreakdown(
 
   if (totalTokens > 0) {
     if (rawActiveContentEst <= totalTokens) {
-      // Standard case: provider total includes system prompt + schemas + any omitted tool outputs
-      conversationTokens = rawConversationEst;
-      if (
-        turn1BaselineTokens !== null &&
-        turn1BaselineTokens < totalTokens - conversationTokens &&
-        rawToolsEst < totalTokens - conversationTokens - turn1BaselineTokens
-      ) {
-        // When older tool outputs were omitted on the wire, attribute the post-turn-1 growth to tools
-        instructionsTokens = turn1BaselineTokens;
-        toolsTokens = Math.max(rawToolsEst, totalTokens - instructionsTokens - conversationTokens);
+      // System prompt + rules + MCP schemas baseline (use Turn 1 wire measurement when sensible, else ~24k-32k realistic cap)
+      const measuredBase =
+        turn1BaselineTokens !== null && turn1BaselineTokens <= Math.max(60_000, totalTokens * 0.45)
+          ? turn1BaselineTokens
+          : Math.min(28_000, Math.round(totalTokens * 0.25));
+      instructionsTokens = Math.min(measuredBase, Math.max(0, totalTokens - rawActiveContentEst));
+
+      // Any remaining gap comes from wire-omitted tool outputs, screenshots, and compacted history
+      const unexplained = Math.max(0, totalTokens - instructionsTokens - rawActiveContentEst);
+      if (unexplained > 0) {
+        // Weight unexplained tokens toward tools (which have outputOmitted on the wire) vs conversation/images
+        const toolWeight = Math.max(1, toolCalls * 3 + rawToolsEst / 100);
+        const convWeight = Math.max(1, (userMessages + assistantMessages) * 2 + rawConversationEst / 100);
+        const toolShare = toolCalls > 0 ? toolWeight / (toolWeight + convWeight) : 0.15;
+        toolsTokens = rawToolsEst + Math.round(unexplained * toolShare);
+        conversationTokens = Math.max(0, totalTokens - instructionsTokens - toolsTokens);
       } else {
         toolsTokens = rawToolsEst;
-        instructionsTokens = Math.max(0, totalTokens - conversationTokens - toolsTokens);
+        conversationTokens = rawConversationEst;
       }
     } else {
       // Over-estimated chars (e.g. dense code): scale proportionally while keeping baseline if valid
