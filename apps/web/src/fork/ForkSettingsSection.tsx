@@ -4,6 +4,7 @@ import { SettingsRow, SettingsSection } from "../components/settings/settingsLay
 import { Switch } from "../components/ui/switch";
 import {
   FORK_WALLPAPERS,
+  forkWallpaperUrl,
   resolveActiveWallpaper,
   type ForkWallpaperMode,
 } from "./ForkWallpaperPool";
@@ -78,7 +79,7 @@ export function ForkSettingsSection() {
                 className="group relative flex aspect-video cursor-pointer flex-col justify-end overflow-hidden rounded-lg p-2 text-left transition-all"
               >
                 <img
-                  src={`./fork-wallpapers/${wall.file}`}
+                  src={forkWallpaperUrl(wall)}
                   alt={wall.label}
                   loading="lazy"
                   className="pointer-events-none absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
