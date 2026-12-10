@@ -345,6 +345,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { ForkNewThreadLaunchpad } from "../fork/ForkNewThreadLaunchpad";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
@@ -4563,11 +4564,19 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
-                      {isDraftHeroState && composerBannerItems.length > 0 ? (
-                        // Out of flow, like the headline, so a notice never moves the centered composer.
+                      {isDraftHeroState ? (
+                        // Out of flow, like the headline, so notices and launchpad never move the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.
                         <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
-                          <ComposerBannerStack items={composerBannerItems} detached />
+                          {composerBannerItems.length > 0 ? (
+                            <ComposerBannerStack items={composerBannerItems} detached />
+                          ) : (
+                            <ForkNewThreadLaunchpad
+                              draftId={draftId}
+                              activeProjectRef={activeProjectRef}
+                              onFocusComposer={focusComposerStable}
+                            />
+                          )}
                         </div>
                       ) : null}
                     </div>
