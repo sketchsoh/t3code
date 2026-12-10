@@ -8,22 +8,13 @@ import {
   resolveActiveWallpaper,
   type ForkWallpaperMode,
 } from "./ForkWallpaperPool";
-import {
-  updateForkSettings,
-  useForkSettings,
-  type ForkReadingVeil,
-} from "./forkSettings";
+import type { CSSProperties } from "react";
+import { DEFAULT_VEIL_STRENGTH, updateForkSettings, useForkSettings } from "./forkSettings";
 
 const ROTATION_OPTIONS: ReadonlyArray<readonly [ForkWallpaperMode, string]> = [
   ["auto-daily", "Daily"],
   ["auto-session", "Per session"],
   ["pinned", "Pinned"],
-];
-
-const VEIL_OPTIONS: ReadonlyArray<readonly [ForkReadingVeil, string]> = [
-  ["balanced", "Balanced"],
-  ["deep", "Deep"],
-  ["off", "Off"],
 ];
 
 export function ForkSettingsSection() {
@@ -104,20 +95,36 @@ export function ForkSettingsSection() {
 
       <SettingsRow
         title="Active-thread reading veil"
-        description="Darkens the center reading lane inside active threads so code and prose stay razor-sharp."
+        description="How much the chat area darkens the wallpaper behind messages and code. 0% shows the wallpaper fully; 100% is solid."
         control={
-          <div className="flex items-center gap-1">
-            {VEIL_OPTIONS.map(([veil, label]) => (
-              <button
-                key={veil}
-                type="button"
-                data-fork-filter-tab={settings.readingVeil === veil ? "active" : "idle"}
-                onClick={() => updateForkSettings({ readingVeil: veil })}
-                className="cursor-pointer rounded-md px-2.5 py-1 text-2xs transition-colors"
-              >
-                {label}
-              </button>
-            ))}
+          <div className="flex w-full items-center gap-3 sm:w-52">
+            <output
+              className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+              htmlFor="fork-veil-strength"
+            >
+              {settings.veilStrength}%
+            </output>
+            <input
+              aria-label="Reading veil strength"
+              className="settings-slider min-w-0 flex-1"
+              id="fork-veil-strength"
+              max={100}
+              min={0}
+              step={5}
+              type="range"
+              value={settings.veilStrength}
+              style={
+                {
+                  "--settings-slider-progress": `${settings.veilStrength}%`,
+                  "--settings-slider-fill-offset": `${0.5 - settings.veilStrength / 100}rem`,
+                } as CSSProperties
+              }
+              onChange={(event) => {
+                const veilStrength = Number(event.currentTarget.value);
+                if (Number.isFinite(veilStrength)) updateForkSettings({ veilStrength });
+              }}
+              onDoubleClick={() => updateForkSettings({ veilStrength: DEFAULT_VEIL_STRENGTH })}
+            />
           </div>
         }
       />
