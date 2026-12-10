@@ -8,7 +8,13 @@ import {
   type RefObject,
 } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useForkSettings } from "../../fork/forkSettings";
+import {
+  DEFAULT_DETAILS_RAIL_WIDTH,
+  MAX_DETAILS_RAIL_WIDTH,
+  MIN_DETAILS_RAIL_WIDTH,
+  updateForkSettings,
+  useForkSettings,
+} from "../../fork/forkSettings";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
@@ -127,7 +133,7 @@ export function ThreadDetailsCard({
     environmentId,
     threadId,
   ]);
-  const { dockedDetailsRail } = useForkSettings();
+  const { dockedDetailsRail, detailsRailWidth } = useForkSettings();
   const [isWideViewport, setIsWideViewport] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 1680px)").matches : false,
   );
@@ -142,14 +148,13 @@ export function ThreadDetailsCard({
   const showDockedRail = Boolean(
     dockedDetailsRail && (placement || isWideViewport) && (!rightPanelOpen || isWideViewport),
   );
-  const railWidth = 268;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so workspace reserves space beside the docked rail
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (showDockedRail) {
       root.dataset.forkRailActive = "true";
-      root.style.setProperty("--fork-rail-width", `${railWidth}px`);
+      root.style.setProperty("--fork-rail-width", `${detailsRailWidth}px`);
     } else {
       delete root.dataset.forkRailActive;
       root.style.removeProperty("--fork-rail-width");
@@ -158,7 +163,41 @@ export function ThreadDetailsCard({
       delete root.dataset.forkRailActive;
       root.style.removeProperty("--fork-rail-width");
     };
-  }, [showDockedRail]);
+  }, [showDockedRail, detailsRailWidth]);
+
+  const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    const startX = event.clientX;
+    const startWidth = detailsRailWidth;
+    let latestWidth = startWidth;
+    document.documentElement.dataset.forkRailResizing = "true";
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.max(
+        MIN_DETAILS_RAIL_WIDTH,
+        Math.min(MAX_DETAILS_RAIL_WIDTH, Math.round(startWidth + (startX - moveEvent.clientX))),
+      );
+      if (next !== latestWidth) {
+        latestWidth = next;
+        document.documentElement.style.setProperty("--fork-rail-width", `${next}px`);
+      }
+    };
+    const onUp = () => {
+      delete document.documentElement.dataset.forkRailResizing;
+      target.removeEventListener("pointermove", onMove);
+      target.removeEventListener("pointerup", onUp);
+      target.removeEventListener("pointercancel", onUp);
+      if (latestWidth !== detailsRailWidth) {
+        updateForkSettings({ detailsRailWidth: latestWidth });
+      }
+    };
+    target.addEventListener("pointermove", onMove);
+    target.addEventListener("pointerup", onUp);
+    target.addEventListener("pointercancel", onUp);
+  };
 
   const card = (
     <div
@@ -216,7 +255,7 @@ export function ThreadDetailsCard({
           )}
           style={
             showDockedRail
-              ? { width: railWidth }
+              ? undefined
               : placement
                 ? {
                     right: placement.right,
@@ -229,6 +268,16 @@ export function ThreadDetailsCard({
           data-density={density}
           data-thread-details-panel="inline"
         >
+          {showDockedRail ? (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={gt`Resize thread details rail`}
+              data-fork-rail-resizer="true"
+              onPointerDown={startRailResize}
+              onDoubleClick={() => updateForkSettings({ detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH })}
+            />
+          ) : null}
           {card}
         </aside>
       ) : null}
