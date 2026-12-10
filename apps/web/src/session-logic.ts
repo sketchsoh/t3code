@@ -53,6 +53,7 @@ import {
   type TurnDiffSummary,
 } from "./types";
 import { m, type MessageResolver } from "./i18n/messages";
+import { forkLatestPiTaskList, forkPiPlanItem } from "./fork/forkPiPlan";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
@@ -257,7 +258,7 @@ export function findLatestTaskList(projection: ThreadStructure | null): TaskList
       latest = plan;
     }
   }
-  return latest === null || latest.steps.length === 0 ? null : latest;
+  return latest === null || latest.steps.length === 0 ? forkLatestPiTaskList(projection) : latest;
 }
 
 const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
@@ -624,7 +625,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         : [],
     ),
   );
-  for (const row of input.visibleTurnItems) {
+  for (const sourceRow of input.visibleTurnItems) {
+    const forkItem = forkPiPlanItem(sourceRow.item);
+    const row = forkItem === sourceRow.item ? sourceRow : { ...sourceRow, item: forkItem };
     const { item } = row;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
     if (item.type === "checkpoint") continue;
