@@ -155,6 +155,7 @@ fi
 
 git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG" --no-fix-thread
 git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || echo "warning: could not fetch origin/$BRANCH" >&2
+REMOTE_SHA="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
 git checkout -q "$BRANCH"
 OLD_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
 
@@ -180,7 +181,7 @@ rsync -a --delete-after "$TMP_ROOT/dist/" "$DIST_DIR/"
 rm -f "$STATE_DIR/failed-tag"
 printf '%s\n' "$TAG" > "$REPO_DIR/.dern-built-tag"
 
-git push -q --force-with-lease origin "$BRANCH" || echo "warning: push to origin failed" >&2
+git push -q --force-with-lease="$BRANCH:$REMOTE_SHA" origin "$BRANCH" || echo "warning: push to origin failed" >&2
 publish_theme_local
 sync_mac
 
