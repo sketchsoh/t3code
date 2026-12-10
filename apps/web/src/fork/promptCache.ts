@@ -246,17 +246,29 @@ export function computeExactContextBreakdown(
 
   // Read exact wire token counts from the newest turn snapshot (falling back to contextWindow).
   const turns = keptProviderTurns(thread);
-  const latestTurn = turns.at(-1)?.tokenUsage ?? null;
+  const latest = turns.at(-1) ?? null;
+  const latestReq = latest?.tokenUsage ?? null;
+  const latestAgg = latest?.turnTokenUsage ?? null;
 
-  const rawInput = latestTurn?.inputTokens ?? contextWindow.inputTokens ?? totalTokens;
-  const cachedTokens = Math.min(
-    totalTokens,
-    Math.max(0, latestTurn?.cachedInputTokens ?? contextWindow.cachedInputTokens ?? 0),
-  );
-  const outputTokens = Math.max(0, latestTurn?.outputTokens ?? contextWindow.outputTokens ?? 0);
+  const rawInput = latestReq?.inputTokens ?? contextWindow.inputTokens ?? totalTokens;
+  const directCached = latestReq?.cachedInputTokens ?? contextWindow.cachedInputTokens ?? null;
+  let cachedTokens = 0;
+  if (directCached !== null && directCached > 0) {
+    cachedTokens = Math.min(totalTokens, directCached);
+  } else if (
+    latestAgg &&
+    latestAgg.inputTokens != null &&
+    latestAgg.inputTokens > 0 &&
+    latestAgg.cachedInputTokens != null &&
+    latestAgg.cachedInputTokens > 0
+  ) {
+    const ratio = Math.max(0, Math.min(1, latestAgg.cachedInputTokens / latestAgg.inputTokens));
+    cachedTokens = Math.min(totalTokens, Math.round(rawInput * ratio));
+  }
+  const outputTokens = Math.max(0, latestReq?.outputTokens ?? contextWindow.outputTokens ?? 0);
   const reasoningTokens = Math.max(
     0,
-    latestTurn?.reasoningOutputTokens ?? contextWindow.reasoningOutputTokens ?? 0,
+    latestReq?.reasoningOutputTokens ?? contextWindow.reasoningOutputTokens ?? 0,
   );
   const freshInputTokens = Math.max(0, rawInput - cachedTokens);
 

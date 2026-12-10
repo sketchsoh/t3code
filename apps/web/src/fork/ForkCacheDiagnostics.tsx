@@ -130,7 +130,8 @@ export function ForkCacheDiagnostics({
           ) : null}
         </div>
         <span className="opacity-75">
-          {breakdown.userMessages}m · {breakdown.toolCalls} tools
+          {breakdown.userMessages} {breakdown.userMessages === 1 ? "msg" : "msgs"} ·{" "}
+          {breakdown.toolCalls} tools
         </span>
       </div>
 
@@ -163,31 +164,35 @@ export function ForkCacheDiagnostics({
             )}
             <span data-fork-cache-ttl={cacheTone} className="tabular-nums">
               {remainingMs === null
-                ? summary.overallHitRatio !== null
-                  ? `${Math.round(summary.overallHitRatio * 100)}% hit`
-                  : "--"
+                ? summary.missCount > 0
+                  ? `${summary.missCount} ${summary.missCount === 1 ? "miss" : "misses"}`
+                  : summary.overallHitRatio !== null
+                    ? `${Math.round(summary.overallHitRatio * 100)}% hit`
+                    : "--"
                 : isCold
                   ? `cold · ~${formatShortTokens(summary.recacheIfColdTokens ?? 0)}`
                   : `${formatTtlRemaining(remainingMs)}${ttlLabel ? `/${ttlLabel}` : ""}`}
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
-            <span>
-              {summary.overallHitRatio !== null
-                ? `${Math.round(summary.overallHitRatio * 100)}% hit`
-                : "No cache reads"}
-              {" · "}
-              {summary.missCount} {summary.missCount === 1 ? "miss" : "misses"}
-              {summary.rebuildCount > 0 ? ` · ${summary.rebuildCount} rebuild` : ""}
-            </span>
-            {summary.lastMiss ? (
-              <span data-fork-miss-note="true" className="truncate font-mono">
-                {cacheCauseLabel(summary.lastMiss.cause)} (+
-                {formatShortTokens(summary.lastMiss.recachedTokens)})
+          {summary.lastMiss || remainingMs !== null ? (
+            <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
+              <span>
+                {summary.overallHitRatio !== null
+                  ? `${Math.round(summary.overallHitRatio * 100)}% hit`
+                  : "No cache reads"}
+                {" · "}
+                {summary.missCount} {summary.missCount === 1 ? "miss" : "misses"}
+                {summary.rebuildCount > 0 ? ` · ${summary.rebuildCount} rebuild` : ""}
               </span>
-            ) : null}
-          </div>
+              {summary.lastMiss ? (
+                <span data-fork-miss-note="true" className="truncate font-mono">
+                  {cacheCauseLabel(summary.lastMiss.cause)} (+
+                  {formatShortTokens(summary.lastMiss.recachedTokens)})
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </section>
