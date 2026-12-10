@@ -24,8 +24,10 @@ if [[ -s "$MARKER" ]]; then
   exit 0
 fi
 
+BASE_SHA="$(git -C "$REPO_DIR" rev-parse --verify "$BASE_REF^{commit}")"
 prompt="$(sed \
   -e "s|{{TAG}}|$TAG|g" \
+  -e "s|{{BASE_SHA}}|$BASE_SHA|g" \
   -e "s|{{REASON}}|${REASON//|/\\|}|g" \
   -e "s|{{FIX_BRANCH}}|$FIX_BRANCH|g" \
   -e "s|{{REPO_DIR}}|$REPO_DIR|g" \
