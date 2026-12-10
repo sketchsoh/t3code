@@ -382,6 +382,9 @@ function readTerminalThemeInputs(mountElement?: HTMLElement | null) {
   );
   return {
     isDark,
+    ansi: TERMINAL_PALETTES[isDark ? "dark" : "light"].map((_, index) =>
+      rootThemeStyles.getPropertyValue(`--terminal-ansi-${index}`).trim(),
+    ),
     background: readThemeColor(
       themeStyles,
       "--terminal-background",
@@ -406,6 +409,7 @@ function readTerminalThemeInputs(mountElement?: HTMLElement | null) {
 }
 
 function terminalThemeFromInputs({
+  ansi,
   isDark,
   background,
   foreground,
@@ -425,7 +429,11 @@ function terminalThemeFromInputs({
       cursor,
       isDark ? { r: 180, g: 203, b: 255 } : { r: 38, g: 56, b: 78 },
     ),
-    palette: TERMINAL_PALETTES[isDark ? "dark" : "light"],
+    // Themes can override any of the 16 ANSI colors with --terminal-ansi-0 through --terminal-ansi-15.
+    palette: TERMINAL_PALETTES[isDark ? "dark" : "light"].map((color, index) => {
+      const value = ansi[index];
+      return value ? parseTerminalColor(value, color) : color;
+    }),
     selectionBackground,
   };
 }
@@ -444,6 +452,7 @@ export function trackTerminalTheme(mount: HTMLElement) {
     theme: terminalThemeFromInputs(inputs),
     sync: (surface: GhosttyTerminalSurface) => {
       const nextInputs = readTerminalThemeInputs(mount);
+      if (shallow(inputs.ansi, nextInputs.ansi)) nextInputs.ansi = inputs.ansi;
       if (shallow(inputs, nextInputs)) return;
       inputs = nextInputs;
       surface.setTheme(terminalThemeFromInputs(nextInputs));
