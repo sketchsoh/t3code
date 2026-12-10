@@ -12,7 +12,11 @@ import { useForkSettings } from "../../fork/forkSettings";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
-import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
+import {
+  selectThreadPanelOpen,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import { useChatCanvas } from "./ChatCanvasContext";
 import {
   THREAD_DETAILS_CARD_GAP,
@@ -48,6 +52,9 @@ export function ThreadDetailsCard({
   const topInset = canvas?.detailsCardTopInset ?? 0;
   const inlineOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
+  );
+  const rightPanelOpen = useRightPanelStore(
+    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).isOpen,
   );
   const popoverOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "popover"),
@@ -121,6 +128,24 @@ export function ThreadDetailsCard({
     threadId,
   ]);
   const { dockedDetailsRail } = useForkSettings();
+  const showDockedRail = Boolean(dockedDetailsRail && placement && !rightPanelOpen);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so chat column centers cleanly beside the docked rail
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (showDockedRail && placement) {
+      root.dataset.forkRailActive = "true";
+      root.style.setProperty("--fork-rail-width", `${placement.width}px`);
+    } else {
+      delete root.dataset.forkRailActive;
+      root.style.removeProperty("--fork-rail-width");
+    }
+    return () => {
+      delete root.dataset.forkRailActive;
+      root.style.removeProperty("--fork-rail-width");
+    };
+  }, [showDockedRail, placement]);
+
   const card = (
     <div
       className={cn(
@@ -166,7 +191,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && (inlineOpen || dockedDetailsRail) ? (
+      {placement && (showDockedRail || (!dockedDetailsRail && inlineOpen)) ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
