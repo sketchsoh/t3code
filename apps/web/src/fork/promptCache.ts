@@ -254,9 +254,25 @@ export function computePromptCacheSummary(
   }
 
   const compactedRunIds = new Set<string>();
+  const toolMsByRunId = new Map<string, number>();
   for (const item of thread.turnItems) {
     if (item.type === "compaction" && item.runId !== null) {
       compactedRunIds.add(item.runId);
+    }
+    if (
+      item.runId !== null &&
+      (item.type === "command_execution" ||
+        item.type === "dynamic_tool" ||
+        item.type === "file_change" ||
+        item.type === "file_search" ||
+        item.type === "web_search" ||
+        item.type === "subagent")
+    ) {
+      const s = toEpochMs(item.startedAt);
+      const e = toEpochMs(item.completedAt ?? item.updatedAt);
+      if (s !== null && e !== null && e > s) {
+        toolMsByRunId.set(item.runId, (toolMsByRunId.get(item.runId) ?? 0) + (e - s));
+      }
     }
   }
 
@@ -294,6 +310,13 @@ export function computePromptCacheSummary(
     cumulativeOutput += Math.max(0, turnOut);
     cumulativeReasoning += Math.max(0, turnReason);
 
+    const turnRunIdForSpeed =
+      turn.runAttemptId !== null ? attemptToRunId.get(turn.runAttemptId) : undefined;
+    const toolWaitMs =
+      turnRunIdForSpeed !== undefined ? (toolMsByRunId.get(turnRunIdForSpeed) ?? 0) : 0;
+    const genDurationMs =
+      durationMs !== null ? Math.max(250, durationMs - Math.min(durationMs * 0.85, toolWaitMs)) : null;
+
     const effectiveOutForSpeed =
       turnOut > 0
         ? turnReason > turnOut
@@ -301,13 +324,13 @@ export function computePromptCacheSummary(
           : turnOut
         : turnReason;
     const tokensPerSec =
-      durationMs !== null && durationMs >= 250 && effectiveOutForSpeed > 0
-        ? effectiveOutForSpeed / (durationMs / 1000)
+      genDurationMs !== null && effectiveOutForSpeed > 0
+        ? effectiveOutForSpeed / (genDurationMs / 1000)
         : null;
-    if (tokensPerSec !== null && durationMs !== null) {
+    if (tokensPerSec !== null && genDurationMs !== null) {
       lastSpeedTokPerSec = tokensPerSec;
       speedTotalOut += effectiveOutForSpeed;
-      speedTotalSec += durationMs / 1000;
+      speedTotalSec += genDurationMs / 1000;
     }
 
     const hitRatio =
@@ -414,7 +437,7 @@ export function computePromptCacheSummary(
     if (wireOut > 0) {
       activeTurnOutputTokens = wireOut;
     } else {
-      // Fallback: count streaming chars in the active turn's assistant + reasoning items
+      // Count streaming output chars across assistant text, reasoning, and tool call inputs in the active turn
       let streamChars = 0;
       for (let i = thread.turnItems.length - 1; i >= 0; i -= 1) {
         const item = thread.turnItems[i];
@@ -422,6 +445,12 @@ export function computePromptCacheSummary(
         if (item.type === "user_message") break;
         if (item.type === "assistant_message" || item.type === "reasoning") {
           streamChars += item.text.length;
+        } else if (item.type === "command_execution") {
+          streamChars += item.input.length;
+        } else if (item.type === "dynamic_tool") {
+          streamChars += safeJsonLength(item.input);
+        } else if (item.type === "file_change") {
+          streamChars += (item.diffStr?.length ?? 0) + (item.newStr?.length ?? 0);
         }
       }
       activeTurnOutputTokens = Math.round(streamChars / 3.8);

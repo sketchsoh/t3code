@@ -1,3 +1,5 @@
+import { ForkTodoListCard } from "../../fork/ForkTodoListCard";
+import { extractWebSearchData, ForkWebSearch } from "../../fork/ForkWebSearch";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
@@ -701,6 +703,29 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         },
       }
     : undefined;
+
+  if (item?.type === "todo_list") {
+    return (
+      <div
+        data-work-entry-id={workEntry.id}
+        data-v2-item-type={workEntry.projectedItem?.item.type}
+      >
+        <ForkTodoListCard steps={item.steps} explanation={item.explanation} />
+      </div>
+    );
+  }
+
+  const webSearchData = extractWebSearchData(item);
+  if (webSearchData !== null) {
+    return (
+      <div
+        data-work-entry-id={workEntry.id}
+        data-v2-item-type={workEntry.projectedItem?.item.type}
+      >
+        <ForkWebSearch data={webSearchData} threadRef={threadRef} />
+      </div>
+    );
+  }
 
   return (
     <WorkLogRow
