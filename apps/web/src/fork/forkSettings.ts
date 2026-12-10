@@ -11,6 +11,7 @@ export type ForkReadingVeil = "balanced" | "deep" | "off";
 export interface ForkSettingsState {
   readonly dockedDetailsRail: boolean;
   readonly detailsRailWidth: number;
+  readonly detailsRailOpen: boolean;
   readonly showNewThreadLaunchpad: boolean;
   readonly readingVeil: ForkReadingVeil;
   readonly wallpaperMode: ForkWallpaperMode;
@@ -26,6 +27,7 @@ export const MAX_DETAILS_RAIL_WIDTH = 460;
 const DEFAULT_FORK_SETTINGS: ForkSettingsState = {
   dockedDetailsRail: true,
   detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH,
+  detailsRailOpen: true,
   showNewThreadLaunchpad: true,
   readingVeil: "balanced",
   wallpaperMode: "auto-daily",
@@ -68,6 +70,10 @@ function readInitialSettings(): ForkSettingsState {
           ? parsed.dockedDetailsRail
           : DEFAULT_FORK_SETTINGS.dockedDetailsRail,
       detailsRailWidth,
+      detailsRailOpen:
+        typeof parsed.detailsRailOpen === "boolean"
+          ? parsed.detailsRailOpen
+          : DEFAULT_FORK_SETTINGS.detailsRailOpen,
       showNewThreadLaunchpad:
         typeof parsed.showNewThreadLaunchpad === "boolean"
           ? parsed.showNewThreadLaunchpad
@@ -114,4 +120,25 @@ function subscribe(listener: () => void): () => void {
 
 export function useForkSettings(): ForkSettingsState {
   return useSyncExternalStore(subscribe, getForkSettings, getForkSettings);
+}
+
+let railDockable = false;
+const railDockableListeners = new Set<() => void>();
+
+/** Whether the current thread can show the docked details rail; the header toggle then drives the rail instead of the stock card. */
+export function setForkRailDockable(next: boolean): void {
+  if (railDockable === next) return;
+  railDockable = next;
+  for (const listener of railDockableListeners) listener();
+}
+
+export function useForkRailDockable(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      railDockableListeners.add(listener);
+      return () => railDockableListeners.delete(listener);
+    },
+    () => railDockable,
+    () => false,
+  );
 }
