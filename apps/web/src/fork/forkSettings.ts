@@ -10,6 +10,7 @@ export type ForkReadingVeil = "balanced" | "deep" | "off";
 
 export interface ForkSettingsState {
   readonly dockedDetailsRail: boolean;
+  readonly detailsRailWidth: number;
   readonly showNewThreadLaunchpad: boolean;
   readonly readingVeil: ForkReadingVeil;
   readonly wallpaperMode: ForkWallpaperMode;
@@ -18,8 +19,13 @@ export interface ForkSettingsState {
 
 const SETTINGS_KEY = "dern.fork.settings.v1";
 
+export const DEFAULT_DETAILS_RAIL_WIDTH = 268;
+export const MIN_DETAILS_RAIL_WIDTH = 220;
+export const MAX_DETAILS_RAIL_WIDTH = 460;
+
 const DEFAULT_FORK_SETTINGS: ForkSettingsState = {
   dockedDetailsRail: true,
+  detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH,
   showNewThreadLaunchpad: true,
   readingVeil: "balanced",
   wallpaperMode: "auto-daily",
@@ -49,11 +55,19 @@ function readInitialSettings(): ForkSettingsState {
     const wallpaperId = FORK_WALLPAPERS.some((w) => w.id === parsed.wallpaperId)
       ? (parsed.wallpaperId as string)
       : DEFAULT_FORK_SETTINGS.wallpaperId;
+    const detailsRailWidth =
+      typeof parsed.detailsRailWidth === "number" && Number.isFinite(parsed.detailsRailWidth)
+        ? Math.max(
+            MIN_DETAILS_RAIL_WIDTH,
+            Math.min(MAX_DETAILS_RAIL_WIDTH, Math.round(parsed.detailsRailWidth)),
+          )
+        : DEFAULT_DETAILS_RAIL_WIDTH;
     return {
       dockedDetailsRail:
         typeof parsed.dockedDetailsRail === "boolean"
           ? parsed.dockedDetailsRail
           : DEFAULT_FORK_SETTINGS.dockedDetailsRail,
+      detailsRailWidth,
       showNewThreadLaunchpad:
         typeof parsed.showNewThreadLaunchpad === "boolean"
           ? parsed.showNewThreadLaunchpad
