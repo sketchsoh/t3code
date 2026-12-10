@@ -894,7 +894,7 @@ export function ForkCacheDiagnostics({
                         <div
                           key={grp.name}
                           data-fork-insp-row="true"
-                          className="overflow-hidden rounded-lg"
+                          className="shrink-0 overflow-hidden rounded-lg"
                         >
                           <button
                             type="button"
@@ -998,7 +998,7 @@ export function ForkCacheDiagnostics({
                         <div
                           key={turn.turnId}
                           data-fork-insp-row="true"
-                          className="overflow-hidden rounded-lg"
+                          className="shrink-0 overflow-hidden rounded-lg"
                         >
                           <button
                             type="button"
@@ -1129,7 +1129,7 @@ export function ForkCacheDiagnostics({
                         <div
                           key={it.id}
                           data-fork-insp-row="true"
-                          className="relative flex items-center justify-between gap-2 overflow-hidden rounded-md px-2.5 py-1.5"
+                          className="relative flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-md px-2.5 py-1.5"
                         >
                           <span
                             data-fork-insp-fill="blue"
