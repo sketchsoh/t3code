@@ -200,6 +200,7 @@ import { ForkMissionFocusView } from "../fork/sidebar/ForkMissionFocusView";
 import { ForkSidebarFilterBar } from "../fork/sidebar/ForkSidebarFilterBar";
 import { matchesSidebarFilter, type SidebarForkFilter } from "../fork/sidebar/sidebarFork";
 import {
+  buildTypedGroupId,
   enterMissionFocus,
   exitMissionFocus,
   useMissionFocusGroupId,
@@ -625,6 +626,25 @@ function useSidebarThreads(input: {
     sortActiveBySend: folderGroups !== null,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
+  const filterSourcePartition =
+    activeFilter === "all"
+      ? partition
+      : partitionSidebarThreads({
+          threads,
+          scopedProjectKeys,
+          delegatedUnderParent,
+          serverConfigs,
+          connectedEnvironmentIds,
+          optimisticDrop,
+          workingShelfEnabled,
+          sortActiveBySend: folderGroups !== null,
+          clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
+        });
+  const filterableThreads = [
+    ...filterSourcePartition.pinnedThreads,
+    ...filterSourcePartition.workingThreads,
+    ...filterSourcePartition.activeThreads,
+  ];
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
@@ -711,6 +731,7 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     workingShelfEnabled,
+    filterableThreads,
     threads,
     searchableThreads:
       optimisticDrop === null
@@ -1556,6 +1577,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sectionByThreadKey,
     pinnedKeys,
     activeKeys,
+    filterableThreads,
   } = useSidebarThreads({
     activeFilter: isSearchingThreads || missionGroup !== null ? "all" : activeFilter,
     projectScopeKey,
@@ -1577,12 +1599,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
 
-  const filterThreads =
-    scopedProjectKeys === null
-      ? listedThreads
-      : listedThreads.filter((thread) =>
-          scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`),
-        );
+  const filterThreads = filterableThreads;
   const filterEnvironments = Array.from(environmentLabelById, ([id, label]) => ({ id, label }));
 
   const setThreadGroups = useSetThreadGroups();
@@ -3825,6 +3842,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openCommandPalette({ open: "new-thread-in" });
   };
 
+  const resolveForkCreationProjectRef = () => {
+    const scoped = resolveScopedNewThreadProjectRef({
+      shiftKey: false,
+      scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
+      viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
+    });
+    if (scoped) return scoped;
+    return (
+      resolveThreadActionProjectRef({
+        ...newThreadContext,
+        activeThread: newThreadContext.activeThread ?? undefined,
+      }) ??
+      (projects[0] ? scopeProjectRef(projects[0].environmentId, projects[0].id) : null)
+    );
+  };
+
+  const handleNewMissionClick = useStableCallback(() => {
+    const projectRef = resolveForkCreationProjectRef();
+    if (!projectRef) return;
+    if (isMobile) setOpenMobile(false);
+    const group = { id: buildTypedGroupId("mission"), name: "New mission" };
+    void handleNewThread(projectRef, { group });
+  });
+
+  const handleRaceModelsClick = useStableCallback(() => {
+    const projectRef = resolveForkCreationProjectRef();
+    if (!projectRef) return;
+    if (isMobile) setOpenMobile(false);
+    const group = { id: buildTypedGroupId("race"), name: "Model race" };
+    void handleNewThread(projectRef, { group });
+    void handleNewThread(projectRef, { group });
+  });
+
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
@@ -3994,6 +4044,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 />
               }
               onNewThread={handleNewThreadClick}
+              onNewMission={handleNewMissionClick}
+              onRaceModels={handleRaceModelsClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
               newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}

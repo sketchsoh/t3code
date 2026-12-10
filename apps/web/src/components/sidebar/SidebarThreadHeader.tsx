@@ -1,5 +1,6 @@
+/* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, LayersIcon, SearchIcon, SquarePenIcon, XIcon, ZapIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -24,6 +25,8 @@ export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
+  onNewMission?: () => void;
+  onRaceModels?: () => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
   newThreadInProjectShortcutLabel: string | null | undefined;
@@ -43,6 +46,8 @@ export function SidebarThreadHeader({
   hasProjects,
   projectScope,
   onNewThread,
+  onNewMission,
+  onRaceModels,
   newThreadDisabled,
   newThreadShortcutLabel,
   newThreadInProjectShortcutLabel,
@@ -115,6 +120,37 @@ export function SidebarThreadHeader({
         >
           <SquarePenIcon />
         </SidebarHeaderIconButton>
+        {onNewMission || onRaceModels ? (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  size="icon-micro"
+                  variant="ghost-muted"
+                  disabled={newThreadDisabled}
+                  aria-label="New mission or race"
+                  className="size-6 shrink-0"
+                />
+              }
+            >
+              <ChevronDownIcon className="size-3" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {onNewMission ? (
+                <MenuItem onClick={onNewMission}>
+                  <LayersIcon className="size-3.5" />
+                  <MenuItemLabel>New mission</MenuItemLabel>
+                </MenuItem>
+              ) : null}
+              {onRaceModels ? (
+                <MenuItem onClick={onRaceModels}>
+                  <ZapIcon className="size-3.5" />
+                  <MenuItemLabel>Race models</MenuItemLabel>
+                </MenuItem>
+              ) : null}
+            </MenuPopup>
+          </Menu>
+        ) : null}
       </div>
     </div>
   );
