@@ -128,14 +128,28 @@ export function ThreadDetailsCard({
     threadId,
   ]);
   const { dockedDetailsRail } = useForkSettings();
-  const showDockedRail = Boolean(dockedDetailsRail && placement && !rightPanelOpen);
+  const [isWideViewport, setIsWideViewport] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1680px)").matches : false,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks viewport width media query so wide screens keep Details beside Right Panel
+  useLayoutEffect(() => {
+    const mq = window.matchMedia("(min-width: 1680px)");
+    const onChange = () => setIsWideViewport(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so chat column centers cleanly beside the docked rail
+  const showDockedRail = Boolean(
+    dockedDetailsRail && (placement || isWideViewport) && (!rightPanelOpen || isWideViewport),
+  );
+  const railWidth = 268;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so workspace reserves space beside the docked rail
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (showDockedRail && placement) {
+    if (showDockedRail) {
       root.dataset.forkRailActive = "true";
-      root.style.setProperty("--fork-rail-width", `${placement.width}px`);
+      root.style.setProperty("--fork-rail-width", `${railWidth}px`);
     } else {
       delete root.dataset.forkRailActive;
       root.style.removeProperty("--fork-rail-width");
@@ -144,7 +158,7 @@ export function ThreadDetailsCard({
       delete root.dataset.forkRailActive;
       root.style.removeProperty("--fork-rail-width");
     };
-  }, [showDockedRail, placement]);
+  }, [showDockedRail]);
 
   const card = (
     <div
@@ -191,7 +205,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && (showDockedRail || (!dockedDetailsRail && inlineOpen)) ? (
+      {showDockedRail || (placement && !dockedDetailsRail && inlineOpen) ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
@@ -200,12 +214,18 @@ export function ThreadDetailsCard({
             "absolute z-20",
             topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
-          style={{
-            right: placement.right,
-            top: placement.y,
-            width: placement.width,
-            maxHeight: height,
-          }}
+          style={
+            showDockedRail
+              ? { width: railWidth }
+              : placement
+                ? {
+                    right: placement.right,
+                    top: placement.y,
+                    width: placement.width,
+                    maxHeight: height,
+                  }
+                : undefined
+          }
           data-density={density}
           data-thread-details-panel="inline"
         >
