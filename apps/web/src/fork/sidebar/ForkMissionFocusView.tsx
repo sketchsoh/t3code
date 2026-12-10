@@ -103,18 +103,20 @@ export function ForkMissionFocusView({
           <button
             type="button"
             onClick={exitMissionFocus}
-            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="inline-flex h-7 cursor-pointer items-center gap-2.5 rounded-md px-(--sidebar-row-content-inset) text-xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
-            All threads
+            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+              <ArrowLeftIcon className="size-3.5" />
+            </span>
+            <span>All threads</span>
           </button>
-          <span className="px-1.5 font-mono text-2xs text-sidebar-muted-foreground tabular-nums">
+          <span className="px-(--sidebar-row-content-inset) font-mono text-2xs text-sidebar-muted-foreground tabular-nums">
             {completed.length}/{members.length}
           </span>
         </div>
 
         <div className="space-y-1.5 px-(--sidebar-row-content-inset)">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span className="grid size-5 shrink-0 place-items-center rounded-md bg-sidebar-accent/70 text-sidebar-foreground/80">
               <FolderIcon aria-hidden="true" className="size-3.5" />
             </span>
@@ -124,38 +126,48 @@ export function ForkMissionFocusView({
           </div>
 
           {(prNumber !== null || additions !== 0 || deletions !== 0 || machineIds.length > 0) && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-sidebar-muted-foreground">
-              {prNumber !== null && (
-                <span className="inline-flex items-center gap-0.5 font-mono text-success-foreground tabular-nums">
-                  #{prNumber}
-                  {checksState === "passing" && (
-                    <CheckIcon
-                      role="img"
-                      aria-label="Checks passing"
-                      className="size-3 text-success-foreground"
-                    />
-                  )}
-                </span>
-              )}
-              {(additions !== 0 || deletions !== 0) && (
-                <span className="inline-flex gap-1 font-mono tabular-nums">
-                  <span className="text-success-foreground">+{additions}</span>
-                  <span className="text-destructive">-{deletions}</span>
-                </span>
-              )}
-              {machineIds.map((id) => {
-                const rawLabel = environmentLabels.get(id) ?? id;
-                return (
-                  <span key={id} className="inline-flex min-w-0 items-center gap-1">
-                    <span
-                      aria-hidden="true"
-                      data-env-hue={resolveEnvHue(rawLabel)}
-                      className="size-1.5 shrink-0 rounded-full data-[env-hue=desktop]:bg-muted-foreground data-[env-hue=mac]:bg-guest data-[env-hue=remote]:bg-info"
-                    />
-                    <span className="truncate">{shortMachineLabel(rawLabel)}</span>
+            <div className="flex items-center gap-2.5 text-2xs text-sidebar-muted-foreground">
+              <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+                <span
+                  data-env-hue={resolveEnvHue(environmentLabels.get(machineIds[0] ?? "") ?? "")}
+                  className="size-1.5 rounded-full data-[env-hue=desktop]:bg-muted-foreground data-[env-hue=mac]:bg-guest data-[env-hue=remote]:bg-info"
+                />
+              </span>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {machineIds.map((id, index) => {
+                  const rawLabel = environmentLabels.get(id) ?? id;
+                  return (
+                    <span key={id} className="inline-flex min-w-0 items-center gap-1">
+                      {index > 0 ? (
+                        <span
+                          aria-hidden="true"
+                          data-env-hue={resolveEnvHue(rawLabel)}
+                          className="size-1.5 shrink-0 rounded-full data-[env-hue=desktop]:bg-muted-foreground data-[env-hue=mac]:bg-guest data-[env-hue=remote]:bg-info"
+                        />
+                      ) : null}
+                      <span className="truncate">{shortMachineLabel(rawLabel)}</span>
+                    </span>
+                  );
+                })}
+                {prNumber !== null && (
+                  <span className="inline-flex items-center gap-0.5 font-mono text-success-foreground tabular-nums">
+                    #{prNumber}
+                    {checksState === "passing" && (
+                      <CheckIcon
+                        role="img"
+                        aria-label="Checks passing"
+                        className="size-3 text-success-foreground"
+                      />
+                    )}
                   </span>
-                );
-              })}
+                )}
+                {(additions !== 0 || deletions !== 0) && (
+                  <span className="inline-flex gap-1 font-mono tabular-nums">
+                    <span className="text-success-foreground">+{additions}</span>
+                    <span className="text-destructive">-{deletions}</span>
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
