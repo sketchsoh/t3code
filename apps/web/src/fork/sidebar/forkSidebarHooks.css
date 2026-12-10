@@ -1,12 +1,12 @@
 [data-fork-sidebar-thread-group] {
-  --fork-hook-inset: calc(var(--spacing) * 1.5);
-  --fork-hook-icon-width: calc(var(--spacing) * 3.5);
+  --fork-hook-inset: var(--sidebar-row-content-inset, 10px);
+  --fork-hook-icon-width: 20px;
   --fork-hook-axis: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) / 2 - 0.5px);
 }
 
 [data-fork-sidebar-hook] {
   position: relative;
-  padding-inline-start: calc(var(--fork-hook-axis) + var(--spacing) * 4);
+  padding-inline-start: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) + 10px);
   --fork-hook-curve: 7px;
 }
 
