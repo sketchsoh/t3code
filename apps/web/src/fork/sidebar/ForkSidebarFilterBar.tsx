@@ -174,7 +174,7 @@ export function ForkSidebarFilterBar({
   const overflow = [...partitioned.overflow, ...envOverflowChips];
 
   return (
-    <div data-fork-sidebar-filters="true" className="min-w-0 px-3.5 pt-1.5 pb-0.5">
+    <div data-fork-sidebar-filters="true" className="min-w-0 px-2.5 pt-2.5 pb-2">
       <div
         ref={rowRef}
         className="@container relative flex min-w-0 items-center gap-1 overflow-hidden"
