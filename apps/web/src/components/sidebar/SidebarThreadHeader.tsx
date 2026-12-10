@@ -1,7 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useGT } from "gt-react";
 import {
-  ChevronDownIcon,
   LayersIcon,
   NotebookPenIcon,
   PlusIcon,
@@ -132,7 +131,6 @@ export function SidebarThreadHeader({
           >
             <PlusIcon className="size-3.5" />
             <span>New</span>
-            <ChevronDownIcon className="size-3 opacity-65" />
           </MenuTrigger>
           <MenuPopup align="end">
             <MenuItem onClick={(event) => onNewThread(event)}>
