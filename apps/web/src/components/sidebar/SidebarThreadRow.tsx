@@ -856,8 +856,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const usesDefaultLayout = useClientSettings(
     (settings) => Object.keys(settings.sidebarRowLayout).length === 0,
   );
-  const remoteLabel = thread.environmentId === localEnvironmentId ? null : props.environmentLabel;
-  const forkEnvHue = resolveEnvHue(remoteLabel);
+  void localEnvironmentId;
+  const forkEnvHue = resolveEnvHue(props.environmentLabel);
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const canTriageThread = !useEnvironmentScopeDenied(
     thread.environmentId,
@@ -1064,7 +1064,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
-      environmentLabel={remoteLabel}
+      environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
       providerEntry={providerEntry}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
@@ -1587,21 +1587,36 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         ) : null;
       case "environment":
-        return remoteLabel === null ? null : (
+        if (props.environmentLabel === null) return null;
+        return token.form === "compact" ? (
+          <SharedTooltipTrigger
+            render={
+              <span
+                role="img"
+                aria-label={props.environmentLabel}
+                className="inline-flex shrink-0 items-center"
+              />
+            }
+            side="top"
+            label={props.environmentLabel}
+          >
+            <EnvironmentMachineIcon
+              kind={props.environmentMachine}
+              className="size-3 shrink-0 text-icon-muted"
+            />
+          </SharedTooltipTrigger>
+        ) : (
           <span
             className={cn(
-              "flex min-w-0 items-center gap-1 text-secondary-label text-xs",
-              token.form === "compact"
-                ? "max-w-16 shrink"
-                : sidebarRowItemFlexClassName(token, titleStretches),
+              "flex min-w-0 items-center gap-1.5 text-secondary-label text-xs",
+              sidebarRowItemFlexClassName(token, titleStretches),
             )}
           >
-            <span
-              aria-hidden
-              data-hue={forkEnvHue}
-              className="fork-sidebar-host-dot size-1.5 shrink-0 rounded-full"
+            <EnvironmentMachineIcon
+              kind={props.environmentMachine}
+              className="size-3 shrink-0 text-icon-muted"
             />
-            <span className="min-w-0 truncate">{remoteLabel}</span>
+            <span className="min-w-0 truncate">{props.environmentLabel}</span>
           </span>
         );
       case "branch":
