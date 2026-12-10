@@ -12,6 +12,7 @@ set -euo pipefail
 #
 #   --force      rebuild even if this nightly was already built or already failed
 #   --sync-mac   also update the MacBook Pro
+#   --wait       wait up to 15 minutes for a sync already running instead of skipping (t3up uses this)
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BRANCH="${DERN_FRONTEND_BRANCH:-dern-custom-frontend}"
@@ -25,12 +26,14 @@ GUARD="$REPO_DIR/scripts/dern-frontend-guard.sh"
 STAMP_NAME=".dern-frontend-stamp"
 FORCE=0
 SYNC_MAC=0
+WAIT=0
 
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE=1 ;;
     --sync-mac) SYNC_MAC=1 ;;
-    *) echo "usage: $0 [--force] [--sync-mac]" >&2; exit 64 ;;
+    --wait) WAIT=1 ;;
+    *) echo "usage: $0 [--force] [--sync-mac] [--wait]" >&2; exit 64 ;;
   esac
 done
 
@@ -38,7 +41,10 @@ export PATH="$HOME/.local/share/vite-plus/bin:$HOME/.vite-plus/bin:/opt/homebrew
 T3_BIN="${T3_BIN:-$HOME/.t3/bin/t3}"
 mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"
-if ! flock -n 9; then
+if (( WAIT )); then
+  flock -n 9 || { echo "Waiting for the sync already running..."; flock -w 900 9; } \
+    || { echo "Another sync held the lock for 15 minutes; giving up." >&2; exit 75; }
+elif ! flock -n 9; then
   echo "Another sync is running; skipping."
   exit 0
 fi
