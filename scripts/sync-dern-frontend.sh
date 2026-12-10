@@ -82,17 +82,22 @@ sync_mac() {
     return 0
   fi
   # Update the Mac checkout first so its copy of the guard is current.
-  ssh -o ConnectTimeout=10 "$MAC_HOST" "cd '$MAC_REPO_DIR' && git fetch -q origin '$BRANCH' && git checkout -q -B '$BRANCH' 'origin/$BRANCH'" \
+  ssh -o ConnectTimeout=10 "$MAC_HOST" "cd '$MAC_REPO_DIR' && git fetch -q origin '+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH' && git checkout -q -B '$BRANCH' 'origin/$BRANCH'" \
     || echo "warning: could not update the Mac checkout" >&2
-  mac_tag="$(ssh -o ConnectTimeout=10 "$MAC_HOST" "'$MAC_REPO_DIR/scripts/dern-frontend-guard.sh' --installed-tag" 2>/dev/null || true)"
+  mac_tag="$(ssh -o ConnectTimeout=10 "$MAC_HOST" "bash '$MAC_REPO_DIR/scripts/dern-frontend-guard.sh' --installed-tag" 2>/dev/null || true)"
   kind="$(stamp_field kind)"
+  if [[ "$FORCE" -eq 0 && "$mac_tag" == "$TAG" && -f "$DIST_DIR/$STAMP_NAME" ]] \
+    && ssh -o ConnectTimeout=10 "$MAC_HOST" "cat '$MAC_REPO_DIR/apps/web/dist/$STAMP_NAME'" 2>/dev/null | cmp -s - "$DIST_DIR/$STAMP_NAME"; then
+    echo "MacBook Pro already has this $kind frontend for $TAG."
+    return 0
+  fi
   if [[ "$mac_tag" == "$TAG" ]]; then
     echo "Syncing $kind frontend for $TAG to MacBook Pro..."
     ssh -o ConnectTimeout=10 "$MAC_HOST" "mkdir -p '$MAC_REPO_DIR/apps/web/dist'"
     rsync -az --delete-after "$DIST_DIR/" "$MAC_HOST:$MAC_REPO_DIR/apps/web/dist/"
   else
     echo "MacBook Pro runs ${mac_tag:-unknown}, not $TAG; its guard picks a matching frontend."
-    ssh -o ConnectTimeout=10 "$MAC_HOST" "'$MAC_REPO_DIR/scripts/dern-frontend-guard.sh'" || true
+    ssh -o ConnectTimeout=10 "$MAC_HOST" "bash '$MAC_REPO_DIR/scripts/dern-frontend-guard.sh'" || true
   fi
   if [[ -f "$THEME_DIR/$THEME_ID-mac.json" ]]; then
     scp -q "$THEME_DIR/$THEME_ID-mac.json" "$MAC_HOST:/tmp/$THEME_ID.json" \
@@ -116,10 +121,12 @@ fall_back() {
 if [[ "$FORCE" -eq 0 && -f "$DIST_DIR/index.html" && "$(stamp_field tag)" == "$TAG" ]]; then
   if [[ "$(stamp_field kind)" == "fork" ]]; then
     echo "Custom frontend already built for $TAG."
+    sync_mac
     exit 0
   fi
   if [[ "$(cat "$STATE_DIR/failed-tag" 2>/dev/null)" == "$TAG" ]]; then
     echo "Stock frontend in use for $TAG after a failed build; run with --force to retry."
+    sync_mac
     exit 0
   fi
 fi
