@@ -74,14 +74,14 @@ export function ForkMissionFocusView({
 
   return (
     <section aria-label={groupName} className="flex min-h-0 flex-1 flex-col gap-4">
-      <header className="space-y-2 px-3.5 pt-2">
+      <header className="space-y-2 px-2 pt-2">
         <Button variant="ghost" size="compact" onClick={exitMissionFocus}>
           <ArrowLeftIcon aria-hidden="true" />
           All threads
         </Button>
-        <h2 className="wrap-anywhere px-2 text-sm font-semibold">{groupName}</h2>
+        <h2 className="wrap-anywhere px-(--sidebar-row-content-inset) text-sm font-semibold">{groupName}</h2>
         {(prNumber !== null || additions !== 0 || deletions !== 0 || machineIds.size > 0) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-xs text-sidebar-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-(--sidebar-row-content-inset) text-xs text-sidebar-muted-foreground">
             {prNumber !== null && (
               <span className="inline-flex items-center gap-1 tabular-nums">
                 #{prNumber}
@@ -135,7 +135,7 @@ export function ForkMissionFocusView({
         </div>
       </header>
 
-      <div ref={rowsRef} className="flex flex-1 flex-col gap-3 px-3.5">
+      <div ref={rowsRef} className="flex flex-1 flex-col gap-3 px-2">
         {(
           [
             ["Blocked", blocked],
@@ -146,7 +146,7 @@ export function ForkMissionFocusView({
           ([label, threads]) =>
             threads.length > 0 && (
               <section key={label}>
-                <h3 className="px-2 pb-1 text-xs font-medium text-sidebar-muted-foreground">
+                <h3 className="px-(--sidebar-row-content-inset) pb-1 text-xs font-medium text-sidebar-muted-foreground">
                   {label}
                 </h3>
                 <ul>
@@ -158,7 +158,7 @@ export function ForkMissionFocusView({
                           type="button"
                           aria-current={selectedThreadKey === key ? "page" : undefined}
                           onClick={() => onOpenThread(member)}
-                          className="relative flex min-h-8 w-full min-w-0 cursor-pointer items-center rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-hover"
+                          className="relative flex min-h-8 w-full min-w-0 cursor-pointer items-center rounded-md px-(--sidebar-row-content-inset) text-left text-sm outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-hover"
                         >
                           <span className="truncate">{member.title}</span>
                           <span
@@ -183,7 +183,7 @@ export function ForkMissionFocusView({
       {activeMembers.length > 0 && (
         <form
           aria-label="Broadcast"
-          className="sticky bottom-0 flex items-center gap-2 border-t border-sidebar-border bg-sidebar px-3.5 py-2"
+          className="sticky bottom-0 flex items-center gap-2 border-t border-sidebar-border bg-sidebar px-2 py-2"
           onSubmit={(event) => {
             event.preventDefault();
             broadcast();
