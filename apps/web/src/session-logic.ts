@@ -1,22 +1,21 @@
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { mSource, msg, plural, part } from "gt-react";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
-import type { AssetResource } from "@t3tools/contracts/assets";
-import type { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2Checkpoint,
-  OrchestrationV2ExecutionNode,
-  OrchestrationV2PlanArtifact,
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2RunAttempt,
-  OrchestrationV2TurnItem,
-  OrchestrationV2RunStatus,
-} from "@t3tools/contracts/orchestrationV2";
-import type {
-  ToolActivitySurface,
-  ToolActivityIcon,
-  ToolActivitySource,
-} from "@t3tools/contracts/providerRuntime";
+import {
+  type AssetResource,
+  type OrchestrationV2Checkpoint,
+  type OrchestrationV2ExecutionNode,
+  type OrchestrationV2PlanArtifact,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2RunAttempt,
+  type OrchestrationV2TurnItem,
+  type RunId,
+  type ToolActivitySurface,
+  type ToolActivityIcon,
+  type ToolActivitySource,
+  type ThreadId,
+  type TurnItemId,
+} from "@t3tools/contracts";
 import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-log/tool-presentation";
 import { classifyToolActivity, collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivityCopy";
@@ -56,6 +55,7 @@ import {
   type TurnDiffSummary,
 } from "./types";
 import type { MessageResolver } from "./i18n/messages";
+import { forkLatestPiTaskList, forkPiPlanItem } from "./fork/forkPiPlan";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
@@ -252,21 +252,8 @@ export function derivePendingUserInputs(
 
 export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
 
-const TASK_LIST_LIVE_RUN_STATUSES = new Set<OrchestrationV2RunStatus>([
-  "preparing",
-  "queued",
-  "starting",
-  "running",
-  "waiting",
-]);
-
 // Snapshots do not load plans in run order, so the run ordinal decides which list is newest.
-// The server never closes a todo list when its run ends, so a step of an ended run that was
-// still running is shown as not started. A later turn can update a list an earlier run wrote;
-// lists from older servers do not name that run, so they count as live while any run is.
-export function findLatestTaskList(
-  projection: Pick<ThreadStructure, "runs" | "plans"> | null,
-): TaskListPlan | null {
+export function findLatestTaskList(projection: ThreadStructure | null): TaskListPlan | null {
   if (projection === null) return null;
   const runOrdinals = new Map<RunId | null, number>(
     projection.runs.map((run) => [run.id, run.ordinal]),
@@ -281,19 +268,7 @@ export function findLatestTaskList(
       latest = plan;
     }
   }
-  if (latest === null || latest.steps.length === 0) return null;
-  const isLive = (run: { readonly status: OrchestrationV2RunStatus }) =>
-    TASK_LIST_LIVE_RUN_STATUSES.has(run.status);
-  const reporterId = latest.reportedByRunId ?? latest.runId;
-  const reporter = projection.runs.find((run) => run.id === reporterId);
-  if (reporter === undefined || isLive(reporter)) return latest;
-  if (latest.reportedByRunId === undefined && projection.runs.some(isLive)) return latest;
-  return {
-    ...latest,
-    steps: latest.steps.map((step) =>
-      step.status === "running" ? { ...step, status: "pending" } : step,
-    ),
-  };
+  return latest === null || latest.steps.length === 0 ? forkLatestPiTaskList(projection) : latest;
 }
 
 const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
@@ -597,7 +572,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         : [],
     ),
   );
-  for (const row of input.visibleTurnItems) {
+  for (const sourceRow of input.visibleTurnItems) {
+    const forkItem = forkPiPlanItem(sourceRow.item);
+    const row = forkItem === sourceRow.item ? sourceRow : { ...sourceRow, item: forkItem };
     const { item } = row;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
     if (item.type === "checkpoint") continue;
