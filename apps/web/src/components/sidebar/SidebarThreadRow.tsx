@@ -1654,7 +1654,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </SharedTooltipTrigger>
   ) : null;
   const worktreeIndicator = <ThreadWorktreeIndicator thread={checkoutThread} />;
-  const branch = isDefaultGitBranch(checkoutThread.branch) ? null : checkoutThread.branch;
+  const branch =
+    usesDefaultLayout && isDefaultGitBranch(checkoutThread.branch) ? null : checkoutThread.branch;
   const branchName = branch ? <MiddleTruncate value={branch} showTitle={false} /> : null;
   const providerIcon = (
     <SidebarProviderStack
