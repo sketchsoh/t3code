@@ -15,15 +15,24 @@ export type CacheMissCause =
   | "unknown";
 
 export interface PromptCacheTurnPoint {
+  readonly index: number;
   readonly turnId: string;
+  readonly model: string | null;
+  readonly inputTokens: number | null;
+  readonly cachedTokens: number | null;
+  readonly cacheCreationTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly reasoningTokens: number | null;
   readonly hitRatio: number | null;
   readonly kind: CacheTurnKind;
   readonly cause: CacheMissCause | null;
   readonly recachedTokens: number;
   readonly startedAtMs: number;
+  readonly durationMs: number | null;
 }
 
 export interface PromptCacheSummary {
+  readonly allTurns: readonly PromptCacheTurnPoint[];
   readonly turns: readonly PromptCacheTurnPoint[];
   readonly totalRequests: number;
   readonly overallHitRatio: number | null;
@@ -34,6 +43,17 @@ export interface PromptCacheSummary {
   readonly ttlMs: number | null;
   readonly warmUntilMs: number | null;
   readonly recacheIfColdTokens: number | null;
+}
+
+export type ContextItemCategory = "user" | "tool" | "command" | "file_edit" | "compaction";
+
+export interface ContextThreadItemEntry {
+  readonly id: string;
+  readonly index: number;
+  readonly category: ContextItemCategory;
+  readonly typeLabel: string;
+  readonly title: string;
+  readonly estTokens: number;
 }
 
 export interface ExactContextBreakdown {
@@ -48,6 +68,8 @@ export interface ExactContextBreakdown {
   readonly toolCalls: number;
   readonly fileEdits: number;
   readonly commands: number;
+  readonly compactions: number;
+  readonly items: readonly ContextThreadItemEntry[];
 }
 
 function toEpochMs(value: string | DateTime.Utc | null | undefined): number | null {
@@ -63,6 +85,16 @@ export function formatShortTokens(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
   if (tokens >= 1000) return `${(tokens / 1000).toFixed(tokens >= 100_000 ? 0 : 1)}k`;
   return String(Math.round(tokens));
+}
+
+export function formatDurationShort(ms: number | null): string {
+  if (ms === null || ms < 0) return "--";
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const sec = ms / 1000;
+  if (sec < 60) return `${sec.toFixed(1)}s`;
+  const mins = Math.floor(sec / 60);
+  const remSec = Math.round(sec % 60);
+  return `${mins}m ${remSec}s`;
 }
 
 export function formatTtlRemaining(remainingMs: number): string {
@@ -124,10 +156,17 @@ export function computePromptCacheSummary(
     }
   }
 
+  let turnIndex = 0;
   for (const turn of turns) {
+    turnIndex += 1;
     const req = turn.tokenUsage;
     const agg = turn.turnTokenUsage;
     const startedAtMs = toEpochMs(turn.startedAt) ?? toEpochMs(turn.completedAt) ?? 0;
+    const completedAtMs = toEpochMs(turn.completedAt);
+    const durationMs =
+      completedAtMs !== null && startedAtMs > 0 && completedAtMs >= startedAtMs
+        ? completedAtMs - startedAtMs
+        : null;
 
     const ttlMs = req?.promptCacheTtlMs ?? carriedTtlMs;
     if (req?.promptCacheTtlMs) carriedTtlMs = req.promptCacheTtlMs;
@@ -135,6 +174,8 @@ export function computePromptCacheSummary(
     const inputTokens = req?.inputTokens ?? agg?.inputTokens ?? null;
     const cachedTokens = req?.cachedInputTokens ?? agg?.cachedInputTokens ?? null;
     const cacheCreation = agg?.cacheCreationTokens ?? null;
+    const outputTokens = req?.outputTokens ?? agg?.outputTokens ?? null;
+    const reasoningTokens = req?.reasoningOutputTokens ?? agg?.reasoningTokens ?? null;
 
     const hitRatio =
       inputTokens !== null && inputTokens > 0 && cachedTokens !== null
@@ -192,12 +233,20 @@ export function computePromptCacheSummary(
     }
 
     const point: PromptCacheTurnPoint = {
+      index: turnIndex,
       turnId: turn.id,
+      model: turn.model ?? null,
+      inputTokens,
+      cachedTokens,
+      cacheCreationTokens: cacheCreation,
+      outputTokens,
+      reasoningTokens,
       hitRatio,
       kind,
       cause,
       recachedTokens,
       startedAtMs,
+      durationMs,
     };
     points.push(point);
     if (kind === "miss") lastMiss = point;
@@ -207,7 +256,7 @@ export function computePromptCacheSummary(
     if (turn.providerThreadId) prevProviderThreadId = turn.providerThreadId;
 
     const explicitExpiry = toEpochMs(req?.promptCacheExpiresAt);
-    const updatedMs = toEpochMs(req?.updatedAt) ?? toEpochMs(turn.completedAt) ?? startedAtMs;
+    const updatedMs = toEpochMs(req?.updatedAt) ?? completedAtMs ?? startedAtMs;
     if (explicitExpiry !== null) {
       lastWarmUntilMs = explicitExpiry;
     } else if (ttlMs !== null && updatedMs > 0) {
@@ -221,6 +270,7 @@ export function computePromptCacheSummary(
   }
 
   return {
+    allTurns: points,
     turns: points.slice(-12),
     totalRequests: points.length,
     overallHitRatio: weightedInput > 0 ? weightedCached / weightedInput : null,
@@ -244,7 +294,6 @@ export function computeExactContextBreakdown(
       ? contextWindow.maxTokens
       : null;
 
-  // Read exact wire token counts from the newest turn snapshot (falling back to contextWindow).
   const turns = keptProviderTurns(thread);
   const latest = turns.at(-1) ?? null;
   const latestReq = latest?.tokenUsage ?? null;
@@ -276,18 +325,61 @@ export function computeExactContextBreakdown(
   let toolCalls = 0;
   let fileEdits = 0;
   let commands = 0;
+  let compactions = 0;
+  const items: ContextThreadItemEntry[] = [];
+  let itemIdx = 0;
 
   for (const item of thread.turnItems) {
-    if (item.type === "user_message") userMessages += 1;
-    else if (item.type === "file_change") fileEdits += 1;
-    else if (item.type === "command_execution") commands += 1;
-    else if (
+    itemIdx += 1;
+    const record = item as Record<string, unknown>;
+    const textStr = typeof record.text === "string" ? record.text : "";
+    const titleStr = typeof item.title === "string" ? item.title.trim() : "";
+    const dataLen =
+      record.data !== null && record.data !== undefined ? JSON.stringify(record.data).length : 0;
+    const estTokens = Math.max(0, Math.round((textStr.length + titleStr.length + dataLen) / 3.8));
+
+    let category: ContextItemCategory | null = null;
+    let typeLabel = item.type.replaceAll("_", " ");
+
+    if (item.type === "user_message") {
+      userMessages += 1;
+      category = "user";
+      typeLabel = "User";
+    } else if (item.type === "file_change") {
+      fileEdits += 1;
+      category = "file_edit";
+      typeLabel = "Edit";
+    } else if (item.type === "command_execution") {
+      commands += 1;
+      category = "command";
+      typeLabel = "Shell";
+    } else if (item.type === "compaction") {
+      compactions += 1;
+      category = "compaction";
+      typeLabel = "Compaction";
+    } else if (
       item.type === "dynamic_tool" ||
       item.type === "file_search" ||
       item.type === "web_search" ||
       item.type.includes("tool")
     ) {
       toolCalls += 1;
+      category = "tool";
+      typeLabel = "Tool";
+    }
+
+    if (category !== null) {
+      const preview =
+        titleStr ||
+        (textStr.trim().slice(0, 90).replace(/\s+/g, " ") || typeLabel);
+      items.push({
+        id: item.id,
+        index: itemIdx,
+        category,
+        typeLabel,
+        title: preview,
+        estTokens,
+      });
     }
   }
 
@@ -303,5 +395,7 @@ export function computeExactContextBreakdown(
     toolCalls: toolCalls + fileEdits + commands,
     fileEdits,
     commands,
+    compactions,
+    items,
   };
 }
