@@ -382,6 +382,8 @@ function readTerminalThemeInputs(mountElement?: HTMLElement | null) {
   );
   return {
     isDark,
+    transparentBackground:
+      rootThemeStyles.getPropertyValue("--terminal-background-transparent").trim() === "1",
     ansi: TERMINAL_PALETTES[isDark ? "dark" : "light"].map((_, index) =>
       rootThemeStyles.getPropertyValue(`--terminal-ansi-${index}`).trim(),
     ),
@@ -410,6 +412,7 @@ function readTerminalThemeInputs(mountElement?: HTMLElement | null) {
 
 function terminalThemeFromInputs({
   ansi,
+  transparentBackground,
   isDark,
   background,
   foreground,
@@ -435,6 +438,7 @@ function terminalThemeFromInputs({
       return value ? parseTerminalColor(value, color) : color;
     }),
     selectionBackground,
+    transparentBackground,
   };
 }
 
