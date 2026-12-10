@@ -13,6 +13,17 @@ export interface SidebarFilterEnvOption {
   readonly label: string;
 }
 
+function shortEnvLabel(label: string): string {
+  const cleaned = label
+    .replace(/^dern'?s\s+/i, "")
+    .replace(/\b(desktop|book\s*pro|macbook\s*pro|macbook)\b/gi, (m) =>
+      /mac/i.test(m) ? "Mac" : "",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || label;
+}
+
 export function ForkSidebarFilterBar({
   threads,
   activeFilter,
@@ -79,7 +90,7 @@ export function ForkSidebarFilterBar({
   return (
     <div
       data-fork-sidebar-filters="true"
-      className="flex flex-wrap items-center gap-1 px-2 pt-1.5 pb-0.5"
+      className="flex flex-nowrap items-center gap-1 overflow-x-auto px-3.5 pt-1.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       role="tablist"
       aria-label="Filter threads"
     >
@@ -89,7 +100,7 @@ export function ForkSidebarFilterBar({
         aria-selected={activeFilter === "all"}
         data-fork-filter-tab={activeFilter === "all" ? "active" : "idle"}
         onClick={() => onChangeFilter("all")}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs transition-colors"
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs whitespace-nowrap transition-colors"
       >
         All
       </button>
@@ -100,9 +111,9 @@ export function ForkSidebarFilterBar({
         aria-selected={activeFilter === "needs_you"}
         data-fork-filter-tab={activeFilter === "needs_you" ? "active" : "idle"}
         onClick={() => onChangeFilter(activeFilter === "needs_you" ? "all" : "needs_you")}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs transition-colors"
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs whitespace-nowrap transition-colors"
       >
-        Needs you
+        Needs
         {counts.needsYou > 0 ? (
           <span className="font-mono text-3xs opacity-80 tabular-nums">{counts.needsYou}</span>
         ) : null}
@@ -114,7 +125,7 @@ export function ForkSidebarFilterBar({
         aria-selected={activeFilter === "working"}
         data-fork-filter-tab={activeFilter === "working" ? "active" : "idle"}
         onClick={() => onChangeFilter(activeFilter === "working" ? "all" : "working")}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs transition-colors"
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs whitespace-nowrap transition-colors"
       >
         Working
         {counts.working > 0 ? (
@@ -129,7 +140,7 @@ export function ForkSidebarFilterBar({
           aria-selected={activeFilter === "prs"}
           data-fork-filter-tab={activeFilter === "prs" ? "active" : "idle"}
           onClick={() => onChangeFilter(activeFilter === "prs" ? "all" : "prs")}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs transition-colors"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs whitespace-nowrap transition-colors"
         >
           PRs
           <span className="font-mono text-3xs opacity-80 tabular-nums">{counts.prs}</span>
@@ -149,10 +160,10 @@ export function ForkSidebarFilterBar({
                 aria-selected={selected}
                 data-fork-filter-tab={selected ? "active" : "idle"}
                 onClick={() => onChangeFilter(selected ? "all" : key)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs transition-colors"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs whitespace-nowrap transition-colors"
               >
-                <span data-env-hue-dot={hue} className="size-1.5 rounded-xs" />
-                <span className="max-w-16 truncate">{env.label}</span>
+                <span data-env-hue-dot={hue} className="size-1.5 rounded-full" />
+                <span>{shortEnvLabel(env.label)}</span>
               </button>
             );
           })

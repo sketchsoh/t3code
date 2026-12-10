@@ -1322,7 +1322,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   const isComposerMultiline =
-    hasMultilinePrompt || composerImages.length > 0 || composerFiles.length > 0;
+    prompt.includes("\n") || composerImages.length > 0 || composerFiles.length > 0;
   // A pending question stays expanded: its card moves into the banner dock,
   // so collapsing would leave the surface empty and squashed beneath it.
   const isComposerCollapsedMobile =

@@ -26,7 +26,6 @@ import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import {
-  ThreadDetailsContext,
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
@@ -321,14 +320,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           context:
             visible.context && props.usage.contextWindow ? (
-              <>
-                <ThreadDetailsContext usage={props.usage.contextWindow} />
-                <ForkCacheDiagnostics
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                  usage={props.usage.contextWindow}
-                />
-              </>
+              <ForkCacheDiagnostics
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                usage={props.usage.contextWindow}
+              />
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
