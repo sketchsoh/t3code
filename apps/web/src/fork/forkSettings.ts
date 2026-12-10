@@ -6,19 +6,21 @@ import {
   type ForkWallpaperMode,
 } from "./ForkWallpaperPool";
 
-export type ForkReadingVeil = "balanced" | "deep" | "off";
-
 export interface ForkSettingsState {
   readonly dockedDetailsRail: boolean;
   readonly detailsRailWidth: number;
   readonly detailsRailOpen: boolean;
   readonly showNewThreadLaunchpad: boolean;
-  readonly readingVeil: ForkReadingVeil;
+  /** Chat canvas tint over the wallpaper, 0 (wallpaper fully visible) to 100 (solid). */
+  readonly veilStrength: number;
   readonly wallpaperMode: ForkWallpaperMode;
   readonly wallpaperId: string;
 }
 
 const SETTINGS_KEY = "dern.fork.settings.v1";
+
+export const DEFAULT_VEIL_STRENGTH = 80;
+const LEGACY_VEIL_STRENGTH: Readonly<Record<string, number>> = { off: 40, balanced: 80, deep: 95 };
 
 export const DEFAULT_DETAILS_RAIL_WIDTH = 268;
 export const MIN_DETAILS_RAIL_WIDTH = 220;
@@ -29,7 +31,7 @@ const DEFAULT_FORK_SETTINGS: ForkSettingsState = {
   detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH,
   detailsRailOpen: true,
   showNewThreadLaunchpad: true,
-  readingVeil: "balanced",
+  veilStrength: DEFAULT_VEIL_STRENGTH,
   wallpaperMode: "auto-daily",
   wallpaperId: FORK_WALLPAPERS[0]!.id,
 };
@@ -42,12 +44,13 @@ function readInitialSettings(): ForkSettingsState {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_FORK_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<ForkSettingsState>;
-    const readingVeil: ForkReadingVeil =
-      parsed.readingVeil === "balanced" ||
-      parsed.readingVeil === "deep" ||
-      parsed.readingVeil === "off"
-        ? parsed.readingVeil
-        : DEFAULT_FORK_SETTINGS.readingVeil;
+    const legacy = (parsed as { readingVeil?: unknown }).readingVeil;
+    const veilStrength =
+      typeof parsed.veilStrength === "number" && Number.isFinite(parsed.veilStrength)
+        ? Math.max(0, Math.min(100, Math.round(parsed.veilStrength)))
+        : typeof legacy === "string" && legacy in LEGACY_VEIL_STRENGTH
+          ? LEGACY_VEIL_STRENGTH[legacy]!
+          : DEFAULT_VEIL_STRENGTH;
     const wallpaperMode: ForkWallpaperMode =
       parsed.wallpaperMode === "auto-daily" ||
       parsed.wallpaperMode === "auto-session" ||
@@ -78,7 +81,7 @@ function readInitialSettings(): ForkSettingsState {
         typeof parsed.showNewThreadLaunchpad === "boolean"
           ? parsed.showNewThreadLaunchpad
           : DEFAULT_FORK_SETTINGS.showNewThreadLaunchpad,
-      readingVeil,
+      veilStrength,
       wallpaperMode,
       wallpaperId,
     };
@@ -90,7 +93,7 @@ function readInitialSettings(): ForkSettingsState {
 export function applyForkSettingsToDocument(state: ForkSettingsState = currentState): void {
   const root = document.documentElement;
   root.dataset.forkDockedRail = state.dockedDetailsRail ? "true" : "false";
-  root.dataset.forkVeil = state.readingVeil;
+  root.style.setProperty("--fork-veil-a", String(state.veilStrength / 100));
   const resolved = resolveActiveWallpaper({
     mode: state.wallpaperMode,
     pinnedId: state.wallpaperId,
