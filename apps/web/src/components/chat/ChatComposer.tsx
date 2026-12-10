@@ -307,7 +307,8 @@ import {
   type ComposerPromptHistoryPosition,
 } from "./composerPromptHistory";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
-import type { PendingApproval, PendingUserInput } from "../../session-logic";
+import { ForkTodoListCard } from "../../fork/ForkTodoListCard";
+import type { PendingApproval, PendingUserInput, TaskListPlan } from "../../session-logic";
 import {
   composerRunsDraftLocally,
   resolveComposerDispatchMode,
@@ -491,6 +492,7 @@ export interface ChatComposerProps {
   bannerItems: readonly ComposerBannerStackItem[];
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
+  pinnedTaskList?: TaskListPlan | null;
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
@@ -715,6 +717,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sendDisabledReason: externalSendDisabledReason,
     isPreparingWorktree,
     canSteer,
+    pinnedTaskList = null,
     environmentUnavailable,
     activePendingApproval: incomingPendingApproval,
     pendingApprovals,
@@ -1319,6 +1322,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
+  const [dismissedPinnedTaskListKey, setDismissedPinnedTaskListKey] = useState<string | null>(null);
   const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   const isComposerMultiline =
@@ -3306,6 +3310,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             (item.variant === "error" || item.variant === "warning")),
       )
     : bannerItems;
+  const pinnedTaskListKey = pinnedTaskList ? `${activeThreadId ?? ""}:${pinnedTaskList.id}` : null;
+  const showPinnedTaskList =
+    pinnedTaskList !== null &&
+    pinnedTaskList.steps.length > 0 &&
+    pinnedTaskListKey !== dismissedPinnedTaskListKey &&
+    !hasBlockingComposerTopDrawer &&
+    !isComposerApprovalState &&
+    !isComposerCollapsedMobile;
 
   const canInsertComposerText =
     !activePendingIsResponding &&
@@ -4528,6 +4540,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
+          {showPinnedTaskList ? (
+            <ComposerBanner.Attachment
+              data-fork-pinned-todo="true"
+              className="transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+            >
+              <ComposerBanner.Root className="px-0 py-0">
+                <ForkTodoListCard
+                  key={pinnedTaskListKey}
+                  steps={pinnedTaskList.steps}
+                  explanation={pinnedTaskList.explanation}
+                  pinned
+                  defaultOpen={false}
+                  onDismiss={() => setDismissedPinnedTaskListKey(pinnedTaskListKey)}
+                />
+              </ComposerBanner.Root>
+            </ComposerBanner.Attachment>
+          ) : null}
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
