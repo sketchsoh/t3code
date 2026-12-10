@@ -6,6 +6,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 
 import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
+import { applyForkSettingsToDocument } from "./fork/forkSettings";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
@@ -15,6 +16,7 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+applyForkSettingsToDocument();
 
 const router = startAppServices();
 

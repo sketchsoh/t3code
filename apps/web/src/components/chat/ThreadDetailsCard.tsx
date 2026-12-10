@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useForkSettings } from "../../fork/forkSettings";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
@@ -119,6 +120,7 @@ export function ThreadDetailsCard({
     environmentId,
     threadId,
   ]);
+  const { dockedDetailsRail } = useForkSettings();
   const card = (
     <div
       className={cn(
@@ -164,7 +166,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {placement && (inlineOpen || dockedDetailsRail) ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
