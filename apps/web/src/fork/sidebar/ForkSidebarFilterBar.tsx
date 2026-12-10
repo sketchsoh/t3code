@@ -15,10 +15,11 @@ export interface SidebarFilterEnvOption {
 
 function shortEnvLabel(label: string): string {
   const cleaned = label
-    .replace(/^dern'?s\s+/i, "")
+    .replace(/^dern['’]s\s+/i, "")
     .replace(/\b(desktop|book\s*pro|macbook\s*pro|macbook)\b/gi, (m) =>
       /mac/i.test(m) ? "Mac" : "",
     )
+    .replace(/\bserver\b/gi, "Srv")
     .replace(/\s+/g, " ")
     .trim();
   return cleaned || label;
