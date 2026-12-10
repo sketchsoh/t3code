@@ -4573,7 +4573,6 @@ export default function ChatView(props: ChatViewProps) {
                           ) : (
                             <ForkNewThreadLaunchpad
                               draftId={draftId}
-                              activeProjectRef={activeProjectRef}
                               onFocusComposer={focusComposerStable}
                             />
                           )}

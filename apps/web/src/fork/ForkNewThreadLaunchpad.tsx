@@ -1,30 +1,29 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef, scopeThreadRef, scopedProjectKey } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import {
-  isPickableProjectMember,
-  pickableProjectGroups,
-} from "@t3tools/client-runtime/state/project-grouping";
-import type { ScopedProjectRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
   CompassIcon,
-  FolderIcon,
   GitBranchIcon,
+  ImageIcon,
   LayersIcon,
+  RefreshCwIcon,
   SearchCodeIcon,
   WrenchIcon,
 } from "lucide-react";
-import { useSortedProjectGroups } from "../components/CommandPaletteLookups";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
-import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { isMacPlatform } from "../lib/utils";
-import { useEnvironments } from "../state/environments";
+import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { environmentThreadShells } from "../state/threads";
 import { buildThreadRouteParams } from "../threadRoutes";
+import {
+  FORK_WALLPAPERS,
+  resolveActiveWallpaper,
+  type ForkWallpaperMode,
+} from "./ForkWallpaperPool";
+import { updateForkSettings, useForkSettings } from "./forkSettings";
 
 function timeGreeting(): string {
   const hour = new Date().getHours();
@@ -45,6 +44,12 @@ function formatRelativeAge(iso: string | null | undefined): string {
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h`;
   return `${Math.floor(hrs / 24)}d`;
+}
+
+function modeLabel(mode: ForkWallpaperMode): string {
+  if (mode === "auto-daily") return "Daily";
+  if (mode === "auto-session") return "Per session";
+  return "Pinned";
 }
 
 const STARTERS = [
@@ -82,13 +87,16 @@ const STARTERS = [
   },
 ] as const;
 
-/** Compact live atmosphere pill above "What should we work on?". */
+/** Minimal geometric horizon crest + live workspace pulse above the New Thread headline. */
 export function ForkHeroPulsePill() {
   const navigate = useNavigate();
   const { environments } = useEnvironments();
+  const primaryEnvId = usePrimaryEnvironmentId();
   const threads = useAtomValue(environmentThreadShells.threadShellsAtom);
 
-  const primaryEnv = environments[0] ?? null;
+  const primaryEnv =
+    environments.find((e) => e.environmentId === primaryEnvId) ?? environments[0] ?? null;
+  const linkedCount = Math.max(0, environments.length - 1);
   let workingCount = 0;
   let waitingThread: (typeof threads)[number] | null = null;
   let waitingCount = 0;
@@ -109,46 +117,93 @@ export function ForkHeroPulsePill() {
   }
 
   return (
-    <div
-      data-fork-hero-pill="true"
-      className="mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-2xs tabular-nums"
-    >
-      <span className="font-medium text-foreground/85">{timeGreeting()}</span>
-      {primaryEnv ? (
-        <>
-          <span className="opacity-35">·</span>
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span data-fork-hero-dot="online" className="size-1.5 rounded-full" />
-            {primaryEnv.label}
-          </span>
-        </>
-      ) : null}
-      {workingCount > 0 ? (
-        <>
-          <span className="opacity-35">·</span>
-          <span data-fork-hero-stat="working">{workingCount} working</span>
-        </>
-      ) : null}
-      {waitingCount > 0 && waitingThread ? (
-        <>
-          <span className="opacity-35">·</span>
-          <button
-            type="button"
-            onClick={() => {
-              void navigate({
-                to: "/$environmentId/$threadId",
-                params: buildThreadRouteParams(
-                  scopeThreadRef(waitingThread.environmentId, waitingThread.id),
-                ),
-              });
-            }}
-            data-fork-hero-stat="waiting"
-            className="cursor-pointer font-medium hover:underline"
-          >
-            {waitingCount} waiting
-          </button>
-        </>
-      ) : null}
+    <div className="mb-3.5 flex flex-col items-center gap-3">
+      {/* Bespoke minimalist horizon crest (replaces the old giant dotted T3 watermark) */}
+      <div
+        data-fork-hero-crest="true"
+        className="flex size-11 items-center justify-center rounded-2xl"
+        aria-hidden
+      >
+        <svg viewBox="0 0 36 36" className="size-6" fill="none">
+          <defs>
+            <linearGradient id="fork-crest-grad" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="var(--o4, currentColor)" />
+              <stop offset="55%" stopColor="var(--o, currentColor)" />
+              <stop offset="100%" stopColor="var(--hi, currentColor)" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M18 5L30 25.5H6L18 5Z"
+            stroke="url(#fork-crest-grad)"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M18 12.5L24.5 23.5H11.5L18 12.5Z"
+            fill="url(#fork-crest-grad)"
+            fillOpacity="0.16"
+            stroke="url(#fork-crest-grad)"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <line
+            x1="7"
+            y1="29.5"
+            x2="29"
+            y2="29.5"
+            stroke="url(#fork-crest-grad)"
+            strokeWidth="1.35"
+            strokeLinecap="round"
+            strokeOpacity="0.7"
+          />
+        </svg>
+      </div>
+
+      {/* Live Workspace Pulse Pill */}
+      <div
+        data-fork-hero-pill="true"
+        className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-2xs tabular-nums"
+      >
+        <span className="font-medium text-foreground/85">{timeGreeting()}</span>
+        {primaryEnv ? (
+          <>
+            <span className="opacity-35">·</span>
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span data-fork-hero-dot="online" className="size-1.5 rounded-full" />
+              {primaryEnv.label}
+              {linkedCount > 0 ? (
+                <span className="opacity-70">+{linkedCount} online</span>
+              ) : null}
+            </span>
+          </>
+        ) : null}
+        {workingCount > 0 ? (
+          <>
+            <span className="opacity-35">·</span>
+            <span data-fork-hero-stat="working">{workingCount} working</span>
+          </>
+        ) : null}
+        {waitingCount > 0 && waitingThread ? (
+          <>
+            <span className="opacity-35">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigate({
+                  to: "/$environmentId/$threadId",
+                  params: buildThreadRouteParams(
+                    scopeThreadRef(waitingThread.environmentId, waitingThread.id),
+                  ),
+                });
+              }}
+              data-fork-hero-stat="waiting"
+              className="cursor-pointer font-medium hover:underline"
+            >
+              {waitingCount} waiting
+            </button>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -156,43 +211,21 @@ export function ForkHeroPulsePill() {
 /** Mission Launchpad sitting cleanly below the centered New Thread composer. */
 export function ForkNewThreadLaunchpad({
   draftId,
-  activeProjectRef,
   onFocusComposer,
 }: {
   readonly draftId: DraftId | null;
-  readonly activeProjectRef: ScopedProjectRef | null;
   readonly onFocusComposer: () => void;
 }) {
   const navigate = useNavigate();
-  const { environments } = useEnvironments();
   const threads = useAtomValue(environmentThreadShells.threadShellsAtom);
-  const openProjectDraft = useNewThreadHandler();
   const setPrompt = useComposerDraftStore((s) => s.setPrompt);
+  const forkSettings = useForkSettings();
+  const wallState = resolveActiveWallpaper({
+    mode: forkSettings.wallpaperMode,
+    pinnedId: forkSettings.wallpaperId,
+  });
 
-  const environmentLabelById = new Map(
-    environments.map((env) => [env.environmentId, env.label] as const),
-  );
-  const projectGroups = useSortedProjectGroups(environmentLabelById);
-  const pickableGroups = pickableProjectGroups(projectGroups);
-
-  const quickProjects = pickableGroups
-    .map((group) => {
-      const target = group.memberProjects.find(isPickableProjectMember);
-      if (!target) return null;
-      const isSelected =
-        activeProjectRef !== null &&
-        group.memberProjectRefs.some(
-          (ref) => scopedProjectKey(ref) === scopedProjectKey(activeProjectRef),
-        );
-      return {
-        key: group.projectKey,
-        title: group.title,
-        target,
-        isSelected,
-      };
-    })
-    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-    .slice(0, 6);
+  if (!forkSettings.showNewThreadLaunchpad) return null;
 
   const recentThreads = threads
     .filter((t) => !t.archivedAt && !t.settledAt && Boolean(t.title?.trim()))
@@ -212,33 +245,7 @@ export function ForkNewThreadLaunchpad({
       data-fork-launchpad="true"
       className="pointer-events-auto mx-auto flex w-full flex-col gap-3 pt-4"
     >
-      {/* Row 1: Quick Project Switcher Chips */}
-      {quickProjects.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          {quickProjects.map((proj) => (
-            <button
-              key={proj.key}
-              type="button"
-              data-fork-lp-proj={proj.isSelected ? "active" : "idle"}
-              onClick={() => {
-                if (!draftId) return;
-                if (!moveDraftToProject(draftId, proj.target)) {
-                  const ref = scopeProjectRef(proj.target.environmentId, proj.target.id);
-                  const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
-                  void (group ? openProjectDraft(ref, { group }) : openProjectDraft(ref));
-                }
-                window.requestAnimationFrame(() => onFocusComposer());
-              }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-2xs transition-colors"
-            >
-              <FolderIcon className="size-3 shrink-0 opacity-75" aria-hidden />
-              <span className="max-w-36 truncate">{proj.title}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {/* Row 2: 4-Column Mission Starter Grid */}
+      {/* Row 1: 4-Column Mission Starter Grid */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {STARTERS.map((starter) => {
           const Icon = starter.icon;
@@ -273,7 +280,7 @@ export function ForkNewThreadLaunchpad({
         })}
       </div>
 
-      {/* Row 3: Jump Back In (Recent Active Threads) */}
+      {/* Row 2: Jump Back In (Recent Active Threads) */}
       {recentThreads.length > 0 ? (
         <div
           data-fork-lp-recent="true"
@@ -321,32 +328,75 @@ export function ForkNewThreadLaunchpad({
         </div>
       ) : null}
 
-      {/* Row 4: Whisper-Quiet Shortcut Rail */}
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-0.5 text-3xs text-muted-foreground/70">
-        <span className="inline-flex items-center gap-1">
-          <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
-            {modKey}+K
-          </kbd>
-          Command palette
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
-            {modKey}+1-7
-          </kbd>
-          Switch model
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
-            Shift+Tab
-          </kbd>
-          Mode
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
-            /
-          </kbd>
-          Commands
-        </span>
+      {/* Row 3: Shortcut Rail + Rotating Wallpaper Control */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-3xs text-muted-foreground/75">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span className="inline-flex items-center gap-1">
+            <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
+              {modKey}+K
+            </kbd>
+            Palette
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
+              {modKey}+1-7
+            </kbd>
+            Models
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
+              Shift+Tab
+            </kbd>
+            Mode
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd data-fork-kbd="true" className="rounded-sm px-1 py-0.5 font-mono">
+              /
+            </kbd>
+            Commands
+          </span>
+        </div>
+
+        {/* Subtle Wallpaper Pool Switcher */}
+        <div
+          data-fork-wall-bar="true"
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs tabular-nums"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const nextIndex = (wallState.index + 1) % FORK_WALLPAPERS.length;
+              const next = FORK_WALLPAPERS[nextIndex] ?? FORK_WALLPAPERS[0]!;
+              updateForkSettings({ wallpaperMode: "pinned", wallpaperId: next.id });
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 text-foreground/80 transition-colors hover:text-foreground"
+            aria-label="Next wallpaper"
+          >
+            <ImageIcon className="size-2.5 opacity-75" aria-hidden />
+            <span>{wallState.wallpaper.label}</span>
+            <span className="font-mono opacity-60">
+              {wallState.index + 1}/{FORK_WALLPAPERS.length}
+            </span>
+          </button>
+          <span className="opacity-30">·</span>
+          <button
+            type="button"
+            onClick={() => {
+              const nextMode: ForkWallpaperMode =
+                forkSettings.wallpaperMode === "pinned"
+                  ? "auto-daily"
+                  : forkSettings.wallpaperMode === "auto-daily"
+                    ? "auto-session"
+                    : "pinned";
+              updateForkSettings({ wallpaperMode: nextMode });
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
+            aria-label="Toggle wallpaper rotation mode"
+          >
+            <RefreshCwIcon className="size-2.5 opacity-75" aria-hidden />
+            <span>{modeLabel(wallState.mode)}</span>
+          </button>
+        </div>
       </div>
     </div>
   );
