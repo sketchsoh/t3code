@@ -268,11 +268,6 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import { ForkSidebarFilterBar } from "../fork/sidebar/ForkSidebarFilterBar";
-import {
-  matchesSidebarFilter,
-  type SidebarForkFilter,
-} from "../fork/sidebar/sidebarFork";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -1090,7 +1085,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
-  const [forkFilter, setForkFilter] = useState<SidebarForkFilter>("all");
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
@@ -1392,10 +1386,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads:
-      forkFilter === "all"
-        ? listedThreads
-        : listedThreads.filter((thread) => matchesSidebarFilter(thread, forkFilter)),
+    threads: listedThreads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -3565,24 +3556,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchResultCount={threadSearchResults.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
-            />
-            <ForkSidebarFilterBar
-              threads={listedThreads}
-              activeFilter={forkFilter}
-              onChangeFilter={setForkFilter}
-              environments={[...environmentLabelById.entries()].map(([id, label]) => ({
-                id,
-                label,
-              }))}
-              activeThreadKey={routeRowThreadKey}
-              onJumpToThread={(thread) => {
-                void router.navigate({
-                  to: "/$environmentId/$threadId",
-                  params: buildThreadRouteParams(
-                    scopeThreadRef(thread.environmentId, thread.id),
-                  ),
-                });
-              }}
             />
           </SidebarGroup>
         }
