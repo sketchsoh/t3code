@@ -17,7 +17,8 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 applyForkSettingsToDocument();
-import.meta.hot?.dispose(installThreadScrollbarAutoHide());
+const uninstallThreadScrollbarAutoHide = installThreadScrollbarAutoHide();
+import.meta.hot?.dispose(uninstallThreadScrollbarAutoHide);
 
 const router = startAppServices();
 
