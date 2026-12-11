@@ -6,6 +6,7 @@ import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
 import { applyForkSettingsToDocument } from "./fork/forkSettings";
+import { installThreadScrollbarAutoHide } from "./fork/threadScrollbar";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
@@ -16,6 +17,7 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 applyForkSettingsToDocument();
+import.meta.hot?.dispose(installThreadScrollbarAutoHide());
 
 const router = startAppServices();
 

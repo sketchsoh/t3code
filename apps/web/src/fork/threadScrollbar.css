@@ -1,0 +1,11 @@
+/* The thread's scrollbar stays hidden until the timeline scrolls, then fades out shortly after. */
+.messages-timeline-scroll {
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.4s ease 0.6s;
+}
+
+.messages-timeline-scroll[data-fork-scrolling] {
+  scrollbar-color: color-mix(in srgb, currentColor 22%, transparent) transparent;
+  transition-duration: 0.12s;
+  transition-delay: 0s;
+}
