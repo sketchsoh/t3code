@@ -19,7 +19,7 @@ import { useEnvironmentIdentities } from "../../state/environments";
 import { environmentPresentations } from "../../state/presentation";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
-import { forkChildRollupAtom, forkChildThreadRefsAtom } from "./forkChildThreads";
+import { forkChildRollupAtom, forkChildTreeRowsAtom } from "./forkChildThreads";
 import { isThreadWorking, resolveThreadAttention } from "./sidebarFork";
 import "./forkSidebarHooks.css";
 
@@ -202,13 +202,15 @@ function ChildRow({
 /** Orchestrator children under their parent card, with settled ones folded into one line. */
 export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef }) {
   const parentKey = threadKey(parentRef);
-  const refs = useAtomValue(forkChildThreadRefsAtom(parentKey));
-  const rollup = useAtomValue(forkChildRollupAtom(parentKey));
+  const rows = useAtomValue(forkChildTreeRowsAtom(parentKey));
   const [collapsed] = useChildTreeCollapse(parentKey);
   const [showSettled, setShowSettled] = useState(false);
+  const [showFolded, setShowFolded] = useState(false);
   const identities = useEnvironmentIdentities();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  if (refs.length === 0 || collapsed) return null;
+  const settledCount = rows.settled.length;
+  if (rows.shown.length + rows.folded.length + settledCount === 0 || collapsed) return null;
+  const openRefs = showFolded ? [...rows.shown, ...rows.folded] : rows.shown;
 
   const labelOf = (environmentId: string) =>
     identities.find((identity) => identity.environmentId === environmentId)?.label ?? null;
@@ -221,6 +223,16 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
     if (isMobile) setOpenMobile(false);
   };
 
+  const renderRow = (ref: ScopedThreadRef) => (
+    <ChildRow
+      key={threadKey(ref)}
+      childRef={ref}
+      hostLabel={ref.environmentId === parentRef.environmentId ? null : labelOf(ref.environmentId)}
+      showSettled={showSettled}
+      onNavigate={onNavigate}
+    />
+  );
+
   return (
     <ul
       data-fork-child-tree=""
@@ -228,18 +240,21 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
       onPointerDown={stopRowGesture}
       onContextMenu={stopRowGesture}
     >
-      {refs.map((ref) => (
-        <ChildRow
-          key={threadKey(ref)}
-          childRef={ref}
-          hostLabel={
-            ref.environmentId === parentRef.environmentId ? null : labelOf(ref.environmentId)
-          }
-          showSettled={showSettled}
-          onNavigate={onNavigate}
-        />
-      ))}
-      {rollup.settled > 0 ? (
+      {openRefs.map(renderRow)}
+      {rows.folded.length > 0 ? (
+        <li data-fork-sidebar-hook="">
+          <button
+            type="button"
+            aria-expanded={showFolded}
+            onClick={() => setShowFolded((shown) => !shown)}
+            className="flex h-6 cursor-pointer items-center rounded-lg px-1.5 text-2xs text-secondary-label hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11"
+          >
+            {showFolded ? "Show fewer" : `+${rows.folded.length} more`}
+          </button>
+        </li>
+      ) : null}
+      {rows.settled.map(renderRow)}
+      {settledCount > 0 ? (
         <li data-fork-sidebar-hook="">
           <button
             type="button"
@@ -247,7 +262,7 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
             onClick={() => setShowSettled((shown) => !shown)}
             className="flex h-6 cursor-pointer items-center rounded-lg px-1.5 text-2xs text-secondary-label hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11"
           >
-            {showSettled ? "Hide settled" : `+${rollup.settled} settled`}
+            {showSettled ? "Hide settled" : `+${settledCount} settled`}
           </button>
         </li>
       ) : null}

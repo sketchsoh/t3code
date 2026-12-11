@@ -139,3 +139,70 @@ export const forkChildRollupAtom = Atom.family((parentKey: string) =>
     return { count: refs.length, settled, status };
   }).pipe(Atom.withLabel(`fork-sidebar-child-rollup:${parentKey}`)),
 );
+
+/** Open children past this fold into one line, except those waiting on you. */
+export const FORK_CHILD_TREE_OPEN_LIMIT = 5;
+
+export interface ForkChildTreeRows {
+  /** Open children shown: the first few in spawn order, plus any that need attention. */
+  readonly shown: ReadonlyArray<ScopedThreadRef>;
+  /** Open children behind the "+N more" line. */
+  readonly folded: ReadonlyArray<ScopedThreadRef>;
+  readonly settled: ReadonlyArray<ScopedThreadRef>;
+}
+
+const NO_ROWS: ForkChildTreeRows = Object.freeze({
+  shown: EMPTY_CHILDREN,
+  folded: EMPTY_CHILDREN,
+  settled: EMPTY_CHILDREN,
+});
+
+export function splitChildTreeRows<T>(
+  children: ReadonlyArray<{
+    readonly ref: T;
+    readonly settled: boolean;
+    readonly attention: boolean;
+  }>,
+  limit: number,
+): { shown: T[]; folded: T[]; settled: T[] } {
+  const shown: T[] = [];
+  const folded: T[] = [];
+  const settled: T[] = [];
+  let open = 0;
+  for (const child of children) {
+    if (child.settled) settled.push(child.ref);
+    else if (open++ < limit || child.attention) shown.push(child.ref);
+    else folded.push(child.ref);
+  }
+  return { shown, folded, settled };
+}
+
+export const forkChildTreeRowsAtom = Atom.family((parentKey: string) =>
+  Atom.make((get): ForkChildTreeRows => {
+    const refs = get(forkChildThreadRefsAtom(parentKey));
+    if (refs.length === 0) return NO_ROWS;
+    const children = refs.flatMap((ref) => {
+      const child = get(environmentThreadShells.threadShellAtom(ref));
+      if (child === null) return [];
+      const attention = resolveThreadAttention(child);
+      return [
+        {
+          ref,
+          settled: child.settledAt !== null,
+          attention: attention !== null && attention !== "plan",
+        },
+      ];
+    });
+    const next = splitChildTreeRows(children, FORK_CHILD_TREE_OPEN_LIMIT);
+    const previous = Option.getOrNull(get.self<ForkChildTreeRows>());
+    if (
+      previous !== null &&
+      sameRefs(previous.shown, next.shown) &&
+      sameRefs(previous.folded, next.folded) &&
+      sameRefs(previous.settled, next.settled)
+    ) {
+      return previous;
+    }
+    return next;
+  }).pipe(Atom.withLabel(`fork-sidebar-child-rows:${parentKey}`)),
+);
