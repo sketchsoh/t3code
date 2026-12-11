@@ -2,7 +2,7 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { indexChildThreads } from "./forkChildThreads";
+import { indexChildThreads, splitChildTreeRows } from "./forkChildThreads";
 
 const local = EnvironmentId.make("local");
 const remote = EnvironmentId.make("mini-2");
@@ -76,5 +76,21 @@ describe("indexChildThreads", () => {
       { delegatedUnderParent: new Set(), isProviderNative: () => false },
     );
     expect(index.size).toBe(0);
+  });
+});
+
+describe("splitChildTreeRows", () => {
+  const row = (ref: string, state: "open" | "attention" | "settled" = "open") => ({
+    ref,
+    settled: state === "settled",
+    attention: state === "attention",
+  });
+
+  it("folds open children past the limit but keeps ones waiting on you visible", () => {
+    const rows = splitChildTreeRows(
+      [row("a"), row("done", "settled"), row("b"), row("c"), row("d", "attention"), row("e")],
+      2,
+    );
+    expect(rows).toEqual({ shown: ["a", "b", "d"], folded: ["c", "e"], settled: ["done"] });
   });
 });
