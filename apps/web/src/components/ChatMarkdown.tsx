@@ -75,6 +75,8 @@ import { mediaUrlReference } from "@t3tools/client-runtime/media-reference";
 import { mediaKindFromPath, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { InlineAudioPreview } from "./files/InlineAudioPreview";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
+import { CellDecoration, resolveCellToken } from "./chat/MarkdownTableCell";
+import { TableColumnContext } from "./chat/tableColumnContext";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -1250,6 +1252,7 @@ const ChatMarkdownRendererContext = React.createContext<
 
 // Isolate streamed source text from the renderer context; only offset-based renderers need it.
 const ChatMarkdownTextContext = React.createContext("");
+const ChatMarkdownBlockSettledContext = React.createContext(true);
 
 // A quote card is a block. These say nothing else shares its paragraph or list item on that side.
 const LIST_MARKER = String.raw`(?:[-*+]|\d+[.)])[ \t]+`;
@@ -1377,19 +1380,53 @@ const CHAT_MARKDOWN_COMPONENTS = {
       </li>
     );
   },
-  th: function MarkdownTableHeaderCell({ node: _node, children, ...props }) {
+  th: function MarkdownTableHeaderCell({ node, children, ...props }) {
     const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
+    const tableContext = use(TableColumnContext);
+    const column = tableContext?.getColumnForHeaderNode(node);
+    const renderedChildren = renderSkillInlineMarkdownChildren(
+      children,
+      skills,
+      threadRef,
+      environmentId,
+    );
+    if (!column) {
+      return <th {...props}>{renderedChildren}</th>;
+    }
     return (
-      <th {...props}>
-        {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
+      <th {...props} data-col={column.index} data-cell-kind={column.kind}>
+        {renderedChildren}
       </th>
     );
   },
-  td: function MarkdownTableCell({ node: _node, children, ...props }) {
+  td: function MarkdownTableCell({ node, children, ...props }) {
     const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
+    const tableContext = use(TableColumnContext);
+    const cell = tableContext?.getCellForNode(node);
+    const column = cell ? tableContext?.columns[cell.colIndex] : undefined;
+    const renderedChildren = renderSkillInlineMarkdownChildren(
+      children,
+      skills,
+      threadRef,
+      environmentId,
+    );
+    if (!tableContext || !cell || !column) {
+      return <td {...props}>{renderedChildren}</td>;
+    }
+    const isBest =
+      (cell.kind === "number" || cell.kind === "percent") && column.bestRowIndex === cell.rowIndex;
     return (
-      <td {...props}>
-        {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
+      <td
+        {...props}
+        data-col={cell.colIndex}
+        data-cell-kind={cell.kind}
+        data-cell-tone={cell.tone}
+        data-cell-token={resolveCellToken(cell, column)}
+        data-best={isBest ? "" : undefined}
+      >
+        <CellDecoration cell={cell} column={column} mode={tableContext.model.mode} isBest={isBest}>
+          {renderedChildren}
+        </CellDecoration>
       </td>
     );
   },
@@ -2013,8 +2050,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     return <ChatMarkdownImageFallback alt={altText} copyMarkdown={copyMarkdown} kind={kind} />;
   },
-  table: function MarkdownTableRenderer({ node: _node, ...props }) {
-    return <MarkdownTable {...props} />;
+  table: function MarkdownTableRenderer({ node, ...props }) {
+    const settled = use(ChatMarkdownBlockSettledContext);
+    return <MarkdownTable node={node} settled={settled} {...props} />;
   },
   details: function MarkdownDetailsRenderer({ node: _node, children, open: detailsOpen, dir }) {
     return (
@@ -2336,11 +2374,13 @@ const MarkdownSource = memo(function MarkdownSource({
   }, [render, text, entry, cache]);
   const islandState = use(ChatMarkdownRendererContext);
   return (
-    <ChatMarkdownTextContext value={text}>
-      {islandState
-        ? renderHastWithIslands(entry.tree, markdownIslandOptions(islandState))
-        : render.element(entry)}
-    </ChatMarkdownTextContext>
+    <ChatMarkdownBlockSettledContext value={cache}>
+      <ChatMarkdownTextContext value={text}>
+        {islandState
+          ? renderHastWithIslands(entry.tree, markdownIslandOptions(islandState))
+          : render.element(entry)}
+      </ChatMarkdownTextContext>
+    </ChatMarkdownBlockSettledContext>
   );
 });
 

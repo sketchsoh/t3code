@@ -1,0 +1,155 @@
+/* Grid-only cell skin. Diff and heat paint their own cells, so every token
+   color, alignment, and the percent meter stay scoped to the grid mode.
+   Text tokens are mixed toward the foreground so they stay readable on light
+   cards, where the raw status hues sit near 2:1 against white. */
+
+.chat-markdown-table-container[data-table-mode="grid"] :is(th, td)[data-cell-kind="number"],
+.chat-markdown-table-container[data-table-mode="grid"] :is(th, td)[data-cell-kind="percent"] {
+  text-align: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-token="key"] {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="number"],
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="percent"] {
+  color: color-mix(in srgb, var(--warning-foreground) 78%, var(--foreground));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-token="string"] {
+  color: color-mix(in srgb, var(--success-foreground) 78%, var(--foreground));
+  font-family: var(--font-mono);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="bool"] {
+  color: color-mix(in srgb, var(--primary) 78%, var(--foreground));
+  font-family: var(--font-mono);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-token="enum"] {
+  color: color-mix(in srgb, var(--info) 78%, var(--foreground));
+  font-family: var(--font-mono);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="code"] {
+  font-family: var(--font-mono);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="code"] code {
+  background: var(--code-background);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="null"] {
+  color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  font-style: italic;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-best] {
+  font-weight: 600;
+}
+
+/* Status star glyphs via ::before so DOM textContent stays unchanged. */
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="status"] {
+  --cell-tone: var(--muted-foreground);
+  color: color-mix(in srgb, var(--cell-tone) 78%, var(--foreground));
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] td[data-cell-kind="status"]::before {
+  display: inline-block;
+  margin-inline-end: 0.35em;
+}
+
+/* The glow only reads on dark cards; on light ones it muddies the glyph. */
+:is(.dark, .dark *)
+  .chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"] {
+  text-shadow: 0 0 8px color-mix(in srgb, var(--cell-tone) 52%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="good"] {
+  --cell-tone: var(--success);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="good"]::before {
+  content: "★" / "";
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="run"] {
+  --cell-tone: var(--info);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="run"]::before {
+  content: "✦" / "";
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="warn"] {
+  --cell-tone: var(--warning);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="warn"]::before {
+  content: "·" / "";
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="bad"] {
+  --cell-tone: var(--destructive);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="bad"]::before {
+  content: "·" / "";
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  td[data-cell-kind="status"][data-cell-tone="idle"]::before {
+  content: "·" / "";
+}
+
+/* 8-bit 10-block meter for percent cells. */
+.chat-markdown-table-container[data-table-mode="grid"] [data-percent-meter] {
+  --meter-fill: var(--primary);
+  position: relative;
+  display: inline-block;
+  width: 78px;
+  height: 10px;
+  margin-inline-start: 0.5rem;
+  vertical-align: middle;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--muted-foreground) 25%, transparent) 0 6px,
+    transparent 6px 8px
+  );
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] [data-percent-meter]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--pct, 0%);
+  background: repeating-linear-gradient(90deg, var(--meter-fill) 0 6px, transparent 6px 8px);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] [data-percent-meter="low"] {
+  --meter-fill: var(--warning);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] [data-percent-meter="mid"] {
+  --meter-fill: var(--primary);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] [data-percent-meter="full"] {
+  --meter-fill: var(--success);
+}

@@ -2,6 +2,7 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { isDefaultGitBranch } from "../../fork/sidebar/sidebarMissionState";
 import { resolveEnvHue, resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
+import { ForkChildTreeToggle, ForkSidebarChildTree } from "../../fork/sidebar/ForkSidebarChildTree";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -1643,7 +1644,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return subagentsBadge;
+        return <ForkChildTreeToggle parentRef={threadRef} fallback={subagentsBadge} />;
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -1792,6 +1793,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const forkChildTree =
+    props.section === "settled" ? null : <ForkSidebarChildTree parentRef={threadRef} />;
+  const forkChildToggleOutsideLines =
+    props.section === "settled" ||
+    (["top", "middle", "bottom"] as const).some((line) =>
+      tokensFor(line).some((token) => token.id === "subagents"),
+    ) ? null : (
+      <ForkChildTreeToggle parentRef={threadRef} />
+    );
 
   const canToggleSettlement =
     variantAction === "unsnooze" ? props.snoozeSupported : props.settlementSupported;
@@ -1978,6 +1988,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
+            {forkChildToggleOutsideLines}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -2019,6 +2030,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
+        {forkChildTree}
       </li>
     );
   }
@@ -2099,6 +2111,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
+            {forkChildToggleOutsideLines}
             {sortable?.isDragging ? (
               dragDestination
             ) : (
@@ -2136,6 +2149,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {metaLine}
         </div>
       </ThreadHoverCardTrigger>
+      {forkChildTree}
     </li>
   );
 });

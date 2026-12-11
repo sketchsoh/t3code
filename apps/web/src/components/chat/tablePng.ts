@@ -3,10 +3,8 @@ import { encodeCanvas } from "~/lib/imageCompression";
 import { textDirection } from "~/textDirection";
 
 /*
- * Paints a rendered table onto a canvas from the layout the browser has already computed: one
- * read pass over the table (computed styles and client rects, no DOM writes), then plain canvas
- * draws and an asynchronous PNG encode. Nothing is cloned, no styles are inlined, and nothing is
- * laid out a second time, as an SVG <foreignObject> snapshot would.
+ * Paints a table from the layout the browser already computed: one read of styles and rects, then
+ * canvas draws. Tables with copy-skipped chrome or folded rows are cloned off-screen first.
  */
 
 /** Space around the table, in CSS pixels, so the outer columns are not cut at the image edge. */
@@ -211,454 +209,507 @@ function paintOps(
   }
 }
 
+function needsExportClone(table: HTMLTableElement): boolean {
+  if (table.querySelector("[data-copy-skip]") !== null) return true;
+  for (const row of table.querySelectorAll("tr")) {
+    if (getComputedStyle(row).display === "none") return true;
+  }
+  return false;
+}
+
+function mountExportClone(table: HTMLTableElement): HTMLTableElement {
+  const clone = table.cloneNode(true) as HTMLTableElement;
+  clone.setAttribute("aria-hidden", "true");
+  clone.style.position = "fixed";
+  clone.style.left = "-100000px";
+  clone.style.top = "0";
+  clone.style.margin = "0";
+  clone.style.pointerEvents = "none";
+  // Off-screen, the clone loses the pane's width; capping it keeps long cells wrapping as shown.
+  if (!table.style.width) clone.style.width = "auto";
+  clone.style.maxWidth = `${table.getBoundingClientRect().width}px`;
+  for (const skipped of clone.querySelectorAll("[data-copy-skip]")) {
+    skipped.remove();
+  }
+  table.after(clone);
+  try {
+    for (const row of clone.querySelectorAll("tr")) {
+      if (getComputedStyle(row).display === "none") {
+        row.style.setProperty("display", "table-row", "important");
+      }
+    }
+    // Sticky cells would pin to the viewport edge and paint over the clone's last column.
+    for (const cell of clone.querySelectorAll<HTMLElement>("th, td")) {
+      cell.style.setProperty("position", "static", "important");
+    }
+  } catch (cause) {
+    clone.remove();
+    throw cause;
+  }
+  return clone;
+}
+
 /** Copies a rendered `<table>` (and the backdrop behind it) into a PNG. */
 export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
   // A detached table measures 0 x 0 and would copy an empty image over the clipboard.
   if (!table.isConnected) throw new Error("The table left the page before it was drawn.");
-  const bounds = table.getBoundingClientRect();
-  const width = bounds.width + MARGIN * 2;
-  const height = bounds.height + MARGIN * 2;
-  const scale = Math.min(
-    Math.max(window.devicePixelRatio || 1, 1),
-    MAX_SCALE,
-    MAX_CANVAS_SIDE / width,
-    MAX_CANVAS_SIDE / height,
-    Math.sqrt(MAX_CANVAS_AREA / (width * height)),
-  );
-  // Rounding down keeps the canvas inside both caps; at most a pixel of margin is lost.
-  const surface = createCanvas(
-    Math.max(1, Math.floor(width * scale)),
-    Math.max(1, Math.floor(height * scale)),
-    "srgb",
-  );
-  if (!surface) throw new Error("A canvas is unavailable for the table image.");
-  const { canvas, context } = surface;
-
-  const originX = bounds.left - MARGIN;
-  const originY = bounds.top - MARGIN;
-  const toBox = (rect: DOMRect): Box => ({
-    x: rect.left - originX,
-    y: rect.top - originY,
-    width: rect.width,
-    height: rect.height,
-  });
-
-  // CSS paints block backgrounds and borders before inline content, whatever the tree order.
-  const blockOps: DrawOp[] = [];
-  const contentOps: DrawOp[] = [];
+  let clone: HTMLTableElement | null = null;
   const objectUrls: string[] = [];
-  const range = document.createRange();
-  const fontMetrics = new Map<string, { ascent: number; descent: number }>();
-  let graphemes: Intl.Segmenter | undefined;
+  try {
+    if (needsExportClone(table)) clone = mountExportClone(table);
+    const target = clone ?? table;
+    const bounds = target.getBoundingClientRect();
+    const width = bounds.width + MARGIN * 2;
+    const height = bounds.height + MARGIN * 2;
+    const scale = Math.min(
+      Math.max(window.devicePixelRatio || 1, 1),
+      MAX_SCALE,
+      MAX_CANVAS_SIDE / width,
+      MAX_CANVAS_SIDE / height,
+      Math.sqrt(MAX_CANVAS_AREA / (width * height)),
+    );
+    // Rounding down keeps the canvas inside both caps; at most a pixel of margin is lost.
+    const surface = createCanvas(
+      Math.max(1, Math.floor(width * scale)),
+      Math.max(1, Math.floor(height * scale)),
+      "srgb",
+    );
+    if (!surface) throw new Error("A canvas is unavailable for the table image.");
+    const { canvas, context } = surface;
 
-  const metricsFor = (font: string) => {
-    let metrics = fontMetrics.get(font);
-    if (!metrics) {
-      context.font = font;
-      const measured = context.measureText("x");
-      metrics = {
-        ascent: measured.fontBoundingBoxAscent,
-        descent: measured.fontBoundingBoxDescent,
-      };
-      fontMetrics.set(font, metrics);
-    }
-    return metrics;
-  };
-
-  /** A text rect is its line box or its content area; the baseline sits the same in both. */
-  const baselineIn = (rect: DOMRect, font: string) => {
-    const { ascent, descent } = metricsFor(font);
-    return rect.top - originY + (rect.height - ascent - descent) / 2 + ascent;
-  };
-
-  const paintBox = (rect: DOMRect, style: CSSStyleDeclaration, alpha: number, ops: DrawOp[]) => {
-    const box = toBox(rect);
-    if (box.width <= 0 || box.height <= 0) return;
-    const radius = cornerRadius(style.borderTopLeftRadius, box);
-    if (!isTransparent(style.backgroundColor)) {
-      ops.push({ kind: "fill", box, color: style.backgroundColor, radius, alpha });
-    }
-    const sides = (["Top", "Right", "Bottom", "Left"] as const).map((side) => ({
-      side,
-      width:
-        style[`border${side}Style`] === "none" || style[`border${side}Style`] === "hidden"
-          ? 0
-          : Number.parseFloat(style[`border${side}Width`]) || 0,
-      color: style[`border${side}Color`],
-    }));
-    const [first] = sides;
-    if (
-      radius > 0 &&
-      first &&
-      sides.every((side) => side.width === first.width && side.color === first.color)
-    ) {
-      if (first.width > 0 && !isTransparent(first.color)) {
-        ops.push({ kind: "stroke", box, color: first.color, width: first.width, radius, alpha });
-      }
-      return;
-    }
-    for (const { side, width: lineWidth, color } of sides) {
-      if (lineWidth <= 0 || isTransparent(color)) continue;
-      const edge: Box =
-        side === "Top"
-          ? { ...box, height: lineWidth }
-          : side === "Bottom"
-            ? { ...box, y: box.y + box.height - lineWidth, height: lineWidth }
-            : side === "Left"
-              ? { ...box, width: lineWidth }
-              : { ...box, x: box.x + box.width - lineWidth, width: lineWidth };
-      ops.push({ kind: "fill", box: edge, color, radius: 0, alpha });
-    }
-  };
-
-  const pushText = (text: string, rect: DOMRect, scope: Scope, direction?: CanvasDirection) => {
-    const { style } = scope;
-    const font = canvasFont(style);
-    contentOps.push({
-      kind: "text",
-      text: transformText(text, style.textTransform),
+    const originX = bounds.left - MARGIN;
+    const originY = bounds.top - MARGIN;
+    const toBox = (rect: DOMRect): Box => ({
       x: rect.left - originX,
-      y: baselineIn(rect, font),
-      font,
-      color: style.color,
-      direction: direction ?? (style.direction === "rtl" ? "rtl" : "ltr"),
-      letterSpacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing,
-      alpha: scope.alpha,
+      y: rect.top - originY,
+      width: rect.width,
+      height: rect.height,
     });
-  };
 
-  /** A word broken across lines or bidi runs is drawn one contiguous run at a time. */
-  const pushBrokenWord = (node: Text, offset: number, word: string, scope: Scope) => {
-    graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
-    let run = "";
-    let runStart = offset;
-    let runRect: DOMRect | null = null;
-    let runDir: CanvasDirection | undefined;
-    for (const { segment, index } of graphemes.segment(word)) {
-      range.setStart(node, offset + index);
-      range.setEnd(node, offset + index + segment.length);
-      const rect = range.getBoundingClientRect();
-      let joined = false;
-      if (runRect) {
-        range.setStart(node, runStart);
-        const rects = range.getClientRects();
-        if (rects.length === 1 && rects[0]) {
-          if (rects[0].left < runRect.left - 0.1) runDir ??= "rtl";
-          else if (rects[0].right > runRect.right + 0.1) runDir ??= "ltr";
-          run += segment;
-          runRect = rects[0];
-          continue;
+    // CSS paints block backgrounds and borders before inline content, whatever the tree order.
+    const blockOps: DrawOp[] = [];
+    const contentOps: DrawOp[] = [];
+    const range = document.createRange();
+    const fontMetrics = new Map<string, { ascent: number; descent: number }>();
+    let graphemes: Intl.Segmenter | undefined;
+
+    const metricsFor = (font: string) => {
+      let metrics = fontMetrics.get(font);
+      if (!metrics) {
+        context.font = font;
+        const measured = context.measureText("x");
+        metrics = {
+          ascent: measured.fontBoundingBoxAscent,
+          descent: measured.fontBoundingBoxDescent,
+        };
+        fontMetrics.set(font, metrics);
+      }
+      return metrics;
+    };
+
+    /** A text rect is its line box or its content area; the baseline sits the same in both. */
+    const baselineIn = (rect: DOMRect, font: string) => {
+      const { ascent, descent } = metricsFor(font);
+      return rect.top - originY + (rect.height - ascent - descent) / 2 + ascent;
+    };
+
+    const paintBox = (rect: DOMRect, style: CSSStyleDeclaration, alpha: number, ops: DrawOp[]) => {
+      const box = toBox(rect);
+      if (box.width <= 0 || box.height <= 0) return;
+      const radius = cornerRadius(style.borderTopLeftRadius, box);
+      if (!isTransparent(style.backgroundColor)) {
+        ops.push({ kind: "fill", box, color: style.backgroundColor, radius, alpha });
+      }
+      const sides = (["Top", "Right", "Bottom", "Left"] as const).map((side) => ({
+        side,
+        width:
+          style[`border${side}Style`] === "none" || style[`border${side}Style`] === "hidden"
+            ? 0
+            : Number.parseFloat(style[`border${side}Width`]) || 0,
+        color: style[`border${side}Color`],
+      }));
+      const [first] = sides;
+      if (
+        radius > 0 &&
+        first &&
+        sides.every((side) => side.width === first.width && side.color === first.color)
+      ) {
+        if (first.width > 0 && !isTransparent(first.color)) {
+          ops.push({ kind: "stroke", box, color: first.color, width: first.width, radius, alpha });
         }
-        joined =
-          Math.abs(rect.top - runRect.top) >= 1 &&
-          ARABIC_JOINS_LEFT.test(run) &&
-          ARABIC_JOINS_RIGHT.test(segment);
-        pushText(joined ? `${run}\u200D` : run, runRect, scope, joined ? "rtl" : runDir);
+        return;
       }
-      run = joined ? `\u200D${segment}` : segment;
-      runStart = offset + index;
-      runRect = rect;
-      runDir = joined ? "rtl" : undefined;
-    }
-    if (runRect && run) pushText(run, runRect, scope, runDir);
-  };
+      for (const { side, width: lineWidth, color } of sides) {
+        if (lineWidth <= 0 || isTransparent(color)) continue;
+        const edge: Box =
+          side === "Top"
+            ? { ...box, height: lineWidth }
+            : side === "Bottom"
+              ? { ...box, y: box.y + box.height - lineWidth, height: lineWidth }
+              : side === "Left"
+                ? { ...box, width: lineWidth }
+                : { ...box, x: box.x + box.width - lineWidth, width: lineWidth };
+        ops.push({ kind: "fill", box: edge, color, radius: 0, alpha });
+      }
+    };
 
-  /** Draws the longest prefix that fits before the ellipsis, as `text-overflow` does. */
-  const pushTruncated = (node: Text, start: number, end: number, scope: Scope, right: number) => {
-    context.font = canvasFont(scope.style);
-    const limit = right - context.measureText(ELLIPSIS).width;
-    range.setStart(node, start);
-    let low = start;
-    let high = end;
-    let fitRight = 0;
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
-      range.setEnd(node, middle);
-      const rect = range.getBoundingClientRect();
-      if (rect.right <= limit) {
-        low = middle;
-        fitRight = rect.right;
+    const pushText = (text: string, rect: DOMRect, scope: Scope, direction?: CanvasDirection) => {
+      const { style } = scope;
+      const font = canvasFont(style);
+      contentOps.push({
+        kind: "text",
+        text: transformText(text, style.textTransform),
+        x: rect.left - originX,
+        y: baselineIn(rect, font),
+        font,
+        color: style.color,
+        direction: direction ?? (style.direction === "rtl" ? "rtl" : "ltr"),
+        letterSpacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing,
+        alpha: scope.alpha,
+      });
+    };
+
+    /** A word broken across lines or bidi runs is drawn one contiguous run at a time. */
+    const pushBrokenWord = (node: Text, offset: number, word: string, scope: Scope) => {
+      graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      let run = "";
+      let runStart = offset;
+      let runRect: DOMRect | null = null;
+      let runDir: CanvasDirection | undefined;
+      for (const { segment, index } of graphemes.segment(word)) {
+        range.setStart(node, offset + index);
+        range.setEnd(node, offset + index + segment.length);
+        const rect = range.getBoundingClientRect();
+        let joined = false;
+        if (runRect) {
+          range.setStart(node, runStart);
+          const rects = range.getClientRects();
+          if (rects.length === 1 && rects[0]) {
+            if (rects[0].left < runRect.left - 0.1) runDir ??= "rtl";
+            else if (rects[0].right > runRect.right + 0.1) runDir ??= "ltr";
+            run += segment;
+            runRect = rects[0];
+            continue;
+          }
+          joined =
+            Math.abs(rect.top - runRect.top) >= 1 &&
+            ARABIC_JOINS_LEFT.test(run) &&
+            ARABIC_JOINS_RIGHT.test(segment);
+          pushText(joined ? `${run}\u200D` : run, runRect, scope, joined ? "rtl" : runDir);
+        }
+        run = joined ? `\u200D${segment}` : segment;
+        runStart = offset + index;
+        runRect = rect;
+        runDir = joined ? "rtl" : undefined;
+      }
+      if (runRect && run) pushText(run, runRect, scope, runDir);
+    };
+
+    /** Draws the longest prefix that fits before the ellipsis, as `text-overflow` does. */
+    const pushTruncated = (node: Text, start: number, end: number, scope: Scope, right: number) => {
+      context.font = canvasFont(scope.style);
+      const limit = right - context.measureText(ELLIPSIS).width;
+      range.setStart(node, start);
+      let low = start;
+      let high = end;
+      let fitRight = 0;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        range.setEnd(node, middle);
+        const rect = range.getBoundingClientRect();
+        if (rect.right <= limit) {
+          low = middle;
+          fitRight = rect.right;
+        } else {
+          high = middle - 1;
+        }
+      }
+      // Never end on half of a surrogate pair.
+      if (low > start && /[\uD800-\uDBFF]/.test(node.data[low - 1] ?? "")) low -= 1;
+      range.setEnd(node, Math.max(low, start + 1));
+      const lineRect = range.getBoundingClientRect();
+      const text = node.data.slice(start, low).trimEnd();
+      if (text) pushText(text, lineRect, scope);
+      else fitRight = lineRect.left;
+      const markRect = new DOMRect(fitRight, lineRect.top, 0, lineRect.height);
+      pushText(ELLIPSIS, markRect, scope);
+    };
+
+    const pushDecorations = (rects: DOMRectList, scope: Scope) => {
+      if (!scope.decorations.length) return;
+      const font = canvasFont(scope.style);
+      const fontSize = Number.parseFloat(scope.style.fontSize) || 16;
+      const { ascent } = metricsFor(font);
+      for (const decoration of scope.decorations) {
+        const thickness = Math.max(
+          1,
+          Number.parseFloat(decoration.textDecorationThickness) || fontSize / 16,
+        );
+        const lines = decoration.textDecorationLine.split(" ");
+        for (const rect of rects) {
+          const baseline = baselineIn(rect, font);
+          for (const line of lines) {
+            const y =
+              line === "underline"
+                ? baseline + fontSize * 0.1
+                : line === "line-through"
+                  ? baseline - fontSize * 0.28
+                  : line === "overline"
+                    ? baseline - ascent
+                    : null;
+            if (y === null) continue;
+            contentOps.push({
+              kind: "fill",
+              box: {
+                x: rect.left - originX,
+                y: y - thickness / 2,
+                width: rect.width,
+                height: thickness,
+              },
+              color: decoration.textDecorationColor,
+              radius: 0,
+              alpha: scope.alpha,
+            });
+          }
+        }
+      }
+    };
+
+    const visitText = (node: Text, scope: Scope) => {
+      const { style } = scope;
+      if (style.visibility !== "visible") return;
+      const data = node.data;
+      const start = data.search(/\S/);
+      if (start < 0) return;
+      const end = data.trimEnd().length;
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      const rects = range.getClientRects();
+      const [firstRect] = rects;
+      if (!firstRect) return;
+      const { ellipsis } = scope;
+      if (ellipsis?.done) return;
+
+      const slice = data.slice(start, end);
+      const text = PRESERVED_SPACES.test(style.whiteSpace)
+        ? slice
+        : slice.replace(/[ \t\n\r\f]+/g, " ");
+      // Chromium adds a rect for the part an ellipsis leaves visible, so a cut line has two.
+      if (
+        ellipsis &&
+        style.direction !== "rtl" &&
+        [...rects].some((rect) => rect.right > ellipsis.right + 0.5) &&
+        [...rects].every((rect) => Math.abs(rect.top - firstRect.top) < 1)
+      ) {
+        ellipsis.done = true;
+        pushTruncated(node, start, end, scope, ellipsis.right);
+      } else if (rects.length === 1 && !/[\t\n\r\f]/.test(text)) {
+        // One rect is one bidi level, so its letters give the direction layout used for it.
+        pushText(text, firstRect, scope, textDirection(text));
       } else {
-        high = middle - 1;
+        // Wrapped lines, bidi runs, and tabs: place each word where layout put it.
+        for (const match of slice.matchAll(/\S+/g)) {
+          const wordStart = start + match.index;
+          range.setStart(node, wordStart);
+          range.setEnd(node, wordStart + match[0].length);
+          const wordRects = range.getClientRects();
+          const [wordRect] = wordRects;
+          if (!wordRect) continue;
+          if (wordRects.length === 1) pushText(match[0], wordRect, scope, textDirection(match[0]));
+          else pushBrokenWord(node, wordStart, match[0], scope);
+        }
       }
-    }
-    // Never end on half of a surrogate pair.
-    if (low > start && /[\uD800-\uDBFF]/.test(node.data[low - 1] ?? "")) low -= 1;
-    range.setEnd(node, Math.max(low, start + 1));
-    const lineRect = range.getBoundingClientRect();
-    const text = node.data.slice(start, low).trimEnd();
-    if (text) pushText(text, lineRect, scope);
-    else fitRight = lineRect.left;
-    const markRect = new DOMRect(fitRight, lineRect.top, 0, lineRect.height);
-    pushText(ELLIPSIS, markRect, scope);
-  };
+      pushDecorations(rects, scope);
+    };
 
-  const pushDecorations = (rects: DOMRectList, scope: Scope) => {
-    if (!scope.decorations.length) return;
-    const font = canvasFont(scope.style);
-    const fontSize = Number.parseFloat(scope.style.fontSize) || 16;
-    const { ascent } = metricsFor(font);
-    for (const decoration of scope.decorations) {
-      const thickness = Math.max(
-        1,
-        Number.parseFloat(decoration.textDecorationThickness) || fontSize / 16,
+    const visitSvg = (svg: SVGSVGElement, style: CSSStyleDeclaration, alpha: number) => {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const clone = svg.cloneNode(true) as SVGSVGElement;
+      // Sprite icons point at a shared <symbol> elsewhere in the document; carry it along.
+      const defs = document.createElementNS(svg.namespaceURI, "defs");
+      const copied = new Set<string>();
+      const pending = [...clone.querySelectorAll("use")];
+      for (let use = pending.pop(); use; use = pending.pop()) {
+        const href = use.getAttribute("href") ?? use.getAttributeNS(XLINK_NAMESPACE, "href");
+        const id = href?.startsWith("#") ? href.slice(1) : null;
+        if (!id || copied.has(id) || svg.querySelector(`#${CSS.escape(id)}`)) continue;
+        const target = document.getElementById(id);
+        if (!target) continue;
+        copied.add(id);
+        const copy = target.cloneNode(true) as Element;
+        defs.append(copy);
+        pending.push(...copy.querySelectorAll("use"));
+      }
+      if (copied.size) clone.prepend(defs);
+      if (!clone.hasAttribute("viewBox")) {
+        clone.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
+      }
+      // Rasterize at the output scale so icons stay sharp.
+      clone.setAttribute("width", String(rect.width * scale));
+      clone.setAttribute("height", String(rect.height * scale));
+      clone.style.color = style.color;
+      const url = URL.createObjectURL(
+        new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }),
       );
-      const lines = decoration.textDecorationLine.split(" ");
-      for (const rect of rects) {
-        const baseline = baselineIn(rect, font);
-        for (const line of lines) {
-          const y =
-            line === "underline"
-              ? baseline + fontSize * 0.1
-              : line === "line-through"
-                ? baseline - fontSize * 0.28
-                : line === "overline"
-                  ? baseline - ascent
-                  : null;
-          if (y === null) continue;
+      objectUrls.push(url);
+      const image = new Image();
+      image.src = url;
+      contentOps.push({
+        kind: "image",
+        box: toBox(rect),
+        image: image.decode().then(
+          () => image,
+          () => null,
+        ),
+        alpha,
+      });
+    };
+
+    const visitImage = (image: HTMLImageElement, style: CSSStyleDeclaration, alpha: number) => {
+      if (!image.complete || image.naturalWidth === 0) return;
+      // Desktop serves workspace assets from the server's origin, not the page's; the server
+      // answers with CORS headers, so a CORS load of the same URL can be drawn.
+      let source: Promise<CanvasImageSource | null> = Promise.resolve(image);
+      if (!isReadable(image)) {
+        const corsImage = new Image();
+        corsImage.crossOrigin = "anonymous";
+        corsImage.src = image.currentSrc || image.src;
+        source = corsImage.decode().then(
+          () => (isReadable(corsImage) ? corsImage : null),
+          () => null,
+        );
+      }
+      const rect = image.getBoundingClientRect();
+      const inset = (side: "Top" | "Right" | "Bottom" | "Left") =>
+        (Number.parseFloat(style[`border${side}Width`]) || 0) +
+        (Number.parseFloat(style[`padding${side}`]) || 0);
+      const box = toBox(rect);
+      contentOps.push({
+        kind: "image",
+        box: {
+          x: box.x + inset("Left"),
+          y: box.y + inset("Top"),
+          width: box.width - inset("Left") - inset("Right"),
+          height: box.height - inset("Top") - inset("Bottom"),
+        },
+        image: source,
+        alpha,
+      });
+    };
+
+    const visitElement = (element: Element, parent: Scope | null) => {
+      // Decoration a rich table view marks data-copy-skip must not reach the image either.
+      if (element.hasAttribute("data-copy-skip")) return;
+      const style = getComputedStyle(element);
+      // Clipping hides visually hidden labels; other clip shapes are skipped too.
+      const clipRect = style.getPropertyValue("clip");
+      if (
+        style.display === "none" ||
+        style.clipPath !== "none" ||
+        (clipRect !== "" && clipRect !== "auto")
+      ) {
+        return;
+      }
+      const alpha = (parent?.alpha ?? 1) * (Number.parseFloat(style.opacity) || 0);
+      if (alpha <= 0) return;
+      const visible = style.visibility === "visible";
+      if (element instanceof SVGSVGElement) {
+        if (visible) visitSvg(element, style, alpha);
+        return;
+      }
+      // Shapes inside an SVG belong to its root; MathML still descends to its text.
+      if (element instanceof SVGElement) return;
+      if (element instanceof HTMLImageElement) {
+        if (visible) visitImage(element, style, alpha);
+        return;
+      }
+      const isCheckbox = element instanceof HTMLInputElement && element.type === "checkbox";
+      if (isCheckbox && style.appearance !== "none") {
+        const box = toBox(element.getBoundingClientRect());
+        const size = Math.min(box.width, box.height);
+        if (!visible || size <= 0) return;
+        const radius = Math.max(2, size * 0.18);
+        const dim = element.matches(":disabled") ? alpha * 0.5 : alpha;
+        if (element.checked || element.indeterminate) {
+          const color = style.accentColor !== "auto" ? style.accentColor : style.color;
+          contentOps.push({ kind: "fill", box, color, radius, alpha: dim });
+          contentOps.push({ kind: "mark", box, dash: element.indeterminate, alpha });
+        } else {
           contentOps.push({
-            kind: "fill",
-            box: {
-              x: rect.left - originX,
-              y: y - thickness / 2,
-              width: rect.width,
-              height: thickness,
-            },
-            color: decoration.textDecorationColor,
-            radius: 0,
-            alpha: scope.alpha,
+            kind: "stroke",
+            box,
+            color: style.color,
+            width: 1,
+            radius,
+            alpha: dim,
           });
         }
+        return;
       }
-    }
-  };
 
-  const visitText = (node: Text, scope: Scope) => {
-    const { style } = scope;
-    if (style.visibility !== "visible") return;
-    const data = node.data;
-    const start = data.search(/\S/);
-    if (start < 0) return;
-    const end = data.trimEnd().length;
-    range.setStart(node, start);
-    range.setEnd(node, end);
-    const rects = range.getClientRects();
-    const [firstRect] = rects;
-    if (!firstRect) return;
-    const { ellipsis } = scope;
-    if (ellipsis?.done) return;
-
-    const slice = data.slice(start, end);
-    const text = PRESERVED_SPACES.test(style.whiteSpace)
-      ? slice
-      : slice.replace(/[ \t\n\r\f]+/g, " ");
-    // Chromium adds a rect for the part an ellipsis leaves visible, so a cut line has two.
-    if (
-      ellipsis &&
-      style.direction !== "rtl" &&
-      [...rects].some((rect) => rect.right > ellipsis.right + 0.5) &&
-      [...rects].every((rect) => Math.abs(rect.top - firstRect.top) < 1)
-    ) {
-      ellipsis.done = true;
-      pushTruncated(node, start, end, scope, ellipsis.right);
-    } else if (rects.length === 1 && !/[\t\n\r\f]/.test(text)) {
-      // One rect is one bidi level, so its letters give the direction layout used for it.
-      pushText(text, firstRect, scope, textDirection(text));
-    } else {
-      // Wrapped lines, bidi runs, and tabs: place each word where layout put it.
-      for (const match of slice.matchAll(/\S+/g)) {
-        const wordStart = start + match.index;
-        range.setStart(node, wordStart);
-        range.setEnd(node, wordStart + match[0].length);
-        const wordRects = range.getClientRects();
-        const [wordRect] = wordRects;
-        if (!wordRect) continue;
-        if (wordRects.length === 1) pushText(match[0], wordRect, scope, textDirection(match[0]));
-        else pushBrokenWord(node, wordStart, match[0], scope);
+      const inline = (parent?.inline ?? false) || style.display.startsWith("inline");
+      if (visible) {
+        for (const rect of element.getClientRects()) {
+          paintBox(rect, style, alpha, inline ? contentOps : blockOps);
+        }
       }
-    }
-    pushDecorations(rects, scope);
-  };
 
-  const visitSvg = (svg: SVGSVGElement, style: CSSStyleDeclaration, alpha: number) => {
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    // Sprite icons point at a shared <symbol> elsewhere in the document; carry it along.
-    const defs = document.createElementNS(svg.namespaceURI, "defs");
-    const copied = new Set<string>();
-    const pending = [...clone.querySelectorAll("use")];
-    for (let use = pending.pop(); use; use = pending.pop()) {
-      const href = use.getAttribute("href") ?? use.getAttributeNS(XLINK_NAMESPACE, "href");
-      const id = href?.startsWith("#") ? href.slice(1) : null;
-      if (!id || copied.has(id) || svg.querySelector(`#${CSS.escape(id)}`)) continue;
-      const target = document.getElementById(id);
-      if (!target) continue;
-      copied.add(id);
-      const copy = target.cloneNode(true) as Element;
-      defs.append(copy);
-      pending.push(...copy.querySelectorAll("use"));
-    }
-    if (copied.size) clone.prepend(defs);
-    if (!clone.hasAttribute("viewBox")) {
-      clone.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
-    }
-    // Rasterize at the output scale so icons stay sharp.
-    clone.setAttribute("width", String(rect.width * scale));
-    clone.setAttribute("height", String(rect.height * scale));
-    clone.style.color = style.color;
-    const url = URL.createObjectURL(
-      new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }),
-    );
-    objectUrls.push(url);
-    const image = new Image();
-    image.src = url;
-    contentOps.push({
-      kind: "image",
-      box: toBox(rect),
-      image: image.decode().then(
-        () => image,
-        () => null,
-      ),
-      alpha,
-    });
-  };
-
-  const visitImage = (image: HTMLImageElement, style: CSSStyleDeclaration, alpha: number) => {
-    if (!image.complete || image.naturalWidth === 0) return;
-    // Desktop serves workspace assets from the server's origin, not the page's; the server
-    // answers with CORS headers, so a CORS load of the same URL can be drawn.
-    let source: Promise<CanvasImageSource | null> = Promise.resolve(image);
-    if (!isReadable(image)) {
-      const corsImage = new Image();
-      corsImage.crossOrigin = "anonymous";
-      corsImage.src = image.currentSrc || image.src;
-      source = corsImage.decode().then(
-        () => (isReadable(corsImage) ? corsImage : null),
-        () => null,
-      );
-    }
-    const rect = image.getBoundingClientRect();
-    const inset = (side: "Top" | "Right" | "Bottom" | "Left") =>
-      (Number.parseFloat(style[`border${side}Width`]) || 0) +
-      (Number.parseFloat(style[`padding${side}`]) || 0);
-    const box = toBox(rect);
-    contentOps.push({
-      kind: "image",
-      box: {
-        x: box.x + inset("Left"),
-        y: box.y + inset("Top"),
-        width: box.width - inset("Left") - inset("Right"),
-        height: box.height - inset("Top") - inset("Bottom"),
-      },
-      image: source,
-      alpha,
-    });
-  };
-
-  const visitElement = (element: Element, parent: Scope | null) => {
-    const style = getComputedStyle(element);
-    // Clipping hides visually hidden labels; other clip shapes are skipped too.
-    const clipRect = style.getPropertyValue("clip");
-    if (
-      style.display === "none" ||
-      style.clipPath !== "none" ||
-      (clipRect !== "" && clipRect !== "auto")
-    ) {
-      return;
-    }
-    const alpha = (parent?.alpha ?? 1) * (Number.parseFloat(style.opacity) || 0);
-    if (alpha <= 0) return;
-    const visible = style.visibility === "visible";
-    if (element instanceof SVGSVGElement) {
-      if (visible) visitSvg(element, style, alpha);
-      return;
-    }
-    // Shapes inside an SVG belong to its root; MathML still descends to its text.
-    if (element instanceof SVGElement) return;
-    if (element instanceof HTMLImageElement) {
-      if (visible) visitImage(element, style, alpha);
-      return;
-    }
-    const isCheckbox = element instanceof HTMLInputElement && element.type === "checkbox";
-    if (isCheckbox && style.appearance !== "none") {
-      const box = toBox(element.getBoundingClientRect());
-      const size = Math.min(box.width, box.height);
-      if (!visible || size <= 0) return;
-      const radius = Math.max(2, size * 0.18);
-      const dim = element.matches(":disabled") ? alpha * 0.5 : alpha;
-      if (element.checked || element.indeterminate) {
-        const color = style.accentColor !== "auto" ? style.accentColor : style.color;
-        contentOps.push({ kind: "fill", box, color, radius, alpha: dim });
-        contentOps.push({ kind: "mark", box, dash: element.indeterminate, alpha });
-      } else {
-        contentOps.push({ kind: "stroke", box, color: style.color, width: 1, radius, alpha: dim });
+      const clipsX = style.overflowX !== "visible";
+      const clipsY = style.overflowY !== "visible";
+      let clip: Box | null = null;
+      let ellipsis = parent?.ellipsis ?? null;
+      if (clipsX || clipsY) {
+        const box = toBox(element.getBoundingClientRect());
+        const left = box.x + (Number.parseFloat(style.borderLeftWidth) || 0);
+        const top = box.y + (Number.parseFloat(style.borderTopWidth) || 0);
+        const right = box.x + box.width - (Number.parseFloat(style.borderRightWidth) || 0);
+        const bottom = box.y + box.height - (Number.parseFloat(style.borderBottomWidth) || 0);
+        clip = {
+          x: clipsX ? left : -UNBOUNDED,
+          y: clipsY ? top : -UNBOUNDED,
+          width: clipsX ? right - left : UNBOUNDED * 2,
+          height: clipsY ? bottom - top : UNBOUNDED * 2,
+        };
+        // Both passes: a clipped block's descendants can be block-level boxes too.
+        blockOps.push({ kind: "clip", box: clip });
+        contentOps.push({ kind: "clip", box: clip });
+        if (clipsX && style.textOverflow === "ellipsis") {
+          const contentRight = right - (Number.parseFloat(style.paddingRight) || 0);
+          ellipsis = { right: contentRight + originX, done: false };
+        }
       }
-      return;
-    }
-
-    const inline = (parent?.inline ?? false) || style.display.startsWith("inline");
-    if (visible) {
-      for (const rect of element.getClientRects()) {
-        paintBox(rect, style, alpha, inline ? contentOps : blockOps);
-      }
-    }
-
-    const clipsX = style.overflowX !== "visible";
-    const clipsY = style.overflowY !== "visible";
-    let clip: Box | null = null;
-    let ellipsis = parent?.ellipsis ?? null;
-    if (clipsX || clipsY) {
-      const box = toBox(element.getBoundingClientRect());
-      const left = box.x + (Number.parseFloat(style.borderLeftWidth) || 0);
-      const top = box.y + (Number.parseFloat(style.borderTopWidth) || 0);
-      const right = box.x + box.width - (Number.parseFloat(style.borderRightWidth) || 0);
-      const bottom = box.y + box.height - (Number.parseFloat(style.borderBottomWidth) || 0);
-      clip = {
-        x: clipsX ? left : -UNBOUNDED,
-        y: clipsY ? top : -UNBOUNDED,
-        width: clipsX ? right - left : UNBOUNDED * 2,
-        height: clipsY ? bottom - top : UNBOUNDED * 2,
+      const scope: Scope = {
+        style,
+        alpha,
+        inline,
+        decorations:
+          style.textDecorationLine === "none"
+            ? (parent?.decorations ?? [])
+            : [...(parent?.decorations ?? []), style],
+        ellipsis,
       };
-      // Both passes: a clipped block's descendants can be block-level boxes too.
-      blockOps.push({ kind: "clip", box: clip });
-      contentOps.push({ kind: "clip", box: clip });
-      if (clipsX && style.textOverflow === "ellipsis") {
-        const contentRight = right - (Number.parseFloat(style.paddingRight) || 0);
-        ellipsis = { right: contentRight + originX, done: false };
+      for (const child of element.childNodes) {
+        if (child instanceof Element) visitElement(child, scope);
+        else if (child instanceof Text) visitText(child, scope);
       }
-    }
-    const scope: Scope = {
-      style,
-      alpha,
-      inline,
-      decorations:
-        style.textDecorationLine === "none"
-          ? (parent?.decorations ?? [])
-          : [...(parent?.decorations ?? []), style],
-      ellipsis,
+      if (clip) {
+        blockOps.push({ kind: "unclip" });
+        contentOps.push({ kind: "unclip" });
+      }
     };
-    for (const child of element.childNodes) {
-      if (child instanceof Element) visitElement(child, scope);
-      else if (child instanceof Text) visitText(child, scope);
-    }
-    if (clip) {
-      blockOps.push({ kind: "unclip" });
-      contentOps.push({ kind: "unclip" });
-    }
-  };
 
-  // The backdrop: the nearest opaque background behind the table and every layer above it.
-  const backdrops: string[] = [];
-  for (let element = table.parentElement; element; element = element.parentElement) {
-    const color = getComputedStyle(element).backgroundColor;
-    if (isTransparent(color)) continue;
-    backdrops.push(color);
-    if (isOpaque(color)) break;
-  }
+    // The backdrop: the nearest opaque background behind the table and every layer above it.
+    const backdrops: string[] = [];
+    for (let element = table.parentElement; element; element = element.parentElement) {
+      const color = getComputedStyle(element).backgroundColor;
+      if (isTransparent(color)) continue;
+      backdrops.push(color);
+      if (isOpaque(color)) break;
+    }
 
-  visitElement(table, null);
-  try {
+    visitElement(target, null);
+    clone?.remove();
     const images = await Promise.all(
       contentOps.map((op) => (op.kind === "image" ? op.image : null)),
     );
@@ -679,6 +730,7 @@ export async function renderTablePng(table: HTMLTableElement): Promise<Blob> {
     if (!blob) throw new Error("The table image could not be encoded.");
     return blob;
   } finally {
+    clone?.remove();
     for (const url of objectUrls) URL.revokeObjectURL(url);
   }
 }

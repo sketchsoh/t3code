@@ -1,0 +1,320 @@
+/* Diff and heat skins for rich markdown tables. Both modes still render the
+   original <table>, so the extra chrome below carries data-copy-skip and the
+   copy/PNG serializers ignore it. Colors stay on theme tokens. */
+
+/* ---- Diff table ---------------------------------------------------------- */
+
+.chat-markdown-table-container[data-table-mode="diff"] th[data-diff-gutter],
+.chat-markdown-table-container[data-table-mode="diff"] td[data-diff-gutter] {
+  width: 4px;
+  min-width: 4px;
+  padding: 0;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  tr[data-diff-state="improved"]
+  > td[data-diff-gutter] {
+  background: var(--diff-addition, var(--success));
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  tr[data-diff-state="regressed"]
+  > td[data-diff-gutter] {
+  background: var(--diff-deletion, var(--destructive));
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  tr[data-diff-state="neutral"]
+  > td[data-diff-gutter] {
+  background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] td[data-diff-role="before"] {
+  background: color-mix(in srgb, var(--diff-deletion, var(--destructive)) 9%, transparent);
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--diff-deletion, var(--destructive)) 60%,
+    transparent
+  );
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] td[data-diff-role="after"] {
+  background: color-mix(in srgb, var(--diff-addition, var(--success)) 9%, transparent);
+  color: var(--foreground);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  tr[data-diff-state="neutral"]
+  > td[data-diff-role="before"] {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  text-decoration-color: var(--muted-foreground);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  tr[data-diff-state="neutral"]
+  > td[data-diff-role="after"] {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+
+/* Numeric alignment stays on the diff skin now that the grid token colors are
+   grid-only. */
+.chat-markdown-table-container[data-table-mode="diff"] :is(th, td)[data-cell-kind="number"],
+.chat-markdown-table-container[data-table-mode="diff"] :is(th, td)[data-cell-kind="percent"] {
+  text-align: end;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] td[data-diff-delta],
+.chat-markdown-table-container[data-table-mode="diff"] th[data-diff-delta] {
+  text-align: end;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] th[data-diff-delta-head] {
+  text-align: end;
+  color: var(--muted-foreground);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  td[data-diff-delta][data-diff-tone="improved"] {
+  color: var(--diff-addition-foreground, var(--success));
+  background: color-mix(in srgb, var(--diff-addition, var(--success)) 10%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  td[data-diff-delta][data-diff-tone="regressed"] {
+  color: var(--diff-deletion-foreground, var(--destructive));
+  background: color-mix(in srgb, var(--diff-deletion, var(--destructive)) 10%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-chip] {
+  display: inline-block;
+  min-width: 3.75rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-chip][data-diff-tone="neutral"] {
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-chip][data-diff-tone="improved"] {
+  color: var(--diff-addition-foreground, var(--success));
+  background: color-mix(in srgb, var(--diff-addition, var(--success)) 14%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--diff-addition, var(--success)) 28%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  [data-diff-chip][data-diff-tone="regressed"] {
+  color: var(--diff-deletion-foreground, var(--destructive));
+  background: color-mix(in srgb, var(--diff-deletion, var(--destructive)) 14%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--diff-deletion, var(--destructive)) 28%, transparent);
+}
+
+/* Folded rows stay in the DOM so copy still carries them. */
+.chat-markdown-table-container[data-table-mode="diff"] tr[data-diff-folded="true"] {
+  display: none;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] tr[data-diff-fold] > td {
+  padding-block: 0.28rem;
+  border-bottom: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--foreground) 4%, transparent) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-fold-toggle] {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  text-align: start;
+  cursor: pointer;
+  appearance: none;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-fold-toggle]:hover {
+  color: var(--foreground);
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-fold-toggle]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"] [data-diff-fold-chevron] {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: none;
+  color: var(--info);
+  transition: transform 140ms ease;
+}
+
+.chat-markdown-table-container[data-table-mode="diff"]
+  tr[data-diff-fold][data-expanded="true"]
+  [data-diff-fold-chevron] {
+  transform: rotate(90deg);
+}
+
+/* ---- Heat tiles ---------------------------------------------------------- */
+
+.chat-markdown-table-container[data-table-mode="heat"] table {
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] thead th {
+  border-bottom: 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] thead th:not(:first-child) {
+  text-align: center;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] tbody td {
+  border: 0;
+  vertical-align: middle;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] tbody td:first-child {
+  min-width: 6.5rem;
+  color: var(--foreground);
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-step="0"] {
+  --table-heat-tone: color-mix(in srgb, var(--destructive) 72%, var(--warning));
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-step="1"] {
+  --table-heat-tone: color-mix(in srgb, var(--destructive) 32%, var(--warning));
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-step="2"] {
+  --table-heat-tone: var(--warning);
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-step="3"] {
+  --table-heat-tone: color-mix(in srgb, var(--warning) 36%, var(--success));
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-step="4"] {
+  --table-heat-tone: var(--success);
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] td[data-heat-step] {
+  position: relative;
+  min-width: 3.25rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--table-heat-tone) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 55%, transparent);
+  color: color-mix(in srgb, var(--table-heat-tone) 76%, var(--foreground));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] td[data-heat-best] {
+  position: relative;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] td[data-heat-best]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  width: 4px;
+  height: 4px;
+  background: var(--warning);
+  box-shadow: 0 0 6px var(--warning);
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-legend] {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+  padding-inline: 4px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-ramp] {
+  display: flex;
+  gap: 2px;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-swatch] {
+  width: 18px;
+  height: 8px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--table-heat-tone) 55%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-best-key] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"] [data-heat-best-dot] {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-inline-start: 0.4rem;
+  background: var(--warning);
+  box-shadow: 0 0 6px var(--warning);
+}
+
+/* index.css flattens a stock table's outer columns. Diff and heat restore the end inset; diff's
+   first column is its gutter bar, so only heat and the full-width diff fold row get the start back. */
+.chat-markdown-table-container:is([data-table-mode="diff"], [data-table-mode="heat"])
+  table
+  > :is(thead, tbody)
+  > tr
+  > :last-child {
+  padding-inline-end: 10px;
+}
+
+.chat-markdown-table-container[data-table-mode="heat"]
+  table
+  > :is(thead, tbody)
+  > tr
+  > :first-child,
+.chat-markdown-table-container[data-table-mode="diff"] tr[data-diff-fold] > td {
+  padding-inline-start: 10px;
+}

@@ -5,6 +5,7 @@ import {
   serializeTableElementForChat,
   serializeTableElementToCsv,
   serializeTableElementToHtml,
+  serializeTableElementToJson,
   serializeTableElementToMarkdown,
 } from "./markdown-clipboard";
 import type { Element as HastElement, ElementContent, Root } from "hast";
@@ -571,5 +572,148 @@ describe("copying a table as CSV", () => {
     );
     expect(text).toBe(`\`\`\`\`\n${aligned}\n\`\`\`\``);
     expect(html).toBe(`<meta charset="utf-8"><pre>${aligned}</pre>`);
+  });
+
+  it("drops decoration marked data-copy-skip from every table format", () => {
+    const decoration = () =>
+      new FakeElement("SPAN", [], { "data-copy-skip": "" }).append(new FakeText("▼ −72.8%"));
+    const table = new FakeElement("TABLE").append(
+      new FakeElement("THEAD").append(
+        row(
+          new FakeElement("TH", [], { "data-copy-skip": "" }),
+          new FakeElement("TH").append(new FakeText("Metric"), decoration()),
+          new FakeElement("TH").append(new FakeText("Before")),
+          new FakeElement("TH").append(new FakeText("After")),
+          new FakeElement("TH", [], { "data-copy-skip": "" }).append(new FakeText("Δ")),
+        ),
+      ),
+      new FakeElement("TBODY").append(
+        row(
+          new FakeElement("TD", [], { "data-copy-skip": "" }),
+          td(new FakeText("GPU idle"), decoration()),
+          td(new FakeText("11.4%")),
+          td(new FakeText("3.1%")),
+          new FakeElement("TD", [], { "data-copy-skip": "" }).append(
+            new FakeElement("SPAN").append(new FakeText("−72.8%")),
+          ),
+        ),
+        new FakeElement("TR", [], { "data-copy-skip": "" }).append(
+          new FakeElement("TD", [], { colspan: "5", "data-copy-skip": "" }).append(
+            new FakeText("1 unchanged row"),
+          ),
+        ),
+        new FakeElement("TR", [], { style: "display: none" }).append(
+          new FakeElement("TD", [], { "data-copy-skip": "" }),
+          td(new FakeText("Memory")),
+          td(new FakeText("420 MB")),
+          td(new FakeText("420 MB")),
+          new FakeElement("TD", [], { "data-copy-skip": "" }).append(new FakeText("0%")),
+        ),
+      ),
+    );
+    const element = table as unknown as Element;
+
+    expect(serializeTableElementToMarkdown(element)).toBe(
+      [
+        "| Metric | Before | After |",
+        "| --- | --- | --- |",
+        "| GPU idle | 11.4% | 3.1% |",
+        "| Memory | 420 MB | 420 MB |",
+      ].join("\n"),
+    );
+    expect(serializeTableElementToCsv(element)).toBe(
+      "Metric,Before,After\nGPU idle,11.4%,3.1%\nMemory,420 MB,420 MB",
+    );
+    expect(serializeTableElementToJson(element)).toBe(
+      JSON.stringify(
+        [
+          { Metric: "GPU idle", Before: "11.4%", After: "3.1%" },
+          { Metric: "Memory", Before: "420 MB", After: "420 MB" },
+        ],
+        null,
+        2,
+      ),
+    );
+    const html = serializeTableElementToHtml(element);
+    const chat = serializeTableElementForChat(element).text;
+
+    expect({
+      htmlHasDelta: html.includes("−72.8%") || html.includes("Δ"),
+      htmlHasFold: html.includes("1 unchanged row"),
+      htmlHasMemory: html.includes("Memory"),
+      chatHasDelta: chat.includes("−72.8%") || chat.includes("Δ"),
+      chatHasFold: chat.includes("1 unchanged row"),
+      chatHasMemory: chat.includes("Memory"),
+    }).toEqual({
+      htmlHasDelta: false,
+      htmlHasFold: false,
+      htmlHasMemory: true,
+      chatHasDelta: false,
+      chatHasFold: false,
+      chatHasMemory: true,
+    });
+  });
+});
+
+describe("copying a table as JSON", () => {
+  const row = (...cells: Array<FakeElement | FakeText>) => new FakeElement("TR").append(...cells);
+  const cell = (tag: "TH" | "TD", text: string) => new FakeElement(tag).append(new FakeText(text));
+
+  beforeEach(() => {
+    vi.stubGlobal("Node", { TEXT_NODE, ELEMENT_NODE });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keys each record by header text and keeps every value when headers repeat or are blank", () => {
+    const table = new FakeElement("TABLE").append(
+      new FakeElement("THEAD").append(
+        row(cell("TH", "Thread"), cell("TH", "Cost"), cell("TH", "Cost"), new FakeElement("TH")),
+      ),
+      new FakeElement("TBODY").append(
+        row(cell("TD", "Glass rail"), cell("TD", "$18.40"), cell("TD", "$12.15"), cell("TD", "-")),
+      ),
+    );
+
+    expect(JSON.parse(serializeTableElementToJson(table as unknown as Element))).toEqual([
+      { Thread: "Glass rail", Cost: "$18.40", "Cost (2)": "$12.15", column4: "-" },
+    ]);
+    expect(serializeTableElementToJson(new FakeElement("TABLE") as unknown as Element)).toBe("[]");
+  });
+
+  it("avoids key collisions with existing suffixed headers and preserves __proto__", () => {
+    const colliding = new FakeElement("TABLE").append(
+      new FakeElement("THEAD").append(
+        row(
+          cell("TH", "Cost"),
+          cell("TH", "Cost"),
+          cell("TH", "Cost (2)"),
+          cell("TH", "__proto__"),
+        ),
+      ),
+      new FakeElement("TBODY").append(
+        row(cell("TD", "1"), cell("TD", "2"), cell("TD", "3"), cell("TD", "safe")),
+      ),
+    );
+    const raw = serializeTableElementToJson(colliding as unknown as Element);
+    expect(raw.includes('"__proto__": "safe"')).toBe(true);
+    const [first] = JSON.parse(raw) as Array<Record<string, string>>;
+    expect(Object.keys(first!)).toEqual(["Cost", "Cost (2)", "Cost (2) (2)", "__proto__"]);
+    expect(first!["Cost"]).toBe("1");
+    expect(first!["Cost (2)"]).toBe("2");
+    expect(first!["Cost (2) (2)"]).toBe("3");
+    expect(Object.getOwnPropertyDescriptor(first, "__proto__")?.value).toBe("safe");
+
+    const reversed = new FakeElement("TABLE").append(
+      new FakeElement("THEAD").append(
+        row(cell("TH", "Cost (2)"), cell("TH", "Cost"), cell("TH", "Cost")),
+      ),
+      new FakeElement("TBODY").append(row(cell("TD", "a"), cell("TD", "b"), cell("TD", "c"))),
+    );
+    expect(JSON.parse(serializeTableElementToJson(reversed as unknown as Element))).toEqual([
+      { "Cost (2)": "a", Cost: "b", "Cost (3)": "c" },
+    ]);
   });
 });
