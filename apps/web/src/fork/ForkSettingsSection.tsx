@@ -145,7 +145,7 @@ export function ForkSettingsSection() {
 
       <SettingsRow
         title="New Thread launchpad"
-        description="Show mission starter cards, recent threads, and the wallpaper switcher below the New Thread composer."
+        description="Show the Meridian clock, quick starts, and recent threads around the New Thread composer."
         control={
           <Switch
             checked={settings.showNewThreadLaunchpad}
