@@ -1,0 +1,41 @@
+/* fork: the running-turn light that loops the composer border. */
+[data-fork-run-trace] {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 30;
+}
+
+[data-fork-run-trace] rect {
+  fill: none;
+  stroke: color-mix(in oklab, #61afef var(--fork-trace-mix), #c678dd);
+  stroke-width: 1.5px;
+  stroke-opacity: 0.16;
+  stroke-linecap: round;
+  stroke-dasharray: var(--fork-trace-length)
+    calc(var(--fork-trace-perimeter) - var(--fork-trace-length));
+  animation: fork-run-trace 4.8s linear infinite;
+}
+
+[data-fork-run-trace] rect[data-fork-run-trace-head] {
+  stroke: #b8dcfa;
+  stroke-width: 2px;
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 3px #61afef);
+}
+
+/* The dash period equals the perimeter, so the loop's end and start are the same frame. */
+@keyframes fork-run-trace {
+  from {
+    stroke-dashoffset: var(--fork-trace-length);
+  }
+  to {
+    stroke-dashoffset: calc(var(--fork-trace-length) - var(--fork-trace-perimeter));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-fork-run-trace] {
+    display: none;
+  }
+}
