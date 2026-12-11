@@ -2,113 +2,105 @@ import { type RefObject, useLayoutEffect } from "react";
 import { observeResize } from "~/lib/observeResize";
 
 const MORPH_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
-const MORPH_DURATION_MS = 260;
-// The pieces that change place when the composer grows or shrinks: the editor, attach, and the
-// right cluster's children (not the cluster, whose transform would re-anchor the model dock).
-const MOVING_PARTS =
-  '[data-chat-composer-body], [data-chat-composer-footer] > :not([data-chat-composer-actions]), [data-chat-composer-actions="right"] > *';
-
-type Geometry = { height: number; width: number; parts: Map<Element, DOMRect> };
-
-function measure(surface: HTMLElement): Geometry {
-  const rect = surface.getBoundingClientRect();
-  const parts = new Map<Element, DOMRect>();
-  for (const part of surface.querySelectorAll(MOVING_PARTS)) {
-    parts.set(part, part.getBoundingClientRect());
-  }
-  return { height: rect.height, width: rect.width, parts };
-}
+const MORPH_DURATION_MS = 220;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
 /**
- * Glides the composer between heights, multiline and back: the surface grows or shrinks from its
- * old height while the editor and buttons slide from where they were. It runs from the resize
- * observer, before paint, so it follows whatever changed the layout (a newline, an attachment, a
- * theme's multiline rules).
+ * Glides the composer's height when its content grows or shrinks, multiline and back. The inner
+ * surface keeps its natural height, so it is the target; the outer surface animates toward it with
+ * the content pinned to the bottom, so the buttons stay put while rows unroll above them. A new
+ * change mid-glide retargets from the current height instead of snapping.
  */
 export function useComposerMultilineMorph(surfaceRef: RefObject<HTMLDivElement | null>): void {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the surface's size to run a FLIP morph before paint
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the inner surface to glide the outer one before paint
   useLayoutEffect(() => {
-    const surface = surfaceRef.current;
-    if (!surface) return;
-    let previous = measure(surface);
-    let running: Animation[] = [];
-    let unpinOverlay: (() => void) | null = null;
+    const outer = surfaceRef.current;
+    const inner = outer?.querySelector<HTMLElement>('[data-chat-composer-surface="true"]');
+    if (!outer || !inner) return;
+    const body = inner.querySelector<HTMLElement>('[data-chat-composer-body="true"]');
+    const overlay = outer.closest<HTMLElement>('[data-chat-composer-overlay="true"]');
+    let innerRect = inner.getBoundingClientRect();
+    let bodyWidth = body?.getBoundingClientRect().width ?? 0;
+    let chrome = outer.getBoundingClientRect().height - innerRect.height;
+    let glide: Animation | null = null;
+    let fallback = 0;
 
-    const settle = () => {
-      for (const animation of running) animation.cancel();
-      running = [];
-      unpinOverlay?.();
-      unpinOverlay = null;
+    const release = () => {
+      window.clearTimeout(fallback);
+      glide?.cancel();
+      glide = null;
+      for (const property of ["display", "flex-direction", "justify-content", "clip-path"]) {
+        outer.style.removeProperty(property);
+      }
+      for (const property of ["height", "display", "flex-direction", "justify-content"]) {
+        overlay?.style.removeProperty(property);
+      }
     };
 
-    const stopObserving = observeResize(surface, () => {
-      if (running.length > 0) return;
-      const next = measure(surface);
-      const from = previous;
-      previous = next;
-      if (Math.abs(next.width - from.width) >= 1 || Math.abs(next.height - from.height) < 1) return;
-      if (prefersReducedMotion() || typeof surface.animate !== "function") return;
+    const stopObserving = observeResize(inner, () => {
+      const next = inner.getBoundingClientRect();
+      const previous = innerRect;
+      innerRect = next;
+      const nextBodyWidth = body?.getBoundingClientRect().width ?? 0;
+      const reflowed = Math.abs(nextBodyWidth - bodyWidth) >= 1;
+      bodyWidth = nextBodyWidth;
+      if (Math.abs(next.width - previous.width) >= 1) {
+        release();
+        chrome = outer.getBoundingClientRect().height - next.height;
+        return;
+      }
+      if (Math.abs(next.height - previous.height) < 1) return;
+      if (prefersReducedMotion() || typeof outer.animate !== "function") return;
       // The resting-controls transition animates this surface itself; let it own the change.
-      const othersAnimating = surface
-        .getAnimations()
-        .some((animation) => animation.constructor === Animation);
-      if (othersAnimating) return;
+      if (
+        outer
+          .getAnimations()
+          .some((animation) => animation !== glide && animation.constructor === Animation)
+      ) {
+        return;
+      }
+
+      const from = glide ? outer.getBoundingClientRect().height : previous.height + chrome;
+      const to = next.height + chrome;
+      release();
+      if (Math.abs(to - from) < 1) return;
 
       // The chat view sizes the timeline from this overlay; holding it at its final height turns
-      // the morph into one update there instead of one per frame.
-      const overlay = surface.closest<HTMLElement>('[data-chat-composer-overlay="true"]');
+      // the glide into one update there instead of one per frame.
       if (overlay) {
-        const overlayHeight = overlay.getBoundingClientRect().height;
-        overlay.style.height = `${String(overlayHeight)}px`;
+        overlay.style.height = `${String(overlay.getBoundingClientRect().height)}px`;
         overlay.style.display = "flex";
         overlay.style.flexDirection = "column";
         overlay.style.justifyContent = "flex-end";
-        unpinOverlay = () => {
-          for (const property of ["height", "display", "flex-direction", "justify-content"]) {
-            overlay.style.removeProperty(property);
-          }
-        };
       }
+      outer.style.display = "flex";
+      outer.style.flexDirection = "column";
+      outer.style.justifyContent = "flex-end";
+      // Hide only rows above the moving top edge; the model dock and shadows below stay visible.
+      outer.style.clipPath = "inset(-2px -100vw -100vh -100vw)";
 
       const timing = { duration: MORPH_DURATION_MS, easing: MORPH_EASING };
-      const animations = [
-        surface.animate(
-          [{ height: `${String(from.height)}px` }, { height: `${String(next.height)}px` }],
-          timing,
-        ),
-      ];
-      for (const [part, rect] of next.parts) {
-        const before = from.parts.get(part);
-        if (!before) continue;
-        const dx = before.left - rect.left;
-        const dy = before.top - rect.top;
-        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
-        animations.push(
-          part.animate(
-            [{ translate: `${String(dx)}px ${String(dy)}px` }, { translate: "0 0" }],
-            timing,
-          ),
-        );
-      }
-      running = animations;
+      const animation = outer.animate(
+        [{ height: `${String(from)}px` }, { height: `${String(to)}px` }],
+        timing,
+      );
+      glide = animation;
+      // Multiline moves the editor to its own row; fade it in rather than slide it across.
+      if (reflowed && body) body.animate([{ opacity: 0.15 }, { opacity: 1 }], timing);
       const finish = () => {
-        if (running !== animations) return;
-        window.clearTimeout(fallback);
-        settle();
-        previous = measure(surface);
+        if (glide === animation) release();
       };
       // A suspended timeline can leave `finished` pending with the overlay still pinned.
-      const fallback = window.setTimeout(finish, MORPH_DURATION_MS + 50);
-      void animations[0]?.finished.catch(() => undefined).then(finish);
+      fallback = window.setTimeout(finish, MORPH_DURATION_MS + 50);
+      void animation.finished.catch(() => undefined).then(finish);
     });
 
     return () => {
       stopObserving();
-      settle();
+      release();
     };
   }, [surfaceRef]);
 }
