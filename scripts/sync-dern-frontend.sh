@@ -169,7 +169,7 @@ if [[ ! -d node_modules || "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ]]; then
   vp i || fall_back "dependency install failed"
 fi
 
-vp run --filter @t3tools/web typecheck >"$TMP_ROOT/typecheck.log" 2>&1 \
+(cd apps/web && npx effect-tsgo tsrs --noEmit -p tsconfig.json) >"$TMP_ROOT/typecheck.log" 2>&1 \
   || { tail -n 30 "$TMP_ROOT/typecheck.log" >&2; fall_back "typecheck failed"; }
 
 (cd apps/web && vp build --outDir "$TMP_ROOT/dist" --emptyOutDir) >"$TMP_ROOT/build.log" 2>&1 \
