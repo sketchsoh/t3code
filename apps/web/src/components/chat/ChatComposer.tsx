@@ -3314,6 +3314,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const showPinnedTaskList =
     pinnedTaskList !== null &&
     pinnedTaskList.steps.length > 0 &&
+    // A finished list hides itself; its banner wrapper must go too or its borders draw a stray line.
+    pinnedTaskList.steps.some((step) => step.status !== "completed") &&
     pinnedTaskListKey !== dismissedPinnedTaskListKey &&
     !hasBlockingComposerTopDrawer &&
     !isComposerApprovalState &&
