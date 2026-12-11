@@ -308,6 +308,7 @@ import {
 } from "./composerPromptHistory";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 import { ForkTodoListCard } from "../../fork/ForkTodoListCard";
+import { ComposerRunTrace } from "../../fork/ComposerRunTrace";
 import type { PendingApproval, PendingUserInput, TaskListPlan } from "../../session-logic";
 import {
   composerRunsDraftLocally,
@@ -4605,6 +4606,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
         >
+          {(phase === "running" || phase === "connecting") && pendingUserInputs.length === 0 ? (
+            <ComposerRunTrace />
+          ) : null}
           <div
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
