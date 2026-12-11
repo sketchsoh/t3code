@@ -1,7 +1,7 @@
 import "./threadScrollbar.css";
 
 const SCROLLING_ATTRIBUTE = "data-fork-scrolling";
-const HIDE_AFTER_MS = 700;
+const HIDE_AFTER_MS = 1500;
 
 /** Marks the thread timeline while it scrolls, so its scrollbar only shows in motion. */
 export function installThreadScrollbarAutoHide(): () => void {
