@@ -133,4 +133,23 @@ describe("renderTablePng", () => {
     expect(pixels.at(useSvg.left + 12, useSvg.top + 12)).toEqual([80, 160, 255]);
     expect(pixels.at(lineSvg.left + 12, lineSvg.top + 12)).toEqual([80, 220, 120]);
   });
+
+  it("omits data-copy-skip rows and cells from layout and includes folded rows", async () => {
+    using mounted = mountTable(
+      [
+        `<tr><td data-copy-skip="" style="width: 80px; padding: 8px">gutter</td><td style="width: 120px; padding: 8px">Visible</td><td data-copy-skip="" style="width: 80px; padding: 8px">delta</td></tr>`,
+        `<tr data-copy-skip=""><td colspan="3" style="height: 40px">1 unchanged row</td></tr>`,
+        `<tr style="display: none"><td data-copy-skip="" style="width: 80px; padding: 8px">gutter</td><td style="width: 120px; padding: 8px">Folded</td><td data-copy-skip="" style="width: 80px; padding: 8px">delta</td></tr>`,
+      ].join(""),
+    );
+    const { table } = mounted;
+    const blob = await renderTablePng(table);
+    expect(blob.type).toBe("image/png");
+    const bitmap = await createImageBitmap(blob);
+    const live = table.getBoundingClientRect();
+    // Skipped gutter + delta columns (160px) are dropped from layout width.
+    expect(bitmap.width).toBeLessThan(Math.floor((live.width + MARGIN * 2) * devicePixelRatio));
+    // Two data rows (~36px each) without the 40px fold banner.
+    expect(bitmap.height).toBeGreaterThan(Math.floor((36 + MARGIN * 2) * devicePixelRatio));
+  });
 });

@@ -1,0 +1,396 @@
+/* Rich markdown table card: the bar, source views, sorting, pinning and folding.
+   Every rule is scoped to a container with a table mode, so stock tables keep today's look. */
+
+.chat-markdown-table-container[data-table-mode] {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-bar] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-block-size: 36px;
+  padding-inline: 10px;
+  border-block-end: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-tabs] {
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-tab] {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 10px;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-tab]:hover {
+  color: var(--foreground);
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-tab][aria-selected="true"] {
+  border-block-end-color: var(--primary);
+  color: var(--foreground);
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-tab]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-filter] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  block-size: 24px;
+  padding-inline: 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--background) 55%, transparent);
+  color: var(--muted-foreground);
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-filter]:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-filter] svg {
+  inline-size: 12px;
+  block-size: 12px;
+  flex: none;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-filter] input {
+  inline-size: 7rem;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  outline: none;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-filter] input::placeholder {
+  color: var(--muted-foreground);
+}
+
+/* The native clear control is bigger than the 24px bar. */
+.chat-markdown-table-container[data-table-mode]
+  [data-table-filter]
+  input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-count] {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: color-mix(in srgb, var(--primary) 75%, var(--foreground));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-bar-spacer] {
+  flex: 1;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-source] {
+  margin: 0;
+  padding: 10px 12px;
+  max-block-size: 24rem;
+  overflow: auto;
+  background: var(--code-background);
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+/* A source tab replaces the table; the table stays mounted so the source comes from it. */
+.chat-markdown-table-container[data-table-mode]:not([data-active-tab="table"]) [data-table-scroll],
+.chat-markdown-table-container[data-table-mode]:not([data-active-tab="table"]) [data-table-fold] {
+  display: none;
+}
+
+.chat-markdown-table-container[data-table-mode] table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+/* Pinning, the crosshair and the sort affordance belong to the grid card alone; diff
+   gutters, fold rows and heat tiles keep their own geometry. */
+.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > thead > tr > th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+
+/* The first column stays put while the table scrolls sideways. */
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  padding-inline-start: 10px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  box-shadow: 1px 0 0 var(--border);
+}
+
+/* index.css flattens the outer columns of a stock table; the card restores both sides. */
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :last-child {
+  padding-inline-end: 10px;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th:first-child {
+  z-index: 3;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > thead > tr > th {
+  cursor: pointer;
+  user-select: none;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th:is([aria-sort="ascending"], [aria-sort="descending"]) {
+  color: var(--foreground);
+}
+
+/* The arrow restates aria-sort, so its generated text is not announced. */
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th[aria-sort="ascending"]::after {
+  content: "▲" / "";
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th[aria-sort="descending"]::after {
+  content: "▼" / "";
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th[aria-sort]::after {
+  margin-inline-start: 4px;
+  color: var(--primary);
+  font-size: 8px;
+  vertical-align: middle;
+}
+
+/* Crosshair: the hovered row tints, and :has picks out the hovered column. Tints compose
+   over the card so pinned header and first-column cells never turn see-through. One block
+   per column, capped at twelve columns, and only while few rows show (data-crosshair), since
+   :has() rematches the whole card on every hover. */
+.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > tbody > tr:hover > td {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(1):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(1) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(2):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(2) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(3):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(3) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(4):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(4) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(5):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(5) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(6):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(6) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(7):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(7) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(8):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(8) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(9):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(9) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(10):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(10) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(11):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(11) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
+    [data-table-root] > tbody > tr > td:nth-child(12):hover
+  )
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :nth-child(12) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+/* Rows past the fold stay in the DOM so the copy menu exports them; only the view hides
+   the ones after TABLE_FOLD_ROW_LIMIT in tableSort.ts. */
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > tbody[data-folded]
+  > tr:nth-child(n + 9) {
+  display: none;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-fold] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-block: 6px;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-fold][data-collapsed] {
+  position: relative;
+  z-index: 4;
+  block-size: 40px;
+  margin-block-start: -40px;
+  padding-block-end: 6px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--card) 92%, var(--background)) 70%
+  );
+  pointer-events: none;
+}
+
+.chat-markdown-table-container[data-table-mode] [data-table-fold][data-collapsed] > button {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-markdown-table-container[data-table-mode] [data-table-tab] {
+    transition:
+      color 120ms ease,
+      border-color 120ms ease;
+  }
+}

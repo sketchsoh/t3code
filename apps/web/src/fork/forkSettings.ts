@@ -11,6 +11,7 @@ export interface ForkSettingsState {
   readonly detailsRailWidth: number;
   readonly detailsRailOpen: boolean;
   readonly showNewThreadLaunchpad: boolean;
+  readonly richTables: boolean;
   /** Chat canvas tint over the wallpaper, 0 (wallpaper fully visible) to 100 (solid). */
   readonly veilStrength: number;
   readonly wallpaperMode: ForkWallpaperMode;
@@ -31,6 +32,7 @@ const DEFAULT_FORK_SETTINGS: ForkSettingsState = {
   detailsRailWidth: DEFAULT_DETAILS_RAIL_WIDTH,
   detailsRailOpen: true,
   showNewThreadLaunchpad: true,
+  richTables: true,
   veilStrength: DEFAULT_VEIL_STRENGTH,
   wallpaperMode: "auto-daily",
   wallpaperId: FORK_WALLPAPERS[0]!.id,
@@ -81,6 +83,10 @@ function readInitialSettings(): ForkSettingsState {
         typeof parsed.showNewThreadLaunchpad === "boolean"
           ? parsed.showNewThreadLaunchpad
           : DEFAULT_FORK_SETTINGS.showNewThreadLaunchpad,
+      richTables:
+        typeof parsed.richTables === "boolean"
+          ? parsed.richTables
+          : DEFAULT_FORK_SETTINGS.richTables,
       veilStrength,
       wallpaperMode,
       wallpaperId,
@@ -123,6 +129,14 @@ function subscribe(listener: () => void): () => void {
 
 export function useForkSettings(): ForkSettingsState {
   return useSyncExternalStore(subscribe, getForkSettings, getForkSettings);
+}
+
+export function useRichTablesEnabled(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => currentState.richTables,
+    () => DEFAULT_FORK_SETTINGS.richTables,
+  );
 }
 
 let railDockable = false;

@@ -156,6 +156,18 @@ export function ForkSettingsSection() {
           />
         }
       />
+
+      <SettingsRow
+        title="Rich markdown tables"
+        description="Render chat tables as sortable cards with source tabs, and switch to diff or heat views when a table's shape fits."
+        control={
+          <Switch
+            checked={settings.richTables}
+            onCheckedChange={(checked) => updateForkSettings({ richTables: Boolean(checked) })}
+            aria-label="Rich markdown tables"
+          />
+        }
+      />
     </SettingsSection>
   );
 }
