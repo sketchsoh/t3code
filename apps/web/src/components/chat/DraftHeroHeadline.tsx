@@ -57,7 +57,8 @@ import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
-import { ForkHeroPulsePill } from "../../fork/ForkNewThreadLaunchpad";
+import { MeridianHeader } from "../../fork/ForkNewThreadLaunchpad";
+import { useForkSettings } from "../../fork/forkSettings";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
 
@@ -83,6 +84,7 @@ export function DraftHeroHeadline({
 }: DraftHeroHeadlineProps) {
   const gt = useGT();
   const projects = useProjects();
+  const { showNewThreadLaunchpad } = useForkSettings();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -250,28 +252,36 @@ export function DraftHeroHeadline({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
-      <ForkHeroPulsePill />
-      {hasResolvedProject && !isScratchDraft ? (
-        <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
+      {showNewThreadLaunchpad ? (
+        <MeridianHeader>
           {projectSelector}
-        </DraftHeroProjectHeading>
+          {orStartWithoutProject}
+        </MeridianHeader>
       ) : (
-        <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
-          {isScratchDraft ? (
-            <T>What should we work on?</T>
-          ) : canChooseProject ? (
-            <T>
-              <Var>{projectSelector}</Var> to start
-            </T>
+        <>
+          {hasResolvedProject && !isScratchDraft ? (
+            <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
+              {projectSelector}
+            </DraftHeroProjectHeading>
           ) : (
-            <T>Add a project to start</T>
+            <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
+              {isScratchDraft ? (
+                <T>What should we work on?</T>
+              ) : canChooseProject ? (
+                <T>
+                  <Var>{projectSelector}</Var> to start
+                </T>
+              ) : (
+                <T>Add a project to start</T>
+              )}
+            </h1>
           )}
-        </h1>
-      )}
-      {scratchWorkspaceRoot === null ? null : (
-        <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
-          {isScratchDraft ? projectSelector : orStartWithoutProject}
-        </p>
+          {scratchWorkspaceRoot === null ? null : (
+            <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
+              {isScratchDraft ? projectSelector : orStartWithoutProject}
+            </p>
+          )}
+        </>
       )}
       {groupName === null || !sendsToGroup ? null : (
         <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
