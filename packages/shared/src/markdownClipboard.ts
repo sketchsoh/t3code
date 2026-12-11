@@ -5,6 +5,11 @@ import { parseUrl } from "./url.ts";
 
 const SKIPPED_TAGS = new Set(["BUTTON", "SCRIPT", "STYLE", "TEMPLATE"]);
 const SKIPPED_CLASS_NAMES = ["select-none", "sr-only"];
+/**
+ * Markup a rich table view adds for itself (chrome, meters, carets, overlays). Every serializer
+ * and the PNG renderer drop the element and its subtree. The attribute's value is ignored.
+ */
+const COPY_SKIP_ATTRIBUTE = "data-copy-skip";
 export const MARKDOWN_CHROME_SELECTOR = SKIPPED_CLASS_NAMES.map(
   (className) => `.${className}`,
 ).join(", ");
@@ -16,6 +21,7 @@ const SANITIZED_HTML_SELECTOR = [
   "svg",
   '[aria-hidden="true"]',
   "[data-footnote-backref]",
+  `[${COPY_SKIP_ATTRIBUTE}]`,
   MARKDOWN_CHROME_SELECTOR,
 ].join(", ");
 
@@ -37,6 +43,7 @@ function checkboxMarker(element: Element): string {
 function isSkippedElement(element: Element, inTableCell = false): boolean {
   if (element.tagName === "INPUT" && (!inTableCell || element.getAttribute("type") !== "checkbox"))
     return true;
+  if (element.hasAttribute(COPY_SKIP_ATTRIBUTE)) return true;
   if (SKIPPED_TAGS.has(element.tagName) || element.localName === "svg") return true;
   if (element.getAttribute("aria-hidden") === "true") return true;
   return SKIPPED_CLASS_NAMES.some((className) => element.classList.contains(className));
@@ -792,6 +799,7 @@ function serializeNode(
   // A callout's rendered label stands for the marker its serializer writes.
   if (element.hasAttribute(ALERT_LABEL) && element.parentElement?.hasAttribute(ALERT_ATTRIBUTE))
     return "";
+  if (element.hasAttribute(COPY_SKIP_ATTRIBUTE)) return "";
   if (element.hasAttribute("data-markdown-details")) {
     return escapeTablePipes(serializeDetails(element), inTableCell);
   }
@@ -991,6 +999,35 @@ export function serializeTableElementToCsv(table: Element): string {
     .join("\n");
 }
 
+/**
+ * Records keyed by header text, one per body row. An unnamed column is numbered and a repeated
+ * header gets a count, so no value is lost to a colliding key.
+ */
+export function serializeTableElementToJson(table: Element): string {
+  const rows = tableGrid(table);
+  if (rows.length === 0) return "[]";
+  const columns = Math.max(...rows.map((row) => row.length));
+  const keys: Array<string> = [];
+  const seen = new Map<string, number>();
+  const used = new Set<string>();
+  for (let column = 0; column < columns; column++) {
+    const base = rows[0]![column]?.text.trim() || `column${column + 1}`;
+    let count = (seen.get(base) ?? 0) + 1;
+    let key = count === 1 ? base : `${base} (${count})`;
+    while (used.has(key)) {
+      count += 1;
+      key = `${base} (${count})`;
+    }
+    seen.set(base, count);
+    used.add(key);
+    keys.push(key);
+  }
+  const records = rows
+    .slice(1)
+    .map((row) => Object.fromEntries(keys.map((key, column) => [key, row[column]?.text ?? ""])));
+  return JSON.stringify(records, null, 2);
+}
+
 // CJK, emoji, flags and keycaps count as two columns: close enough to East Asian Width for chat fonts.
 // The ranges skip nonspacing marks that would make a narrow base look wide.
 // Symbols such as ™, © and ↔ show as text, one column, unless a variation selector makes them emoji.
@@ -1027,6 +1064,7 @@ function tableGrid(table: Element): Array<Array<{ text: string; cell: Element }>
   const footers: Element[][] = [];
   let looseRows: Element[] | undefined;
   for (const child of table.children) {
+    if (child.hasAttribute(COPY_SKIP_ATTRIBUTE)) continue;
     if (child.tagName === "TR") {
       if (!looseRows) groups.push((looseRows = []));
       looseRows.push(child);
@@ -1034,7 +1072,9 @@ function tableGrid(table: Element): Array<Array<{ text: string; cell: Element }>
     }
     looseRows = undefined;
     if (TABLE_SECTION_TAGS.has(child.tagName)) {
-      const rows = [...child.children].filter((row) => row.tagName === "TR");
+      const rows = [...child.children].filter(
+        (row) => row.tagName === "TR" && !row.hasAttribute(COPY_SKIP_ATTRIBUTE),
+      );
       (child.tagName === "TFOOT" ? footers : groups).push(rows);
     }
   }
@@ -1047,7 +1087,12 @@ function tableGrid(table: Element): Array<Array<{ text: string; cell: Element }>
       const gridRow = grid[start + offset]!;
       let column = 0;
       for (const cell of row.children) {
-        if (cell.tagName !== "TH" && cell.tagName !== "TD") continue;
+        if (
+          (cell.tagName !== "TH" && cell.tagName !== "TD") ||
+          cell.hasAttribute(COPY_SKIP_ATTRIBUTE)
+        ) {
+          continue;
+        }
         gridRow.hasCells = true;
         while (gridRow.slots[column]) column++;
         // Collapse prose, then restore code's verbatim spacing, which collection kept as nonbreaking spaces.
@@ -1190,6 +1235,7 @@ function collectHtmlCellText(node: Node, parts: string[], preformatted: boolean)
     }
     if (child.nodeType !== Node.ELEMENT_NODE) continue;
     const element = child as Element;
+    if (element.hasAttribute(COPY_SKIP_ATTRIBUTE)) continue;
     if (element.tagName === "IMG") {
       const alt = element.getAttribute("alt");
       if (alt && !isSkippedElement(element, true) && !element.hasAttribute("hidden")) {
@@ -1362,14 +1408,17 @@ function htmlTableCell(cell: Element, rtl: boolean): string {
 
 function htmlTableSection(tag: string, rows: ReadonlyArray<Element>, rtl: boolean): string[] {
   let hasCells = false;
-  const lines = rows.map((row) => {
+  const lines: string[] = [];
+  for (const row of rows) {
+    if (row.hasAttribute(COPY_SKIP_ATTRIBUTE)) continue;
     const cells = [...row.children].filter(
-      (cell) => cell.tagName === "TH" || cell.tagName === "TD",
+      (cell) =>
+        (cell.tagName === "TH" || cell.tagName === "TD") && !cell.hasAttribute(COPY_SKIP_ATTRIBUTE),
     );
     const html = cells.map((cell) => htmlTableCell(cell, rtl)).join("");
     hasCells ||= cells.length > 0;
-    return `    <tr>${html}</tr>`;
-  });
+    lines.push(`    <tr>${html}</tr>`);
+  }
   return hasCells ? [`  <${tag}>`, ...lines, `  </${tag}>`] : [];
 }
 
@@ -1391,13 +1440,16 @@ export function serializeTableElementToHtml(table: Element): string {
     looseRows = [];
   };
   for (const child of table.children) {
+    if (child.hasAttribute(COPY_SKIP_ATTRIBUTE)) continue;
     if (child.tagName === "TR") {
       looseRows.push(child);
       continue;
     }
     if (!TABLE_SECTION_TAGS.has(child.tagName)) continue;
     flushLooseRows();
-    const rows = [...child.children].filter((row) => row.tagName === "TR");
+    const rows = [...child.children].filter(
+      (row) => row.tagName === "TR" && !row.hasAttribute(COPY_SKIP_ATTRIBUTE),
+    );
     for (const line of htmlTableSection(child.tagName.toLowerCase(), rows, rtl)) lines.push(line);
   }
   flushLooseRows();
@@ -1423,6 +1475,9 @@ function mathSourceElement(wrapper: Element): Element {
 }
 
 function sanitizedHtmlFrom(container: Element): string {
+  for (const node of container.querySelectorAll(`[${COPY_SKIP_ATTRIBUTE}]`)) {
+    node.remove();
+  }
   for (const diagram of container.querySelectorAll("[data-markdown-mermaid]")) {
     const source = diagram.getAttribute("data-markdown-copy");
     if (source !== null) diagram.replaceChildren(mermaidSourceHtml(source));
@@ -1655,6 +1710,7 @@ export function chatMarkdownClipboardPayload(
 ): MarkdownClipboardPayload | null {
   const texts: string[] = [];
   const htmls: string[] = [];
+  let skipped = false;
   for (let index = 0; index < selection.rangeCount; index += 1) {
     const range = selection.getRangeAt(index);
     if (range.collapsed) continue;
@@ -1667,6 +1723,10 @@ export function chatMarkdownClipboardPayload(
     const ancestor = range.commonAncestorContainer;
     const ancestorElement =
       ancestor.nodeType === Node.ELEMENT_NODE ? (ancestor as Element) : ancestor.parentElement;
+    if (ancestorElement?.closest(`[${COPY_SKIP_ATTRIBUTE}]`)) {
+      skipped = true;
+      continue;
+    }
     const diagramSource = ancestorElement
       ?.closest("[data-markdown-mermaid]")
       ?.getAttribute("data-markdown-copy");
@@ -1699,6 +1759,7 @@ export function chatMarkdownClipboardPayload(
     texts.push(text);
     htmls.push(sanitizedHtmlFrom(container));
   }
-  if (texts.length === 0) return null;
+  // A selection made only of table chrome is claimed empty so native copy cannot leak it.
+  if (texts.length === 0) return skipped ? { text: "", html: "" } : null;
   return { text: texts.join("\n\n"), html: htmls.join("") };
 }
