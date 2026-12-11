@@ -1,22 +1,38 @@
 import { useRef, useState } from "react";
 import { observeResize } from "../../lib/observeResize";
 
-function measureComposerMultilinePrompt(body: HTMLElement): boolean | null {
-  const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
-  if (!editor || editor.clientWidth === 0) return null;
+function contentWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return (
+    element.clientWidth -
+    Number.parseFloat(style.paddingLeft) -
+    Number.parseFloat(style.paddingRight)
+  );
+}
 
-  const bodyStyle = getComputedStyle(body);
-  const expandedWidth =
-    body.clientWidth -
-    Number.parseFloat(bodyStyle.paddingLeft) -
-    Number.parseFloat(bodyStyle.paddingRight);
-  const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight);
-  const range = document.createRange();
-  range.selectNodeContents(editor);
-  const bounds = range.getBoundingClientRect();
-
-  // Measure against expanded width to prevent inline actions oscillating collapse.
-  return bounds.height > lineHeight + 1 || bounds.width > expandedWidth + 1;
+/** The prompt's width laid out on one line: each wrapped line's width, summed. */
+function unwrappedPromptWidth(editor: HTMLElement): number {
+  const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight) || 1;
+  const editorTop = editor.getBoundingClientRect().top;
+  let total = 0;
+  for (const block of editor.children) {
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    const lines = new Map<number, { left: number; right: number }>();
+    for (const rect of range.getClientRects()) {
+      if (rect.width === 0) continue;
+      const line = Math.floor((rect.top + rect.height / 2 - editorTop) / lineHeight);
+      const extent = lines.get(line);
+      if (extent) {
+        extent.left = Math.min(extent.left, rect.left);
+        extent.right = Math.max(extent.right, rect.right);
+      } else {
+        lines.set(line, { left: rect.left, right: rect.right });
+      }
+    }
+    for (const { left, right } of lines.values()) total += right - left;
+  }
+  return total;
 }
 
 /** Whether the prompt wraps, and the ref callback that measures it on the composer body. */
@@ -28,6 +44,10 @@ export function useComposerMultilinePrompt(): readonly [
   const measuredMultiline = useRef(false);
   const observeBody = (body: HTMLElement | null) => {
     if (!body) return;
+    const surface = body.closest<HTMLElement>('[data-chat-composer-surface="true"]') ?? body;
+    // A layout may widen the editor once multiline, so the prompt is compared with the width it
+    // had while single-line, kept as a gap to the surface so resizing still moves it.
+    let singleLineGap: number | null = null;
     // Measuring reads layout, so one measurement per frame runs after all of the frame's DOM
     // writes instead of forcing a layout after each mutation.
     let frame: number | null = null;
@@ -35,8 +55,15 @@ export function useComposerMultilinePrompt(): readonly [
       if (frame !== null) return;
       frame = requestAnimationFrame(() => {
         frame = null;
-        const next = measureComposerMultilinePrompt(body);
-        if (next === null || next === measuredMultiline.current) return;
+        const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
+        const editorWidth = editor ? contentWidth(editor) : 0;
+        if (!editor || editorWidth <= 0) return;
+        if (!measuredMultiline.current || singleLineGap === null) {
+          singleLineGap = surface.clientWidth - editorWidth;
+        }
+        const singleLineWidth = surface.clientWidth - singleLineGap;
+        const next = unwrappedPromptWidth(editor) > singleLineWidth + 1;
+        if (next === measuredMultiline.current) return;
         measuredMultiline.current = next;
         setIsMultiline(next);
       });
