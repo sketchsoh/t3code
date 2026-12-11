@@ -3496,7 +3496,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     panelAnimationsActive,
     panelAnimationDurationMs,
   );
-  useComposerMultilineMorph(composerMainSurfaceRef, isComposerMultiline);
+  useComposerMultilineMorph(composerMainSurfaceRef);
   const restingHiddenBlockCount = showInlineRestingControls
     ? restingControlsHiddenBlockCount
     : composerControlsCollapsed
