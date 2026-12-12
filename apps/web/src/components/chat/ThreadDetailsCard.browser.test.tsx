@@ -1,3 +1,4 @@
+import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { StrictMode } from "react";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
@@ -112,4 +113,29 @@ it("reopens after a normal close", async () => {
   await expect.element(page.getByText("Details for thread-b")).not.toBeInTheDocument();
   await setOpen(true);
   await expect.element(page.getByText("Details for thread-b")).toBeVisible();
+});
+
+it("keeps the main rail docked when a thread pop-out closes", async () => {
+  using stack = new DisposableStack();
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  stack.defer(() => frame.remove());
+  const child = frame.contentWindow!;
+  using main = setup();
+  using popup = setup();
+  await using _host = await render(<Card threadRef={threadB} inline fixture={main} />);
+  const root = document.documentElement;
+  expect(root.dataset.forkRailActive).toBe("true");
+  const width = root.style.getPropertyValue("--fork-rail-width");
+  expect(width).not.toBe("");
+  {
+    await using _popout = await render(
+      <OwnerWindowContext value={child}>
+        <Card threadRef={{ ...threadB, threadId: ThreadId.make("popup") }} inline fixture={popup} />
+      </OwnerWindowContext>,
+    );
+    expect(child.document.documentElement.dataset.forkRailActive).toBe("true");
+  }
+  expect(child.document.documentElement.dataset.forkRailActive).toBeUndefined();
+  expect(root.dataset.forkRailActive).toBe("true");
+  expect(root.style.getPropertyValue("--fork-rail-width")).toBe(width);
 });

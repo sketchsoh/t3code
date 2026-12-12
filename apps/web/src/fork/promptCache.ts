@@ -57,6 +57,7 @@ export interface PromptCacheSummary {
   readonly avgSpeedTokPerSec: number | null;
   readonly activeTurnStartedAtMs: number | null;
   readonly activeTurnOutputTokens: number;
+  readonly activeWaits: readonly ToolWait[];
 }
 
 export type ContextItemCategory =
@@ -148,6 +149,25 @@ export function formatTtlRemaining(remainingMs: number): string {
     return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
   }
   return `${Math.round(totalSec / 60)}m`;
+}
+
+type ToolWait = { start: number; end: number };
+
+// Intersect waits with the turn and subtract the union, since parallel tools overlap.
+export function generationTimeMs(start: number, end: number, waits: readonly ToolWait[]) {
+  let cursor = start;
+  let elapsed = 0;
+  for (const wait of waits) {
+    if (wait.start >= end) break;
+    if (wait.end <= cursor) continue;
+    elapsed += Math.max(0, wait.start - cursor);
+    cursor = Math.max(cursor, wait.end);
+  }
+  return elapsed + Math.max(0, end - cursor);
+}
+
+export function turnOutputRate(tokens: number, elapsedMs: number | null) {
+  return elapsedMs !== null && elapsedMs > 0 && tokens > 0 ? (tokens * 1000) / elapsedMs : null;
 }
 
 export function formatTokPerSec(speed: number | null): string {
@@ -254,26 +274,36 @@ export function computePromptCacheSummary(
   }
 
   const compactedRunIds = new Set<string>();
-  const toolMsByRunId = new Map<string, number>();
+  const waitsByTurn = new Map<string, ToolWait[]>();
+  const waitsByRun = new Map<string, ToolWait[]>();
+  let activeWaits: ToolWait[] = [];
+
   for (const item of thread.turnItems) {
     if (item.type === "compaction" && item.runId !== null) {
       compactedRunIds.add(item.runId);
     }
     if (
-      item.runId !== null &&
-      (item.type === "command_execution" ||
-        item.type === "dynamic_tool" ||
-        item.type === "file_change" ||
-        item.type === "file_search" ||
-        item.type === "web_search" ||
-        item.type === "subagent")
-    ) {
-      const s = toEpochMs(item.startedAt);
-      const e = toEpochMs(item.completedAt ?? item.updatedAt);
-      if (s !== null && e !== null && e > s) {
-        toolMsByRunId.set(item.runId, (toolMsByRunId.get(item.runId) ?? 0) + (e - s));
-      }
-    }
+      item.type !== "command_execution" &&
+      item.type !== "dynamic_tool" &&
+      item.type !== "file_change" &&
+      item.type !== "file_search" &&
+      item.type !== "web_search" &&
+      item.type !== "approval_request" &&
+      item.type !== "user_input_request"
+    )
+      continue;
+    const start = toEpochMs(item.startedAt);
+    const end =
+      toEpochMs(item.completedAt) ??
+      (item.status === "running" || item.status === "waiting"
+        ? Infinity
+        : toEpochMs(item.updatedAt));
+    const id = item.providerTurnId ?? item.runId;
+    if (start === null || end === null || start >= end || !id) continue;
+    const map = item.providerTurnId ? waitsByTurn : waitsByRun;
+    const waits = map.get(id) ?? [];
+    waits.push({ start, end });
+    map.set(id, waits);
   }
 
   let turnIndex = 0;
@@ -310,27 +340,22 @@ export function computePromptCacheSummary(
     cumulativeOutput += Math.max(0, turnOut);
     cumulativeReasoning += Math.max(0, turnReason);
 
-    const turnRunIdForSpeed =
+    const turnRunId =
       turn.runAttemptId !== null ? attemptToRunId.get(turn.runAttemptId) : undefined;
-    const toolWaitMs =
-      turnRunIdForSpeed !== undefined ? (toolMsByRunId.get(turnRunIdForSpeed) ?? 0) : 0;
-    const genDurationMs =
-      durationMs !== null ? Math.max(250, durationMs - Math.min(durationMs * 0.85, toolWaitMs)) : null;
-
-    const effectiveOutForSpeed =
-      turnOut > 0
-        ? turnReason > turnOut
-          ? turnOut + turnReason
-          : turnOut
-        : turnReason;
-    const tokensPerSec =
-      genDurationMs !== null && effectiveOutForSpeed > 0
-        ? effectiveOutForSpeed / (genDurationMs / 1000)
+    const waits = [
+      ...(waitsByTurn.get(turn.id) ?? []),
+      ...(turnRunId ? (waitsByRun.get(turnRunId) ?? []) : []),
+    ].sort((a, b) => a.start - b.start);
+    if (turn === turns.at(-1) && completedAtMs === null) activeWaits = waits;
+    const generationMs =
+      durationMs !== null && completedAtMs !== null
+        ? generationTimeMs(startedAtMs, completedAtMs, waits)
         : null;
-    if (tokensPerSec !== null && genDurationMs !== null) {
+    const tokensPerSec = agg?.localCommand ? null : turnOutputRate(turnOut, generationMs);
+    if (tokensPerSec !== null && generationMs !== null) {
       lastSpeedTokPerSec = tokensPerSec;
-      speedTotalOut += effectiveOutForSpeed;
-      speedTotalSec += genDurationMs / 1000;
+      speedTotalOut += turnOut;
+      speedTotalSec += generationMs / 1000;
     }
 
     const hitRatio =
@@ -347,14 +372,11 @@ export function computePromptCacheSummary(
     let cause: CacheMissCause | null = null;
     let recachedTokens = 0;
 
-    const turnRunId =
-      turn.runAttemptId !== null ? attemptToRunId.get(turn.runAttemptId) : undefined;
     const hadCompaction = turnRunId !== undefined && compactedRunIds.has(turnRunId);
 
     if (prevPrefixTokens !== null && inputTokens !== null && prevPrefixTokens >= 2000) {
       const growth = Math.max(0, inputTokens - prevPrefixTokens);
-      const excessWrite =
-        cacheCreation !== null ? Math.max(0, cacheCreation - growth) : null;
+      const excessWrite = cacheCreation !== null ? Math.max(0, cacheCreation - growth) : null;
       const missThreshold = Math.max(2000, prevPrefixTokens * 0.05);
 
       const flaggedByWrite = excessWrite !== null && excessWrite >= missThreshold;
@@ -427,35 +449,19 @@ export function computePromptCacheSummary(
     if (snapMs !== null) lastWarmUntilMs = snapMs + carriedTtlMs;
   }
 
-  // Detect live active turn for real-time tok/s
-  const latestTurn = points.at(-1) ?? null;
-  let activeTurnStartedAtMs: number | null = null;
-  let activeTurnOutputTokens = 0;
-  if (latestTurn && latestTurn.completedAtMs === null && latestTurn.startedAtMs > 0) {
-    activeTurnStartedAtMs = latestTurn.startedAtMs;
-    const wireOut = (latestTurn.outputTokens ?? 0) + (latestTurn.reasoningTokens ?? 0);
-    if (wireOut > 0) {
-      activeTurnOutputTokens = wireOut;
-    } else {
-      // Count streaming output chars across assistant text, reasoning, and tool call inputs in the active turn
-      let streamChars = 0;
-      for (let i = thread.turnItems.length - 1; i >= 0; i -= 1) {
-        const item = thread.turnItems[i];
-        if (!item) continue;
-        if (item.type === "user_message") break;
-        if (item.type === "assistant_message" || item.type === "reasoning") {
-          streamChars += item.text.length;
-        } else if (item.type === "command_execution") {
-          streamChars += item.input.length;
-        } else if (item.type === "dynamic_tool") {
-          streamChars += safeJsonLength(item.input);
-        } else if (item.type === "file_change") {
-          streamChars += (item.diffStr?.length ?? 0) + (item.newStr?.length ?? 0);
-        }
-      }
-      activeTurnOutputTokens = Math.round(streamChars / 3.8);
-    }
-  }
+  const latestTurn = points.at(-1);
+  const aggregate = turns.at(-1)?.turnTokenUsage;
+  const activeTurnStartedAtMs =
+    latestTurn && latestTurn.completedAtMs === null && latestTurn.startedAtMs > 0
+      ? latestTurn.startedAtMs
+      : null;
+  const activeTurnOutputTokens =
+    activeTurnStartedAtMs &&
+    aggregate &&
+    !aggregate.localCommand &&
+    aggregate.usageStatus !== "unavailable"
+      ? (aggregate.outputTokens ?? 0)
+      : 0;
 
   const cumulativeReply =
     cumulativeOutput >= cumulativeReasoning
@@ -487,6 +493,7 @@ export function computePromptCacheSummary(
     avgSpeedTokPerSec: speedTotalSec > 0 ? speedTotalOut / speedTotalSec : null,
     activeTurnStartedAtMs,
     activeTurnOutputTokens,
+    activeWaits,
   };
 }
 
@@ -496,9 +503,7 @@ export function computeExactContextBreakdown(
 ): ExactContextBreakdown {
   const totalTokens = Math.max(0, contextWindow.usedTokens);
   const maxTokens =
-    contextWindow.maxTokens != null && contextWindow.maxTokens > 0
-      ? contextWindow.maxTokens
-      : null;
+    contextWindow.maxTokens != null && contextWindow.maxTokens > 0 ? contextWindow.maxTokens : null;
   const freeTokens = maxTokens !== null ? Math.max(0, maxTokens - totalTokens) : 0;
 
   const turns = keptProviderTurns(thread);
@@ -739,11 +744,10 @@ export function computeExactContextBreakdown(
 
   // Turn #1 inputTokens minus the first user message gives the provider-measured system+schemas baseline
   const firstTurn = turns[0] ?? null;
-  const firstTurnIn = firstTurn?.tokenUsage?.inputTokens ?? firstTurn?.turnTokenUsage?.inputTokens ?? null;
+  const firstTurnIn =
+    firstTurn?.tokenUsage?.inputTokens ?? firstTurn?.turnTokenUsage?.inputTokens ?? null;
   const turn1BaselineTokens =
-    firstTurnIn !== null && firstTurnIn > 0
-      ? Math.max(0, firstTurnIn - firstUserTokens)
-      : null;
+    firstTurnIn !== null && firstTurnIn > 0 ? Math.max(0, firstTurnIn - firstUserTokens) : null;
 
   const rawConversationEst = rawUserEst + rawAssistantEst + rawReasoningEst;
   const rawActiveContentEst = rawConversationEst + rawToolsEst;
@@ -770,7 +774,10 @@ export function computeExactContextBreakdown(
       if (unexplained > 0) {
         // Weight unexplained tokens toward tools (which have outputOmitted on the wire) vs conversation/images
         const toolWeight = Math.max(1, toolCalls * 3 + rawToolsEst / 100);
-        const convWeight = Math.max(1, (userMessages + assistantMessages) * 2 + rawConversationEst / 100);
+        const convWeight = Math.max(
+          1,
+          (userMessages + assistantMessages) * 2 + rawConversationEst / 100,
+        );
         const toolShare = toolCalls > 0 ? toolWeight / (toolWeight + convWeight) : 0.15;
         toolsTokens = rawToolsEst + Math.round(unexplained * toolShare);
         conversationTokens = Math.max(0, totalTokens - instructionsTokens - toolsTokens);
@@ -781,7 +788,9 @@ export function computeExactContextBreakdown(
     } else {
       // Over-estimated chars (e.g. dense code): scale proportionally while keeping baseline if valid
       const base =
-        turn1BaselineTokens !== null ? Math.min(turn1BaselineTokens, Math.round(totalTokens * 0.6)) : 0;
+        turn1BaselineTokens !== null
+          ? Math.min(turn1BaselineTokens, Math.round(totalTokens * 0.6))
+          : 0;
       const budget = Math.max(0, totalTokens - base);
       const scale = rawActiveContentEst > 0 ? budget / rawActiveContentEst : 0;
       instructionsTokens = base;

@@ -1,3 +1,4 @@
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useGT } from "gt-react";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
@@ -50,7 +51,8 @@ export function ThreadDetailsCard({
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
-  const ownerDocument = useOwnerWindow().document;
+  const ownerWindow = useOwnerWindow();
+  const ownerDocument = ownerWindow.document;
   const detailsArea = workspaceAreaProps("details", 3, gt`Thread details`);
   const canvas = useChatCanvas();
   const preferredPlacement = canvas?.preferredDetailsCard ?? null;
@@ -135,17 +137,7 @@ export function ThreadDetailsCard({
     threadId,
   ]);
   const { dockedDetailsRail, detailsRailWidth, detailsRailOpen } = useForkSettings();
-  const [isWideViewport, setIsWideViewport] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia("(min-width: 1680px)").matches : false,
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks viewport width media query so wide screens keep Details beside Right Panel
-  useLayoutEffect(() => {
-    const mq = window.matchMedia("(min-width: 1680px)");
-    const onChange = () => setIsWideViewport(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
+  const isWideViewport = useMediaQuery("(min-width: 1680px)");
   const railDockable = Boolean(
     dockedDetailsRail && (placement || isWideViewport) && (!rightPanelOpen || isWideViewport),
   );
@@ -153,9 +145,9 @@ export function ThreadDetailsCard({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes rail availability so the header toggle drives the docked rail
   useLayoutEffect(() => {
-    setForkRailDockable(railDockable);
-    return () => setForkRailDockable(false);
-  }, [railDockable]);
+    setForkRailDockable(ownerDocument, railDockable);
+    return () => setForkRailDockable(ownerDocument, false);
+  }, [ownerDocument, railDockable]);
 
   // The rail slides in and out with T3's panel animation setting when it opens or closes while it can
   // dock (toggle or right panel), never on mount, so switching threads does not replay it.
@@ -169,9 +161,10 @@ export function ThreadDetailsCard({
     setPreviousShowDockedRail(showDockedRail);
     const animated =
       typeof window !== "undefined" &&
-      document.querySelector("[data-panel-animations]")?.getAttribute("data-panel-animations") ===
-        "true" &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      ownerDocument
+        .querySelector("[data-panel-animations]")
+        ?.getAttribute("data-panel-animations") === "true" &&
+      !ownerWindow.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setRailTransition(
       animated ? { id: (railTransition?.id ?? 0) + 1, opening: showDockedRail } : null,
     );
@@ -180,40 +173,42 @@ export function ThreadDetailsCard({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flags the root so CSS runs the enter or exit slide on T3's panel animation clock, then ends the exit
   useLayoutEffect(() => {
     if (!railTransition) return;
-    const root = document.documentElement;
-    const host = document.querySelector<HTMLElement>("[data-panel-animations]");
+    const root = ownerDocument.documentElement;
+    const host = ownerDocument.querySelector<HTMLElement>("[data-panel-animations]");
     const durationMs =
       Number.parseFloat(
-        host ? getComputedStyle(host).getPropertyValue("--panel-animation-duration") : "",
+        host
+          ? ownerWindow.getComputedStyle(host).getPropertyValue("--panel-animation-duration")
+          : "",
       ) || 200;
-    const flag = railTransition.opening ? "forkRailOpening" : "forkRailClosing";
-    root.dataset[flag] = "true";
-    const timer = window.setTimeout(() => {
-      delete root.dataset[flag];
+    const flag = railTransition.opening ? "data-fork-rail-opening" : "data-fork-rail-closing";
+    root.setAttribute(flag, "true");
+    const timer = ownerWindow.setTimeout(() => {
+      root.removeAttribute(flag);
       setClosingRail(false);
     }, durationMs);
     return () => {
-      window.clearTimeout(timer);
-      delete root.dataset[flag];
+      ownerWindow.clearTimeout(timer);
+      root.removeAttribute(flag);
     };
-  }, [railTransition]);
+  }, [ownerWindow, ownerDocument, railTransition]);
   const renderDockedRail = showDockedRail || closingRail;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs root CSS dataset and rail width so workspace reserves space beside the docked rail
   useLayoutEffect(() => {
-    const root = document.documentElement;
+    const root = ownerDocument.documentElement;
     if (renderDockedRail) {
-      root.dataset.forkRailActive = "true";
+      root.setAttribute("data-fork-rail-active", "true");
       root.style.setProperty("--fork-rail-width", `${detailsRailWidth}px`);
     } else {
-      delete root.dataset.forkRailActive;
+      root.removeAttribute("data-fork-rail-active");
       root.style.removeProperty("--fork-rail-width");
     }
     return () => {
-      delete root.dataset.forkRailActive;
+      root.removeAttribute("data-fork-rail-active");
       root.style.removeProperty("--fork-rail-width");
     };
-  }, [renderDockedRail, detailsRailWidth]);
+  }, [ownerDocument, renderDockedRail, detailsRailWidth]);
 
   const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -223,7 +218,7 @@ export function ThreadDetailsCard({
     const startX = event.clientX;
     const startWidth = detailsRailWidth;
     let latestWidth = startWidth;
-    document.documentElement.dataset.forkRailResizing = "true";
+    ownerDocument.documentElement.setAttribute("data-fork-rail-resizing", "true");
 
     const onMove = (moveEvent: PointerEvent) => {
       const next = Math.max(
@@ -232,11 +227,11 @@ export function ThreadDetailsCard({
       );
       if (next !== latestWidth) {
         latestWidth = next;
-        document.documentElement.style.setProperty("--fork-rail-width", `${next}px`);
+        ownerDocument.documentElement.style.setProperty("--fork-rail-width", `${next}px`);
       }
     };
     const onUp = () => {
-      delete document.documentElement.dataset.forkRailResizing;
+      ownerDocument.documentElement.removeAttribute("data-fork-rail-resizing");
       target.removeEventListener("pointermove", onMove);
       target.removeEventListener("pointerup", onUp);
       target.removeEventListener("pointercancel", onUp);

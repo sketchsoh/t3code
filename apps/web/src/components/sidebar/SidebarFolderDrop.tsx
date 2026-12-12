@@ -1,3 +1,4 @@
+import { moveSidebarSpace } from "../../fork/sidebar/spaceNavigation";
 import {
   DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION,
   DesktopAppActivationPlatform,
@@ -97,7 +98,26 @@ export function SidebarFolderDrop(props: { children: ReactNode }) {
 
   return (
     <div
+      data-sidebar-spaces=""
       className="relative flex min-h-0 flex-1 flex-col"
+      onMouseDownCapture={(event) => {
+        if (
+          (event.button === 3 || event.button === 4) &&
+          event.currentTarget.contains(event.target as Node) &&
+          event.currentTarget.querySelector("[data-sidebar-space]")
+        )
+          event.preventDefault();
+      }}
+      onMouseUpCapture={(event) => {
+        if (
+          (event.button !== 3 && event.button !== 4) ||
+          !event.currentTarget.contains(event.target as Node) ||
+          !event.currentTarget.querySelector("[data-sidebar-space]")
+        )
+          return;
+        event.preventDefault();
+        moveSidebarSpace(event.currentTarget, event.button === 3 ? "back" : "forward");
+      }}
       onDragEnter={onDragOver}
       onDragOver={onDragOver}
       onDragLeave={(event) => {

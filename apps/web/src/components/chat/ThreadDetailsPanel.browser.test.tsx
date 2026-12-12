@@ -314,62 +314,68 @@ function Panel({
   const scriptResult = async () => ({ ok: true }) as never;
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
-      <ChatCanvasContext
-        value={{
-          container,
-          lane: { padding: 48, minChatWidth: 640 },
-          layout: resolveChatCanvasLayout({ container, preview: null }),
-          previewKey: null,
-          measureDetailsCard: noop,
-          detailsCardTopInset: 0,
-          preferredDetailsCard: placement,
-          detailsCardPlacement: placement,
+    <ChatCanvasContext
+      value={{
+        container,
+        lane: { padding: 48, minChatWidth: 640 },
+        layout: resolveChatCanvasLayout({ container, preview: null }),
+        previewKey: null,
+        measureDetailsCard: noop,
+        detailsCardTopInset: 0,
+        preferredDetailsCard: placement,
+        detailsCardPlacement: placement,
+      }}
+    >
+      <ThreadDetailsPanel
+        anchor={fixture.anchor}
+        handle={fixture.handle}
+        environmentId={threadRef.environmentId}
+        threadId={threadRef.threadId}
+        projectId={ProjectId.make("project")}
+        {...(draftId ? { draftId } : {})}
+        composerDraftTarget={draftId ?? threadRef}
+        worktreePath={
+          worktreePath !== undefined
+            ? worktreePath
+            : draftEnvMode === undefined
+              ? state.folder
+              : null
+        }
+        isServerThread={draftEnvMode === undefined}
+        activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
+        activeProjectScripts={withScripts ? [] : undefined}
+        preferredScriptId={null}
+        keybindings={[]}
+        availableEditors={[]}
+        showOpenInPicker={false}
+        openInShortcutEnabled={false}
+        gitCwd={state.folder}
+        workspaceMutationId={null}
+        isGitRepo={isGitRepo}
+        offersWorkspaceModes={offersWorkspaceModes}
+        forceNewWorktree={forceNewWorktree}
+        envLocked={draftEnvMode === undefined}
+        availableEnvironments={onMachines ? machines : []}
+        {...(onMachines ? { onEnvironmentChange: noop } : {})}
+        onEnvModeChange={noop}
+        envMode={draftEnvMode ?? "local"}
+        startFromOrigin={false}
+        onStartFromOriginChange={noop}
+        onComposerFocusRequest={noop}
+        onRunProjectScript={noop}
+        onAddProjectScript={scriptResult}
+        onUpdateProjectScript={scriptResult}
+        onDeleteProjectScript={scriptResult}
+        usage={{
+          providerInstanceId: null,
+          model: null,
+          providers: [],
+          sources: [],
+          contextWindow: null,
         }}
-      >
-        <ThreadDetailsPanel
-          anchor={fixture.anchor}
-          handle={fixture.handle}
-          environmentId={threadRef.environmentId}
-          threadId={threadRef.threadId}
-          projectId={ProjectId.make("project")}
-          {...(draftId ? { draftId } : {})}
-          composerDraftTarget={draftId ?? threadRef}
-          worktreePath={
-            worktreePath !== undefined
-              ? worktreePath
-              : draftEnvMode === undefined
-                ? state.folder
-                : null
-          }
-          isServerThread={draftEnvMode === undefined}
-          activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
-          activeProjectScripts={withScripts ? [] : undefined}
-          preferredScriptId={null}
-          keybindings={[]}
-          availableEditors={[]}
-          showOpenInPicker={false}
-          openInShortcutEnabled={false}
-          gitCwd={state.folder}
-          workspaceMutationId={null}
-          isGitRepo={isGitRepo}
-          offersWorkspaceModes={offersWorkspaceModes}
-          forceNewWorktree={forceNewWorktree}
-          envLocked={draftEnvMode === undefined}
-          availableEnvironments={onMachines ? machines : []}
-          {...(onMachines ? { onEnvironmentChange: noop } : {})}
-          onEnvModeChange={noop}
-          envMode={draftEnvMode ?? "local"}
-          startFromOrigin={false}
-          onStartFromOriginChange={noop}
-          onComposerFocusRequest={noop}
-          onRunProjectScript={noop}
-          onAddProjectScript={scriptResult}
-          onUpdateProjectScript={scriptResult}
-          onDeleteProjectScript={scriptResult}
-          usage={{} as never}
-          taskList={null}
-        />
-      </ChatCanvasContext>
+        taskList={null}
+      />
+    </ChatCanvasContext>
     </RegistryContext.Provider>
   );
 }
