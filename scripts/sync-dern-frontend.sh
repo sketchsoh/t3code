@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Syncs Dern's custom T3 Code frontend branch with the installed T3 Code nightly.
 #
-# On a new nightly it rebases the fork onto that nightly's tag, typechecks, builds into a temporary
-# folder, and only then swaps the build into apps/web/dist. If the rebase conflicts or the typecheck or
+# On a new nightly it reuses a verified workflow build when available. Otherwise it rebases the fork,
+# typechecks, and builds in a temporary folder before updating apps/web/dist. If the rebase conflicts or the typecheck or
 # build fails, dist gets the stock frontend from the installed app instead, so the UI always matches its
 # server; the fork build comes back on the next run that succeeds (or with --force after a fix).
 # It also republishes the One Dark Glass theme with `t3 theme set`, and with --sync-mac does the same on
@@ -133,11 +133,6 @@ if [[ "$FORCE" -eq 0 && -f "$DIST_DIR/index.html" && "$(stamp_field tag)" == "$T
     sync_mac
     exit 0
   fi
-  if [[ "$(cat "$STATE_DIR/failed-tag" 2>/dev/null)" == "$TAG" ]]; then
-    echo "Stock frontend in use for $TAG after a failed build; run with --force to retry."
-    sync_mac
-    exit 0
-  fi
 fi
 
 cd "$REPO_DIR"
@@ -153,28 +148,70 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
-git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG" --no-fix-thread
 git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || echo "warning: could not fetch origin/$BRANCH" >&2
 REMOTE_SHA="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
 git checkout -q "$BRANCH"
-OLD_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
 
-if ! git rebase -q "$TAG"; then
-  git rebase --abort || true
-  fall_back "rebase onto $TAG had conflicts"
+build_frontend() {
+  git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG" --no-fix-thread
+  local OLD_LOCK_HASH NEW_LOCK_HASH
+  OLD_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
+
+  if ! git rebase -q "$TAG"; then
+    git rebase --abort || true
+    fall_back "rebase onto $TAG had conflicts"
+  fi
+
+  NEW_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
+  if [[ ! -d node_modules || "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ]]; then
+    vp i || fall_back "dependency install failed"
+  fi
+
+  (cd apps/web && npx effect-tsgo tsrs --noEmit -p tsconfig.json) >"$TMP_ROOT/typecheck.log" 2>&1 \
+    || { tail -n 30 "$TMP_ROOT/typecheck.log" >&2; fall_back "typecheck failed"; }
+
+  (cd apps/web && vp build --outDir "$TMP_ROOT/dist" --emptyOutDir) >"$TMP_ROOT/build.log" 2>&1 \
+    || { tail -n 30 "$TMP_ROOT/build.log" >&2; fall_back "build failed"; }
+  [[ -f "$TMP_ROOT/dist/index.html" ]] || fall_back "build produced no index.html"
+}
+
+use_prepared() {
+  local entry tree receipt tag base commit digest actual
+  while IFS= read -r -d '' entry; do
+    [[ "$entry" == "worktree "* ]] || continue
+    tree=${entry#worktree }
+    [[ -f "$tree/.git" ]] || continue
+    receipt="$(git -C "$tree" rev-parse --absolute-git-dir)/dern-frontend-ready" || continue
+    [[ -f "$receipt" ]] || continue
+    read -r tag base commit digest < "$receipt" || continue
+    [[ "$tag" == "$TAG" && "$base" == "$(git rev-parse HEAD)" && "$commit" =~ ^[0-9a-f]{40}$ ]] || continue
+    [[ "$(git -C "$tree" rev-parse HEAD)" == "$commit" ]] || continue
+    git merge-base --is-ancestor "refs/tags/$TAG" "$commit" || continue
+    [[ -f "$tree/apps/web/dist/index.html" ]] || continue
+    rsync -a --delete "$tree/apps/web/dist/" "$TMP_ROOT/dist/" || continue
+    actual=$(tar -C "$TMP_ROOT/dist" --sort=name --mtime=@0 --owner=0 --group=0 -cf - . | sha256sum) || continue
+    [[ "${actual%% *}" == "$digest" ]] || continue
+    if [[ "$(git branch --show-current)" != "$BRANCH" || "$(git rev-parse HEAD)" != "$base" || -n "$(git status --porcelain)" ]]; then
+      echo "Checkout changed during frontend preparation; stopping." >&2
+      exit 1
+    fi
+    git reset --keep "$commit" || { echo "Could not adopt prepared frontend." >&2; exit 1; }
+    rm -f "$TMP_ROOT/dist/.dern-prepared"
+    echo "Using prepared frontend for $TAG at $commit."
+    return 0
+  done < <(git worktree list --porcelain -z)
+  return 1
+}
+
+if [[ "$FORCE" -eq 1 ]] || ! use_prepared; then
+  if [[ "$FORCE" -eq 0 && -f "$DIST_DIR/index.html" && "$(stamp_field tag)" == "$TAG" &&
+        "$(cat "$STATE_DIR/failed-tag" 2>/dev/null)" == "$TAG" ]]; then
+    echo "Stock frontend in use for $TAG after a failed build; run with --force to retry."
+    sync_mac
+    exit 0
+  fi
+  build_frontend
 fi
-
-NEW_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
-if [[ ! -d node_modules || "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ]]; then
-  vp i || fall_back "dependency install failed"
-fi
-
-(cd apps/web && npx effect-tsgo tsrs --noEmit -p tsconfig.json) >"$TMP_ROOT/typecheck.log" 2>&1 \
-  || { tail -n 30 "$TMP_ROOT/typecheck.log" >&2; fall_back "typecheck failed"; }
-
-(cd apps/web && vp build --outDir "$TMP_ROOT/dist" --emptyOutDir) >"$TMP_ROOT/build.log" 2>&1 \
-  || { tail -n 30 "$TMP_ROOT/build.log" >&2; fall_back "build failed"; }
-[[ -f "$TMP_ROOT/dist/index.html" ]] || fall_back "build produced no index.html"
 
 printf 'tag=%s\nkind=fork\ncommit=%s\n' "$TAG" "$(git rev-parse --short HEAD)" > "$TMP_ROOT/dist/$STAMP_NAME"
 rsync -a --delete-after "$TMP_ROOT/dist/" "$DIST_DIR/"
