@@ -7,6 +7,7 @@ import "./index.css";
 
 import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import { applyForkSettingsToDocument } from "./fork/forkSettings";
+import { installMiddleScroll } from "./fork/middleScroll";
 import { installThreadScrollbarAutoHide } from "./fork/threadScrollbar";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 import { isElectron } from "./env";
@@ -18,6 +19,8 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 applyForkSettingsToDocument();
+const uninstallMiddleScroll = installMiddleScroll(window);
+import.meta.hot?.dispose(uninstallMiddleScroll);
 const uninstallThreadScrollbarAutoHide = installThreadScrollbarAutoHide();
 import.meta.hot?.dispose(uninstallThreadScrollbarAutoHide);
 

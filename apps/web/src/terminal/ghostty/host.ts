@@ -1,3 +1,4 @@
+import { startMiddleScroll } from "../../fork/middleScroll";
 import type { GhosttyHost } from "@t3tools/terminal-ghostty/host";
 import { getLocale, getMessages, type M, mSource, msg, onLocaleChange } from "gt-react";
 
@@ -36,6 +37,7 @@ export const webGhosttyHost: GhosttyHost = {
     loadedLabels?.locale === getLocale() ? loadedLabels.labels : terminalLabels(mSource),
   subscribeLabels,
   selectionMultiClickIntervalMs: SELECTION_MULTI_CLICK_INTERVAL_MS,
+  startMiddleScroll,
   primaryPasteEnabled: () => window.desktopBridge?.getPrimaryPasteEnabled?.() !== false,
   isPressMove,
 };
