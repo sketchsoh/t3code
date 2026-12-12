@@ -106,77 +106,6 @@ export function attachTimelineViewport(
       return;
     emit({ source: "wheel", direction: event.deltaY < 0 ? "up" : "down" });
   };
-  let stopMiddleScroll: (() => void) | undefined;
-  const handleMiddlePress = (event: MouseEvent) => {
-    if (
-      event.button !== 1 ||
-      event.defaultPrevented ||
-      eventPathContainsSelector(
-        event,
-        `a, [role="link"], ${SPACE_ACTIVATED_SELECTOR}, ${TYPE_TO_FOCUS_EDITABLE_SELECTOR}`,
-      ) ||
-      !isTimelineScrollTarget(event.target, scrollNode, -1) ||
-      !isTimelineScrollTarget(event.target, scrollNode, 1)
-    )
-      return;
-
-    event.preventDefault();
-    stopMiddleScroll?.();
-    const origin = event.clientY;
-    let speed = 0;
-    let remainder = 0;
-    let lastTime = 0;
-    let frame: number | null = null;
-    const tick = (now: number) => {
-      const distance = speed * Math.min(50, Math.max(0, now - lastTime)) + remainder;
-      lastTime = now;
-      const pixels = Math.trunc(distance);
-      remainder = distance - pixels;
-      if (pixels) {
-        const before = scrollNode.scrollTop;
-        scrollNode.scrollTop += pixels;
-        if (scrollNode.scrollTop === before) return pause();
-      }
-      frame = view.requestAnimationFrame(tick);
-    };
-    const pause = () => {
-      if (frame !== null) view.cancelAnimationFrame(frame);
-      frame = null;
-      speed = 0;
-      remainder = 0;
-    };
-    const move = (moveEvent: MouseEvent) => {
-      if (!(moveEvent.buttons & 4)) return stopMiddleScroll?.();
-      const delta = moveEvent.clientY - origin;
-      if (Math.abs(delta) <= 6) return pause();
-      if (Math.sign(speed) !== Math.sign(delta)) {
-        emit({ source: "wheel", direction: delta < 0 ? "up" : "down" });
-      }
-      speed = Math.sign(delta) * Math.min(3, (Math.abs(delta) - 6) / 100);
-      if (frame === null) {
-        lastTime = view.performance.now();
-        frame = view.requestAnimationFrame(tick);
-      }
-    };
-    const controller = new AbortController();
-    const options = { capture: true, signal: controller.signal };
-    const stop = () => {
-      pause();
-      controller.abort();
-      stopMiddleScroll = undefined;
-    };
-    stopMiddleScroll = stop;
-    view.addEventListener("mousemove", move, options);
-    view.addEventListener(
-      "mouseup",
-      (up) => {
-        if (up.button === 1) stop();
-      },
-      options,
-    );
-    view.addEventListener("blur", stop, { signal: controller.signal });
-    view.addEventListener("pointercancel", stop, options);
-  };
   const handleTouchMove = () => emit({ source: "touch" });
   // A text selection dragged past the viewport's edge scrolls it with no wheel, key or touch
   // event, so that scroll counts while the mouse button that started the selection is held.
@@ -281,7 +210,6 @@ export function attachTimelineViewport(
   // Run before frame listeners resize rows, so an accordion cannot drag the reader to the end.
   view.addEventListener("message", handleFrameResize, true);
   scrollNode.addEventListener("scroll", handleScroll, { passive: true });
-  scrollNode.addEventListener("mousedown", handleMiddlePress);
   scrollNode.addEventListener("wheel", handleWheel, { passive: true });
   scrollNode.addEventListener("touchmove", handleTouchMove, { passive: true });
   scrollNode.addEventListener("pointerdown", handlePointerDown, { passive: true });
@@ -312,8 +240,6 @@ export function attachTimelineViewport(
       return () => followReleasedListeners.delete(listener);
     },
     dispose: () => {
-      stopMiddleScroll?.();
-      scrollNode.removeEventListener("mousedown", handleMiddlePress);
       view.removeEventListener("message", handleFrameResize, true);
       listeners.clear();
       followReleasedListeners.clear();

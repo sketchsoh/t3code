@@ -3,6 +3,7 @@ import {
   countThreadSearchOccurrences,
   findThreadSearchOccurrences,
 } from "@t3tools/shared/threadSearch";
+import { startMiddleScroll } from "../../fork/middleScroll";
 import { isMacPlatform } from "../../lib/utils";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "../../lib/selectionActions";
 import {
@@ -683,6 +684,7 @@ export class GhosttyTerminalSurface {
   private clearSelectionAfterCopy = false;
   private primedCopySelection = "";
   private wheelRemainder = 0;
+  private middleScroll?: AbortController;
   private touchScroll: {
     pointerId: number;
     startX: number;
@@ -1218,6 +1220,7 @@ export class GhosttyTerminalSurface {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.middleScroll?.abort();
     this.clearHoveredLink();
     this.stopObservingResize();
     this.stopObservingI18n();
@@ -1576,13 +1579,6 @@ export class GhosttyTerminalSurface {
       this.mouseReportingButton = button;
       this.sendMouse("press", button, event);
       this.canvas.setPointerCapture(event.pointerId);
-      return;
-    }
-    if (event.button === 1 && isMiddleClickPastePlatform()) {
-      // Keep pointerdown uncancelled so compatibility mousedown activates the split pane.
-      if (window.desktopBridge?.getPrimaryPasteEnabled?.() !== false) {
-        this.pasteTerminalSelection();
-      }
       return;
     }
     if (!isTerminalPrimaryPress(event)) return;
@@ -1970,8 +1966,34 @@ export class GhosttyTerminalSurface {
   }
 
   private readonly onMouseDown = (event: MouseEvent) => {
-    if (event.button === 0 || (event.button === 1 && isMiddleClickPastePlatform())) {
-      event.preventDefault();
+    if (event.button === 0) event.preventDefault();
+    if (event.button === 1) {
+      this.middleScroll?.abort();
+      let remainder = 0;
+      this.middleScroll = startMiddleScroll(
+        this.view,
+        event,
+        (pixels) => {
+          if (this.core.isAlternateScreen()) return false;
+          const delta = terminalWheelDeltaRows(
+            { deltaY: pixels, deltaMode: 0 },
+            this.metrics.height,
+            this.rows,
+            remainder,
+          );
+          remainder = delta.remainder;
+          return delta.rows === 0 || this.scrollViewport(delta.rows);
+        },
+        null,
+        () => {
+          if (
+            isMiddleClickPastePlatform() &&
+            window.desktopBridge?.getPrimaryPasteEnabled?.() !== false
+          ) {
+            this.pasteTerminalSelection();
+          }
+        },
+      );
     }
     this.focus();
   };
@@ -2116,7 +2138,7 @@ export class GhosttyTerminalSurface {
     this.view.removeEventListener("pointercancel", this.onWindowPointerRelease);
   }
 
-  private scrollViewport(deltaRows: number): void {
+  private scrollViewport(deltaRows: number): boolean {
     let delta = Math.trunc(deltaRows);
     const state = this.readScrollbarState();
     if (state !== null) {
@@ -2125,11 +2147,12 @@ export class GhosttyTerminalSurface {
       delta = offset - state.offset;
       this.scrollbarState = { ...state, offset };
     }
-    if (delta === 0) return;
+    if (delta === 0) return false;
     this.core.scroll(delta);
     this.forceFullRender = true;
     this.scrollbarDirty = true;
     this.requestRender();
+    return true;
   }
 
   private scrollbarToPointer(clientY: number, bounds: DOMRect): void {
