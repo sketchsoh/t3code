@@ -3,6 +3,7 @@
  * app leaves out get the defaults: a plain ResizeObserver, English labels and no monospace probe.
  */
 export interface GhosttyHost {
+  readonly startMiddleScroll?: (view: Window, press: MouseEvent, vertical: (pixels: number) => boolean, horizontal: null, click: () => void) => AbortController;
   readonly observeResize: (element: Element, callback: () => void) => () => void;
   /** Rejects proportional fonts so the grid stays aligned; true accepts any family. */
   readonly isMonospaceFamily: (family: string) => boolean;

@@ -10,6 +10,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ComposerHandleContext } from "../composerHandleContext";
+import { installMiddleScroll } from "../fork/middleScroll";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { isBrowserSurfaceFocused } from "../lib/previewFocus";
 import { moveWorkspaceFocus, startWorkspaceFocusIn } from "../lib/workspaceFocus";
@@ -109,6 +110,7 @@ function startPopoutWindow(view: Window): () => void {
     moveWorkspaceFocus(direction, undefined, view.document);
   };
   const stops = [
+    installMiddleScroll(view),
     startWorkspaceFocusIn(view.document),
     registerCommands(commands, { view }),
     registerCommands(
