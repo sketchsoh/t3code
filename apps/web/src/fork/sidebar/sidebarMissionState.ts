@@ -27,35 +27,6 @@ export function isDefaultGitBranch(branch: string | null | undefined): boolean {
   return normalized === "" || normalized === "main" || normalized === "master";
 }
 
-export function partitionSidebarFilterChips<
-  T extends { id: string; priority: number; widthEstimate: number },
->(
-  chips: readonly T[],
-  availableWidth: number,
-  overflowButtonWidth = 44,
-): { visible: readonly T[]; overflow: readonly T[] } {
-  const totalWidth = chips.reduce((sum, chip) => sum + chip.widthEstimate, 0);
-  if (totalWidth <= availableWidth) return { visible: chips, overflow: [] };
-
-  const ranked = chips
-    .map((chip, index) => ({ chip, index }))
-    .sort((a, b) => a.chip.priority - b.chip.priority);
-  const visibleIndexes = new Set<number>();
-  let remainingWidth = availableWidth - overflowButtonWidth;
-  for (const { chip, index } of ranked) {
-    if (chip.widthEstimate > remainingWidth) break;
-    visibleIndexes.add(index);
-    remainingWidth -= chip.widthEstimate;
-  }
-
-  const visible: T[] = [];
-  const overflow: T[] = [];
-  chips.forEach((chip, index) => {
-    (visibleIndexes.has(index) ? visible : overflow).push(chip);
-  });
-  return { visible, overflow };
-}
-
 export function partitionMissionMembers(members: readonly EnvironmentThreadShell[]): {
   blocked: readonly EnvironmentThreadShell[];
   running: readonly EnvironmentThreadShell[];

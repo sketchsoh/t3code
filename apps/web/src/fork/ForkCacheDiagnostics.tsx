@@ -12,6 +12,7 @@ import {
   ChevronsUpDownIcon,
   SearchIcon,
 } from "lucide-react";
+import { ContextWindowTooltip } from "../components/chat/ThreadDetailsUsage";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../components/ui/tooltip";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -367,18 +368,28 @@ export function ForkCacheDiagnostics({
       <section data-fork-cache-panel="true" className="flex flex-col text-xs">
         {/* Section 1: Context Window Breakdown (flat, strict 16px lead / 16px trailing gridlines) */}
         <div data-fork-ctx-card="true" className="flex flex-col gap-2 py-2.5">
-          <button
-            type="button"
-            onClick={() => openInspector("tools", null)}
-            className="flex items-center gap-1 px-4 text-2xs text-muted-foreground hover:text-foreground"
-          >
-            <span className="mr-auto font-semibold tracking-wider uppercase">Context window</span>
-            <span className="tabular-nums">
-              {formatShortTokens(breakdown.totalTokens)}
-              {breakdown.maxTokens ? ` / ${formatShortTokens(breakdown.maxTokens)}` : " tok"}
-            </span>
-            <ChevronRightIcon className="size-3" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  onClick={() => openInspector("tools", null)}
+                  className="flex items-center gap-1 px-4 text-2xs text-muted-foreground hover:text-foreground"
+                />
+              }
+            >
+              {" "}
+              <span className="mr-auto font-semibold tracking-wider uppercase">Context window</span>
+              <span className="tabular-nums">
+                {formatShortTokens(breakdown.totalTokens)}
+                {breakdown.maxTokens ? ` / ${formatShortTokens(breakdown.maxTokens)}` : " tok"}
+              </span>
+              <ChevronRightIcon className="size-3" />
+            </TooltipTrigger>
+            <TooltipPopup side="left" sideOffset={12}>
+              <ContextWindowTooltip usage={usage} />
+            </TooltipPopup>
+          </Tooltip>
           <div className="flex items-center pl-4">
             <button
               type="button"

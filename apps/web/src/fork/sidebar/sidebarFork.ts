@@ -2,18 +2,9 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 
 export type ThreadAttentionKind = "input" | "approval" | "error" | "plan";
 
-export type SidebarForkFilter =
-  | "all"
-  | "needs_you"
-  | "working"
-  | "prs"
-  | `env:${string}`;
-
 export type EnvHueKind = "desktop" | "mac" | "remote";
 
-export function resolveThreadAttention(
-  thread: EnvironmentThreadShell,
-): ThreadAttentionKind | null {
+export function resolveThreadAttention(thread: EnvironmentThreadShell): ThreadAttentionKind | null {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";
   }
@@ -57,33 +48,6 @@ export function resolveEnvHue(label: string | null | undefined): EnvHueKind {
   return "remote";
 }
 
-export function matchesSidebarFilter(
-  thread: EnvironmentThreadShell,
-  filter: SidebarForkFilter,
-): boolean {
-  if (filter === "all") return true;
-  if (filter === "needs_you") return resolveThreadAttention(thread) !== null;
-  if (filter === "working") return isThreadWorking(thread);
-  if (filter === "prs") return thread.pullRequests.length > 0;
-  if (filter.startsWith("env:")) {
-    return thread.environmentId === filter.slice(4);
-  }
-  return true;
-}
-
-export function countSidebarFilters(threads: readonly EnvironmentThreadShell[]) {
-  let needsYou = 0;
-  let working = 0;
-  let prs = 0;
-  for (const t of threads) {
-    if (t.archivedAt !== null || t.settledAt !== null) continue;
-    if (resolveThreadAttention(t) !== null) needsYou += 1;
-    if (isThreadWorking(t)) working += 1;
-    if (t.pullRequests.length > 0) prs += 1;
-  }
-  return { needsYou, working, prs };
-}
-
 export interface GroupDiffRollup {
   readonly additions: number;
   readonly deletions: number;
@@ -91,9 +55,7 @@ export interface GroupDiffRollup {
   readonly checksState: string | null;
 }
 
-export function summarizeGroupDiff(
-  members: readonly EnvironmentThreadShell[],
-): GroupDiffRollup {
+export function summarizeGroupDiff(members: readonly EnvironmentThreadShell[]): GroupDiffRollup {
   let additions = 0;
   let deletions = 0;
   const seenPrs = new Set<string>();
