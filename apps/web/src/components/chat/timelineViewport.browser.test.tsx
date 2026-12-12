@@ -1,10 +1,53 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { fakeTimers, render } from "../../../test/render";
 import { attachTimelineViewport } from "./timelineViewport";
 
 describe("attachTimelineViewport", () => {
+  it("scrolls while the middle button is held and leaves links alone", async () => {
+    await using screen = await render(
+      <div data-testid="timeline" style={{ height: 300, overflowY: "auto" }}>
+        <a href="#example" data-testid="link">
+          Example
+        </a>
+        <div style={{ height: 2000 }} />
+      </div>,
+      { router: false },
+    );
+    const timeline = screen.getByTestId("timeline").element() as HTMLElement;
+    const viewport = attachTimelineViewport(timeline);
+    const mouse = (type: string, clientY: number, target: Element = timeline) =>
+      target.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 1,
+          buttons: type === "mouseup" ? 0 : 4,
+          clientY,
+        }),
+      );
+    using _timers = fakeTimers();
+    expect(mouse("mousedown", 150, screen.getByTestId("link").element())).toBe(true);
+    expect(mouse("mousedown", 150)).toBe(false);
+    mouse("mousemove", 250);
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    const down = timeline.scrollTop;
+    expect(down).toBeGreaterThan(0);
+    mouse("mousemove", 50);
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    expect(timeline.scrollTop).toBeLessThan(down);
+    mouse("mousemove", 250);
+    mouse("mouseup", 250);
+    const released = timeline.scrollTop;
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    expect(timeline.scrollTop).toBe(released);
+    viewport.dispose();
+  });
+
   it("reports a scrollbar press but not a click on the scroller's empty padding", async () => {
     await using screen = await render(
       <div
