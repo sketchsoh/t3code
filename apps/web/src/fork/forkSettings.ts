@@ -1,3 +1,4 @@
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { useSyncExternalStore } from "react";
 import {
   applyWallpaperToDocument,
@@ -139,23 +140,25 @@ export function useRichTablesEnabled(): boolean {
   );
 }
 
-let railDockable = false;
+const dockableDocuments = new WeakSet<Document>();
 const railDockableListeners = new Set<() => void>();
 
 /** Whether the current thread can show the docked details rail; the header toggle then drives the rail instead of the stock card. */
-export function setForkRailDockable(next: boolean): void {
-  if (railDockable === next) return;
-  railDockable = next;
+export function setForkRailDockable(owner: Document, next: boolean): void {
+  if (dockableDocuments.has(owner) === next) return;
+  if (next) dockableDocuments.add(owner);
+  else dockableDocuments.delete(owner);
   for (const listener of railDockableListeners) listener();
 }
 
 export function useForkRailDockable(): boolean {
+  const owner = useOwnerWindow().document;
   return useSyncExternalStore(
     (listener) => {
       railDockableListeners.add(listener);
       return () => railDockableListeners.delete(listener);
     },
-    () => railDockable,
+    () => dockableDocuments.has(owner),
     () => false,
   );
 }

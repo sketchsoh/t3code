@@ -1,5 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { formatModelSlugName } from "@t3tools/shared/model";
+import { threadKey as entityThreadKey } from "@t3tools/client-runtime/state/entities";
+import { forkChildThreadRefsAtom } from "../../fork/sidebar/forkChildThreads";
 import { isDefaultGitBranch } from "../../fork/sidebar/sidebarMissionState";
 import { resolveEnvHue, resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
 import { ForkChildTreeToggle, ForkSidebarChildTree } from "../../fork/sidebar/ForkSidebarChildTree";
@@ -857,6 +859,8 @@ type SidebarThreadRowProps = {
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
+  nestedGroup?: boolean;
+  continueProject?: boolean;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1042,6 +1046,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const layout = isCaptainCard ? CAPTAIN_CARD_LAYOUT : props.layout;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
+  const hasChildren = useAtomValue(forkChildThreadRefsAtom(entityThreadKey(threadRef))).length > 0;
   const forkAttention = resolveThreadAttention(thread);
   const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
   const usesDefaultLayout = useClientSettings(
@@ -1382,7 +1387,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*,[data-sidebar-status],[data-sidebar-status]_*)]:text-secondary-label",
     props.isActive
-      ? cn(SIDEBAR_ACTIVE_ROW_CLASS_NAME, "text-sidebar-foreground")
+      ? cn(
+          SIDEBAR_ACTIVE_ROW_CLASS_NAME,
+          "text-sidebar-foreground forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+        )
       : isSelected || props.sweepAction !== null
         ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
         : hasUnsentDraft
@@ -1847,7 +1855,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return <ForkChildTreeToggle parentRef={threadRef} fallback={subagentsBadge} />;
+        return hasChildren ? <ForkChildTreeToggle parentRef={threadRef} /> : subagentsBadge;
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -2151,21 +2159,28 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
-          !outline && skipOffscreenClassName,
+          !inFolder && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
-          // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-[30px]",
-          outline && "relative",
+          props.nestedGroup && "ps-6",
+          inFolder && "relative",
         )}
       >
-        {outline && props.dragInGroup !== false ? (
+        {props.nestedGroup && props.continueProject && (
+          <span
+            aria-hidden
+            data-project-rail=""
+            className="pointer-events-none absolute inset-y-0 start-[19.5px] w-px bg-sidebar-foreground/20"
+          />
+        )}
+        {inFolder && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-[19.5px] -top-px bottom-0 w-2.5",
+              "pointer-events-none absolute -top-px bottom-0 w-2.5",
+              props.nestedGroup ? "start-[calc(19.5px+1.5rem)]" : "start-[19.5px]",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
@@ -2201,12 +2216,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
-                outline && skipOffscreenClassName,
+                inFolder && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                (props.dragInGroup ?? inFolder) && "ms-7.5 w-auto",
               )}
               onClick={handleClick}
               onFocusCapture={prepareSnooze}
@@ -2239,7 +2254,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {(!inFolder || outline) && shows("projectIcon") ? projectFavicon : null}
+            {!inFolder || outline ? projectFavicon : null}
             {inFolder && !outline && jumpHintLabel ? (
               <span className="pointer-events-none absolute inset-s-2.5 z-10">
                 <SidebarProjectMark jumpLabel={jumpHintLabel}>{null}</SidebarProjectMark>

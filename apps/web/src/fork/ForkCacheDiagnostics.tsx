@@ -8,14 +8,17 @@ import {
   ChevronRightIcon,
   CopyIcon,
   GaugeIcon,
+  LayersIcon,
+  ChevronsUpDownIcon,
   SearchIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Tooltip, TooltipTrigger, TooltipPopup } from "../components/ui/tooltip";
+import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Dialog,
   DialogDescription,
   DialogHeader,
-  DialogPanel,
   DialogPopup,
   DialogTitle,
 } from "../components/ui/dialog";
@@ -27,6 +30,8 @@ import {
   formatDurationShort,
   formatShortTokens,
   formatTokPerSec,
+  turnOutputRate,
+  generationTimeMs,
   formatTtlRemaining,
   type ContextItemCategory,
   type PromptCacheTurnPoint,
@@ -63,55 +68,27 @@ function useAdaptiveNow(warmUntilMs: number | null): number {
   return now;
 }
 
-/** Measures real streaming burst tok/s from output token deltas, ignoring tool wait gaps. */
-function useLiveGenerationSpeed(
-  turnId: string | null,
-  activeOutputTokens: number,
-  isLiveTurn: boolean,
-): number | null {
-  const latestTokensRef = useRef(activeOutputTokens);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the sampling timer's ref in sync with latest streamed output tokens
-  useEffect(() => {
-    latestTokensRef.current = activeOutputTokens;
-  }, [activeOutputTokens]);
-
-  const [burst, setBurst] = useState<{ turnId: string | null; speed: number | null }>({
-    turnId: null,
-    speed: null,
-  });
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- samples streaming token deltas on a timer to compute burst tok/s
-  useEffect(() => {
-    if (!isLiveTurn || turnId === null) return;
-    const samples: Array<{ t: number; tok: number }> = [];
-    const timer = window.setInterval(() => {
-      const now = Date.now();
-      const tok = latestTokensRef.current;
-      const prev = samples.at(-1);
-      if (prev && tok <= prev.tok) return;
-      if (prev && now - prev.t > 2500) {
-        samples.length = 0;
-        samples.push({ t: now, tok });
-        return;
-      }
-      samples.push({ t: now, tok });
-      const cutoff = now - 4000;
-      while (samples.length > 2 && (samples[0]?.t ?? now) < cutoff) {
-        samples.shift();
-      }
-      const first = samples[0];
-      const last = samples.at(-1);
-      if (first && last && last.t - first.t >= 250 && last.tok > first.tok) {
-        setBurst({
-          turnId,
-          speed: (last.tok - first.tok) / ((last.t - first.t) / 1000),
-        });
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [turnId, isLiveTurn]);
-
-  return isLiveTurn && burst.turnId === turnId ? burst.speed : null;
+function CurrentTurnRate({
+  environmentId,
+  startedAt,
+  waits,
+  tokens,
+}: {
+  environmentId: EnvironmentId;
+  startedAt: number;
+  waits: Parameters<typeof generationTimeMs>[2];
+  tokens: number;
+}) {
+  const now = useSyncExternalStore(secondTick.subscribe, secondTick.getSnapshot);
+  const elapsed = generationTimeMs(startedAt, toServerClock(environmentId, now), waits);
+  return (
+    <>
+      {formatTokPerSec(elapsed >= 1000 ? turnOutputRate(tokens, elapsed) : null).replace(
+        " tok/s",
+        "",
+      )}
+    </>
+  );
 }
 
 function TurnGrowthChart({
@@ -150,20 +127,16 @@ function TurnGrowthChart({
             {activeTurn.hitRatio !== null
               ? `${Math.round(activeTurn.hitRatio * 100)}% hit`
               : "no cache"}
-            {activeTurn.tokensPerSec !== null ? ` · ${formatTokPerSec(activeTurn.tokensPerSec)}` : ""}
+            {activeTurn.tokensPerSec !== null
+              ? ` · ${formatTokPerSec(activeTurn.tokensPerSec)}`
+              : ""}
           </span>
         ) : null}
       </div>
 
-      <div
-        className="flex h-16 items-end gap-1 pt-1"
-        onMouseLeave={() => setHoveredTurnId(null)}
-      >
+      <div className="flex h-16 items-end gap-1 pt-1" onMouseLeave={() => setHoveredTurnId(null)}>
         {turns.map((turn) => {
-          const heightPct = Math.max(
-            8,
-            Math.round(((turn.inputTokens ?? 0) / peakIn) * 100),
-          );
+          const heightPct = Math.max(8, Math.round(((turn.inputTokens ?? 0) / peakIn) * 100));
           const isSelected = turn.turnId === selectedTurnId;
           const isHovered = turn.turnId === hoveredTurnId;
           return (
@@ -222,13 +195,7 @@ export function ForkCacheDiagnostics({
   const thread = Option.getOrNull(threadState.data);
   const summary = thread ? computePromptCacheSummary(thread, usage) : null;
   const breakdown = thread ? computeExactContextBreakdown(thread, usage) : null;
-  const isLiveTurn = Boolean(summary?.activeTurnStartedAtMs);
   const now = useAdaptiveNow(summary?.warmUntilMs ?? null);
-  const liveBurstSpeed = useLiveGenerationSpeed(
-    summary?.allTurns.at(-1)?.turnId ?? null,
-    summary?.activeTurnOutputTokens ?? 0,
-    isLiveTurn,
-  );
 
   const [hoveredSeg, setHoveredSeg] = useState<ContextSegmentKey | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -255,8 +222,7 @@ export function ForkCacheDiagnostics({
       ? `${((breakdown.autoCompactThreshold / breakdown.maxTokens) * 100).toFixed(1)}%`
       : null;
 
-  const liveSpeed = liveBurstSpeed;
-  const displaySpeed = liveSpeed ?? summary.lastSpeedTokPerSec ?? summary.avgSpeedTokPerSec;
+  const currentStart = summary.activeTurnOutputTokens > 0 ? summary.activeTurnStartedAtMs : null;
   const peakSpeed = summary.allTurns.reduce<number | null>(
     (best, t) =>
       t.tokensPerSec !== null && (best === null || t.tokensPerSec > best) ? t.tokensPerSec : best,
@@ -293,8 +259,15 @@ export function ForkCacheDiagnostics({
         ? summary.overallHitRatio * 100
         : null;
 
-  const openInspector = (tab: InspectorTab, toolGroup?: string | null) => {
+  const changeTab = (tab: InspectorTab) => {
     setActiveTab(tab);
+    setSearchQuery("");
+    setSelectedTurnId(null);
+    setSelectedToolGroup(null);
+    setItemFilter("all");
+  };
+  const openInspector = (tab: InspectorTab, toolGroup?: string | null) => {
+    changeTab(tab);
     if (toolGroup !== undefined) setSelectedToolGroup(toolGroup);
     setInspectorOpen(true);
   };
@@ -337,9 +310,31 @@ export function ForkCacheDiagnostics({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const filteredToolGroups = normalizedQuery
-    ? breakdown.toolGroups.filter((grp) => grp.name.toLowerCase().includes(normalizedQuery))
-    : breakdown.toolGroups;
+  const latestByTool = new Map<string, number>();
+  if (inspectorOpen && activeTab === "tools") {
+    for (const item of breakdown.items) {
+      if (item.toolGroup)
+        latestByTool.set(
+          item.toolGroup,
+          Math.max(item.index, latestByTool.get(item.toolGroup) ?? 0),
+        );
+    }
+  }
+  const matchesTool = (item: (typeof breakdown.items)[number]) =>
+    item.title.toLowerCase().includes(normalizedQuery) ||
+    item.detail?.toLowerCase().includes(normalizedQuery);
+  const filteredToolGroups = breakdown.toolGroups
+    .filter(
+      (grp) =>
+        !normalizedQuery ||
+        grp.name.toLowerCase().includes(normalizedQuery) ||
+        breakdown.items.some((item) => item.toolGroup === grp.name && matchesTool(item)),
+    )
+    .toSorted((a, b) =>
+      sortBySize
+        ? b.estTokens - a.estTokens
+        : (latestByTool.get(b.name) ?? 0) - (latestByTool.get(a.name) ?? 0),
+    );
 
   const filteredItems = (
     itemFilter === "all"
@@ -358,7 +353,13 @@ export function ForkCacheDiagnostics({
   const maxItemTokens = Math.max(1, ...filteredItems.map((it) => it.estTokens));
 
   const toolCallsForGroup = selectedToolGroup
-    ? breakdown.items.filter((it) => it.toolGroup === selectedToolGroup)
+    ? breakdown.items.filter(
+        (it) =>
+          it.toolGroup === selectedToolGroup &&
+          (!normalizedQuery ||
+            selectedToolGroup.toLowerCase().includes(normalizedQuery) ||
+            matchesTool(it)),
+      )
     : [];
 
   return (
@@ -369,131 +370,120 @@ export function ForkCacheDiagnostics({
           <button
             type="button"
             onClick={() => openInspector("tools", null)}
-            className="group flex w-full cursor-pointer flex-col gap-1 px-4 text-left"
+            className="flex items-center gap-1 px-4 text-2xs text-muted-foreground hover:text-foreground"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs font-semibold tracking-wider text-muted-foreground uppercase group-hover:text-foreground">
-                Context Window
-              </span>
-              <ChevronRightIcon className="size-3 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
-            </div>
-            <div className="flex items-baseline justify-between gap-2 tabular-nums">
-              <span className="text-sm font-semibold text-foreground">
-                {usedPct !== null ? `${usedPct}% used` : formatShortTokens(breakdown.totalTokens)}
-              </span>
-              <span className="font-mono text-2xs text-muted-foreground">
-                {formatShortTokens(breakdown.totalTokens)}
-                {breakdown.maxTokens
-                  ? ` / ${formatShortTokens(breakdown.maxTokens)}`
-                  : " tok"}
-              </span>
-            </div>
+            <span className="mr-auto font-semibold tracking-wider uppercase">Context window</span>
+            <span className="tabular-nums">
+              {formatShortTokens(breakdown.totalTokens)}
+              {breakdown.maxTokens ? ` / ${formatShortTokens(breakdown.maxTokens)}` : " tok"}
+            </span>
+            <ChevronRightIcon className="size-3" />
           </button>
-
-          {/* Segmented Bar locked to 16px..16px */}
-          <div className="relative px-4">
-            <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-foreground/12">
-              <div
-                data-fork-seg="instructions"
-                className={`transition-opacity duration-150 ${segOpacity("instructions")}`}
-                style={{ width: pct(breakdown.instructionsTokens) }}
-              />
-              <div
-                data-fork-seg="tools"
-                className={`transition-opacity duration-150 ${segOpacity("tools")}`}
-                style={{ width: pct(breakdown.toolsTokens) }}
-              />
-              <div
-                data-fork-seg="conversation"
-                className={`transition-opacity duration-150 ${segOpacity("conversation")}`}
-                style={{ width: pct(breakdown.conversationTokens) }}
-              />
-            </div>
-            {compactTick ? (
-              <div
-                className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-px bg-foreground/70"
-                style={{ left: compactTick }}
-              />
-            ) : null}
-          </div>
-
-          {/* Unobfuscated Category Rows: box at 8px (mx-2), padding 8px (px-2) -> text sits at exact 16px */}
-          <div
-            className="flex flex-col gap-0.5 text-2xs tabular-nums"
-            onMouseLeave={() => setHoveredSeg(null)}
-          >
+          <div className="flex items-center pl-4">
             <button
               type="button"
-              onMouseEnter={() => setHoveredSeg("instructions")}
-              onClick={() => openInspector("items", null)}
-              className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
-            >
-              <span className="flex min-w-0 items-center gap-2 text-foreground/90">
-                <span data-fork-swatch="instructions" className="size-1.5 shrink-0 rounded-full" />
-                <span className="truncate">Instructions &amp; schemas</span>
-              </span>
-              <span className="shrink-0 font-mono text-foreground/85">
-                {formatShortTokens(breakdown.instructionsTokens)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onMouseEnter={() => setHoveredSeg("tools")}
+              aria-label="Inspect context window"
               onClick={() => openInspector("tools", null)}
-              className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
+              className="relative grid size-16 shrink-0 place-items-center rounded-full text-sm font-semibold tabular-nums hover:bg-foreground/5"
             >
-              <span className="flex min-w-0 items-center gap-2 text-foreground/90">
-                <span data-fork-swatch="tools" className="size-1.5 shrink-0 rounded-full" />
-                <span className="truncate">
-                  Tools &amp; outputs
-                  {breakdown.toolCalls > 0 ? (
-                    <span className="text-muted-foreground"> ({breakdown.toolCalls})</span>
-                  ) : null}
-                </span>
-              </span>
-              <span className="shrink-0 font-mono text-foreground/85">
-                {formatShortTokens(breakdown.toolsTokens)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onMouseEnter={() => setHoveredSeg("conversation")}
-              onClick={() => {
-                setItemFilter("user");
-                openInspector("items", null);
-              }}
-              className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
-            >
-              <span className="flex min-w-0 items-center gap-2 text-foreground/90">
-                <span data-fork-swatch="conversation" className="size-1.5 shrink-0 rounded-full" />
-                <span className="truncate">
-                  Conversation
-                  {breakdown.userMessages > 0 ? (
-                    <span className="text-muted-foreground"> ({breakdown.userMessages} msgs)</span>
-                  ) : null}
-                </span>
-              </span>
-              <span className="shrink-0 font-mono text-foreground/85">
-                {formatShortTokens(breakdown.conversationTokens)}
-              </span>
-            </button>
-
-            {breakdown.maxTokens !== null ? (
-              <div
-                onMouseEnter={() => setHoveredSeg("free")}
-                className="mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-foreground/4"
+              <svg
+                aria-hidden="true"
+                className="absolute inset-0 size-full -rotate-90"
+                viewBox="0 0 64 64"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="5"
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span data-fork-swatch="free" className="size-1.5 shrink-0 rounded-full" />
-                  <span className="truncate">Free</span>
+                <circle cx="32" cy="32" r="28" className="text-foreground/12" />
+                {usedPct !== null && (
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="28"
+                    pathLength="100"
+                    strokeDasharray={`${usedPct} 100`}
+                    strokeLinecap="round"
+                    className={usedPct >= 90 ? "text-warning-foreground" : "text-info"}
+                  />
+                )}
+              </svg>
+              {usedPct === null ? "?" : `${usedPct}%`}
+            </button>
+            {/* Unobfuscated Category Rows: box at 8px (mx-2), padding 8px (px-2) -> text sits at exact 16px */}
+            <div
+              className="flex min-w-0 flex-1 flex-col gap-0.5 text-2xs tabular-nums"
+              onMouseLeave={() => setHoveredSeg(null)}
+            >
+              <button
+                type="button"
+                onMouseEnter={() => setHoveredSeg("instructions")}
+                onClick={() => openInspector("items", null)}
+                className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-foreground/90">
+                  <span
+                    data-fork-swatch="instructions"
+                    className="size-1.5 shrink-0 rounded-full"
+                  />
+                  <span className="truncate">Instructions</span>
                 </span>
-                <span className="shrink-0 font-mono">{formatShortTokens(breakdown.freeTokens)}</span>
-              </div>
-            ) : null}
-          </div>
+                <span className="shrink-0 font-mono text-foreground/85">
+                  {formatShortTokens(breakdown.instructionsTokens)}
+                </span>
+              </button>
 
+              <button
+                type="button"
+                onMouseEnter={() => setHoveredSeg("tools")}
+                onClick={() => openInspector("tools", null)}
+                className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-foreground/90">
+                  <span data-fork-swatch="tools" className="size-1.5 shrink-0 rounded-full" />
+                  <span className="truncate">Tools &amp; outputs</span>
+                </span>
+                <span className="shrink-0 font-mono text-foreground/85">
+                  {formatShortTokens(breakdown.toolsTokens)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onMouseEnter={() => setHoveredSeg("conversation")}
+                onClick={() => {
+                  openInspector("items", null);
+                  setItemFilter("user");
+                }}
+                className="mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-foreground/6"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-foreground/90">
+                  <span
+                    data-fork-swatch="conversation"
+                    className="size-1.5 shrink-0 rounded-full"
+                  />
+                  <span className="truncate">Conversation</span>
+                </span>
+                <span className="shrink-0 font-mono text-foreground/85">
+                  {formatShortTokens(breakdown.conversationTokens)}
+                </span>
+              </button>
+
+              {breakdown.maxTokens !== null ? (
+                <div
+                  onMouseEnter={() => setHoveredSeg("free")}
+                  className="mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-foreground/4"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span data-fork-swatch="free" className="size-1.5 shrink-0 rounded-full" />
+                    <span className="truncate">Free</span>
+                  </span>
+                  <span className="shrink-0 font-mono">
+                    {formatShortTokens(breakdown.freeTokens)}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          </div>{" "}
           {/* Live Hover Detail Strip (Unobfuscated Breakdown) */}
           {hoveredSeg !== null ? (
             <div
@@ -603,17 +593,52 @@ export function ForkCacheDiagnostics({
                 Token Usage
               </span>
               <span className="font-mono text-2xs text-muted-foreground tabular-nums">
-                {formatShortTokens(summary.cumulativeTotalTokens)} tok
+                {summary.missCount} cache {summary.missCount === 1 ? "miss" : "misses"}
               </span>
             </div>
-
-            <div className="flex flex-col gap-1 text-2xs tabular-nums">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Cache Hit</span>
-                <span className="font-mono font-medium text-foreground">
-                  {cacheHitPct !== null ? `${cacheHitPct.toFixed(1)}%` : "--"}
-                </span>
+            <div className="grid grid-cols-3 gap-2 py-1 text-2xs text-muted-foreground tabular-nums">
+              <Tooltip>
+                <TooltipTrigger render={<div tabIndex={0} />}>
+                  {currentStart !== null ? "Turn" : "Last"} · ~tok/s
+                  <strong className="block text-base font-medium text-success-foreground">
+                    {currentStart !== null ? (
+                      <CurrentTurnRate
+                        environmentId={environmentId}
+                        startedAt={currentStart}
+                        waits={summary.activeWaits}
+                        tokens={summary.activeTurnOutputTokens}
+                      />
+                    ) : (
+                      formatTokPerSec(summary.lastSpeedTokPerSec).replace(" tok/s", "")
+                    )}
+                  </strong>
+                </TooltipTrigger>
+                <TooltipPopup side="left">
+                  <div>
+                    {currentStart !== null ? "Current turn" : "Last measured turn"} · Estimated
+                    generation speed. Recorded tool and approval waits are excluded. Provider
+                    latency may still count.
+                  </div>
+                  <div>
+                    Average {formatTokPerSec(summary.avgSpeedTokPerSec)} · Peak{" "}
+                    {formatTokPerSec(peakSpeed)}
+                  </div>
+                </TooltipPopup>
+              </Tooltip>
+              <div>
+                Tokens
+                <strong className="block text-base font-medium text-foreground">
+                  {formatShortTokens(summary.cumulativeTotalTokens)}
+                </strong>
               </div>
+              <div>
+                Cache hit
+                <strong className="block text-base font-medium text-foreground">
+                  {cacheHitPct !== null ? `${cacheHitPct.toFixed(1)}%` : "--"}
+                </strong>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1 text-2xs tabular-nums">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Uncached Input</span>
                 <span className="font-mono text-foreground/90">
@@ -653,24 +678,15 @@ export function ForkCacheDiagnostics({
 
             {/* Footer: Live Speed + Cache Health / TTL */}
             <div className="flex flex-col gap-1 border-t border-border/35 pt-1.5 text-2xs tabular-nums">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-muted-foreground">
-                  <GaugeIcon className="size-3 opacity-80" />
-                  {liveSpeed !== null ? "Live speed" : "Speed"}
-                </span>
-                <span className="font-mono font-medium text-foreground">
-                  {formatTokPerSec(displaySpeed)}
-                  {liveSpeed === null &&
-                  summary.avgSpeedTokPerSec !== null &&
-                  summary.allTurns.length > 1 ? (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      (avg {formatTokPerSec(summary.avgSpeedTokPerSec).replace(" tok/s", "")})
-                    </span>
-                  ) : null}
-                </span>
-              </div>
-
+              {remainingMs !== null && (
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  <GaugeIcon className="size-3" />
+                  Prompt cache
+                  <span className="ml-auto">
+                    {isCold ? "Cold" : cacheTone === "warm" ? "Warm" : "Cooling"}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 {ttlShare !== null ? (
                   <div className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/12">
@@ -718,25 +734,19 @@ export function ForkCacheDiagnostics({
 
       {/* Full-Featured Context & Token Inspector Dialog */}
       <Dialog open={inspectorOpen} onOpenChange={setInspectorOpen}>
-        <DialogPopup className="max-w-3xl">
+        <DialogPopup className="flex h-200 max-w-2xl flex-col">
           <DialogHeader>
             <div className="flex items-start justify-between gap-4 pr-6">
-              <div>
-                <DialogTitle>Context &amp; Token Inspector</DialogTitle>
-                <DialogDescription>
-                  {formatShortTokens(breakdown.totalTokens)}
-                  {breakdown.maxTokens ? ` / ${formatShortTokens(breakdown.maxTokens)}` : ""}{" "}
-                  context
-                  {" · "}
-                  {summary.totalRequests} turns
-                  {cacheHitPct !== null ? ` · ${cacheHitPct.toFixed(1)}% cache hit` : ""}
-                  {displaySpeed !== null ? ` · ${formatTokPerSec(displaySpeed)}` : ""}
-                </DialogDescription>
-              </div>
+              <DialogTitle>
+                <span className="flex items-center gap-2">
+                  <LayersIcon className="size-4 text-info" />
+                  Context window
+                </span>
+              </DialogTitle>
               <button
                 type="button"
                 onClick={copySnapshotJson}
-                data-fork-insp-action="true"
+
                 className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-2xs font-medium transition-colors"
               >
                 {copiedId === "snapshot" ? (
@@ -754,129 +764,177 @@ export function ForkCacheDiagnostics({
             </div>
           </DialogHeader>
 
-          <DialogPanel>
-            <div className="flex flex-col gap-3.5">
-              {/* Hero KPI Strip */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div data-fork-insp-kpi="true" className="flex flex-col gap-1 rounded-lg p-2.5">
-                  <span className="text-2xs text-muted-foreground">Context Window</span>
-                  <div className="flex items-baseline justify-between gap-1 tabular-nums">
-                    <span className="font-mono text-sm font-semibold text-foreground">
-                      {usedPct !== null ? `${usedPct}%` : formatShortTokens(breakdown.totalTokens)}
-                    </span>
-                    <span className="font-mono text-2xs text-muted-foreground">
-                      {formatShortTokens(breakdown.totalTokens)}
-                      {breakdown.maxTokens ? `/${formatShortTokens(breakdown.maxTokens)}` : ""}
-                    </span>
-                  </div>
-                  <div className="flex h-1 w-full gap-px overflow-hidden rounded-full bg-foreground/12">
-                    <div
-                      data-fork-seg="instructions"
-                      style={{ width: pct(breakdown.instructionsTokens) }}
-                    />
-                    <div data-fork-seg="tools" style={{ width: pct(breakdown.toolsTokens) }} />
-                    <div
-                      data-fork-seg="conversation"
-                      style={{ width: pct(breakdown.conversationTokens) }}
-                    />
-                  </div>
-                </div>
-
-                <div data-fork-insp-kpi="true" className="flex flex-col gap-1 rounded-lg p-2.5">
-                  <span className="text-2xs text-muted-foreground">Cache Efficiency</span>
-                  <div className="flex items-baseline justify-between gap-1 tabular-nums">
-                    <span className="font-mono text-sm font-semibold text-foreground">
-                      {cacheHitPct !== null ? `${cacheHitPct.toFixed(1)}%` : "--"}
-                    </span>
-                    <span className="font-mono text-2xs text-muted-foreground">
-                      {summary.missCount} {summary.missCount === 1 ? "miss" : "misses"}
-                    </span>
-                  </div>
-                  <span className="truncate font-mono text-3xs text-muted-foreground tabular-nums">
-                    {formatShortTokens(summary.cumulativeCachedRead)} read ·{" "}
-                    {formatShortTokens(summary.cumulativeUncachedInput)} new
+          <div data-slot="dialog-panel" className="flex min-h-0 flex-1 flex-col gap-3.5 px-6 pb-6">
+            <div className="flex shrink-0 flex-col gap-2.5 tabular-nums">
+              <DialogDescription>
+                <span className="flex items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate">
+                    {thread.thread.providerInstanceId} · {thread.thread.title}
                   </span>
+                  <time dateTime={usage.updatedAt} className="shrink-0">
+                    {new Date(usage.updatedAt).toLocaleTimeString(undefined, {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                </span>
+              </DialogDescription>
+              <div className="flex items-baseline gap-2">
+                <strong className="text-2xl font-semibold">
+                  {breakdown.totalTokens.toLocaleString()}
+                </strong>
+                <span className="text-xs text-muted-foreground">
+                  {breakdown.maxTokens
+                    ? `of ${breakdown.maxTokens.toLocaleString()} tokens`
+                    : "tokens"}
+                </span>
+                {usedPct !== null && (
+                  <span className="ml-auto text-sm font-medium">{usedPct}% used</span>
+                )}
+              </div>
+              <div className="relative">
+                <div className="flex h-2 w-full gap-px overflow-hidden rounded-full bg-foreground/12">
+                  <div
+                    data-fork-seg="instructions"
+                    className={`bg-muted-foreground transition-opacity duration-150 ${segOpacity("instructions")}`}
+                    style={{ width: pct(breakdown.instructionsTokens) }}
+                  />
+                  <div
+                    data-fork-seg="tools"
+                    className={`bg-info transition-opacity duration-150 ${segOpacity("tools")}`}
+                    style={{ width: pct(breakdown.toolsTokens) }}
+                  />
+                  <div
+                    data-fork-seg="conversation"
+                    className={`bg-success transition-opacity duration-150 ${segOpacity("conversation")}`}
+                    style={{ width: pct(breakdown.conversationTokens) }}
+                  />
                 </div>
-
-                <div data-fork-insp-kpi="true" className="flex flex-col gap-1 rounded-lg p-2.5">
-                  <span className="text-2xs text-muted-foreground">Generation Speed</span>
-                  <div className="flex items-baseline justify-between gap-1 tabular-nums">
-                    <span className="font-mono text-sm font-semibold text-foreground">
-                      {formatTokPerSec(displaySpeed)}
-                    </span>
-                  </div>
-                  <span className="truncate font-mono text-3xs text-muted-foreground tabular-nums">
-                    avg {formatTokPerSec(summary.avgSpeedTokPerSec)} · peak{" "}
-                    {formatTokPerSec(peakSpeed)}
-                  </span>
-                </div>
-
-                <div data-fork-insp-kpi="true" className="flex flex-col gap-1 rounded-lg p-2.5">
-                  <span className="text-2xs text-muted-foreground">Total Throughput</span>
-                  <div className="flex items-baseline justify-between gap-1 tabular-nums">
-                    <span className="font-mono text-sm font-semibold text-foreground">
-                      {formatShortTokens(summary.cumulativeTotalTokens)}
-                    </span>
-                    <span className="font-mono text-2xs text-muted-foreground">tok</span>
-                  </div>
-                  <span className="truncate font-mono text-3xs text-muted-foreground tabular-nums">
-                    {formatShortTokens(summary.cumulativeOutput)} out ·{" "}
-                    {formatShortTokens(summary.cumulativeReasoning)} reason
-                  </span>
-                </div>
+                {compactTick ? (
+                  <div
+                    className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-px bg-foreground/70"
+                    style={{ left: compactTick }}
+                  />
+                ) : null}
               </div>
 
-              {/* Navigation Tabs + Live Search (fixed height, never jumps across tabs) */}
-              <div className="flex h-9 items-center justify-between gap-2 border-b border-border/50 pb-2">
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    data-fork-filter-tab={activeTab === "tools" ? "active" : "idle"}
-                    onClick={() => setActiveTab("tools")}
-                    className="cursor-pointer rounded-md px-2.5 py-1 text-xs transition-colors"
-                  >
-                    Tools ({breakdown.toolCalls})
-                  </button>
-                  <button
-                    type="button"
-                    data-fork-filter-tab={activeTab === "turns" ? "active" : "idle"}
-                    onClick={() => setActiveTab("turns")}
-                    className="cursor-pointer rounded-md px-2.5 py-1 text-xs transition-colors"
-                  >
-                    Turns &amp; Cache ({summary.allTurns.length})
-                  </button>
-                  <button
-                    type="button"
-                    data-fork-filter-tab={activeTab === "items" ? "active" : "idle"}
-                    onClick={() => setActiveTab("items")}
-                    className="cursor-pointer rounded-md px-2.5 py-1 text-xs transition-colors"
-                  >
-                    All Items ({breakdown.items.length})
-                  </button>
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {breakdown.maxTokens
+                    ? `${breakdown.freeTokens.toLocaleString()} free`
+                    : "Capacity unavailable"}
+                </span>
+                <span>
+                  {compactTick && breakdown.autoCompactThreshold
+                    ? `Auto-compact at ${breakdown.autoCompactThreshold.toLocaleString()}`
+                    : null}
+                </span>
+              </div>
+              {compactTick && breakdown.autoCompactThreshold ? (
+                <div className="flex items-center gap-2 rounded-lg bg-info/10 px-3 py-2.5 text-xs text-info-foreground [@media(max-height:560px)]:hidden">
+                  <GaugeIcon className="size-4" />
+                  <span>
+                    <strong>
+                      {Math.max(
+                        0,
+                        breakdown.autoCompactThreshold - breakdown.totalTokens,
+                      ).toLocaleString()}{" "}
+                      tokens
+                    </strong>{" "}
+                    before auto-compaction
+                  </span>
                 </div>
-
-                <label
-                  data-fork-insp-search="true"
-                  className="flex h-7 w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-2xs text-muted-foreground"
-                >
-                  <SearchIcon className="size-3 shrink-0 opacity-70" />
+              ) : null}
+              <div className="flex flex-col gap-2.5 py-1 text-xs [@media(max-height:680px)]:hidden">
+                <div className="flex justify-between text-muted-foreground">
+                  <span className="text-2xs font-semibold tracking-wider uppercase">
+                    Estimated breakdown
+                  </span>
+                  Share of used context
+                </div>
+                {(
+                  [
+                    ["Instructions & schemas", breakdown.instructionsTokens, "bg-muted-foreground"],
+                    ["Tools & outputs", breakdown.toolsTokens, "bg-info"],
+                    ["Conversation", breakdown.conversationTokens, "bg-success"],
+                  ] as const
+                ).map(([label, size, color]) => {
+                  const percent = (100 * size) / Math.max(1, breakdown.totalTokens);
+                  return (
+                    <div
+                      key={label}
+                      className="grid grid-cols-[minmax(0,10rem)_1fr_4rem_3rem] items-center gap-3"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className={`size-2 rounded-full ${color}`} />
+                        {label}
+                      </span>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                        <span
+                          className={`block h-full rounded-full ${color}`}
+                          style={{ width: `${percent}%` }}
+                        />
+                      </span>
+                      <span className="text-right font-mono">{size.toLocaleString()}</span>
+                      <span className="text-right text-muted-foreground">
+                        {percent.toFixed(1)}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-col gap-2 pt-1">
+              <div className="flex gap-1 overflow-x-auto">
+                {(["tools", "turns", "items"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-pressed={activeTab === tab}
+                    data-fork-filter-tab={activeTab === tab ? "active" : "idle"}
+                    onClick={() => changeTab(tab)}
+                    className="shrink-0 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
+                  >
+                    {tab === "tools"
+                      ? `Tools · ${breakdown.toolCalls}`
+                      : tab === "turns"
+                        ? `Turns & cache · ${summary.allTurns.length}`
+                        : "All items"}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-foreground/5 px-3 text-muted-foreground">
+                  <SearchIcon className="size-3.5 shrink-0" />
                   <input
-                    type="text"
+                    aria-label="Search context"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
-                      activeTab === "turns" ? "Filter model, cause..." : "Filter tools, paths..."
+                      activeTab === "turns"
+                        ? "Search turns"
+                        : activeTab === "tools"
+                          ? "Search tools or files"
+                          : "Search context items"
                     }
-                    className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/70"
+                    className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none"
                   />
                 </label>
+                <button
+                  type="button"
+                  onClick={() => setSortBySize((v) => !v)}
+                  className="flex w-28 shrink-0 items-center justify-center gap-1 rounded-md py-1.5 text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                >
+                  <ChevronsUpDownIcon className="size-3.5" />
+                  {sortBySize ? "Largest first" : "Newest first"}
+                </button>
               </div>
-
-              {/* Fixed-height tab viewport so switching tabs never shifts header or buttons */}
-              <div className="flex h-108 flex-col overflow-hidden">
+            </div>
+            {/* Fixed-height tab viewport so switching tabs never shifts header or buttons */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {/* Tab 1: Tools Breakdown with Proportional Fill Bars */}
               {activeTab === "tools" ? (
-                <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1 text-xs">
+                <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-1 text-xs">
                   {filteredToolGroups.length === 0 ? (
                     <div className="py-6 text-center text-muted-foreground">
                       No matching tool calls in this context window.
@@ -892,7 +950,7 @@ export function ForkCacheDiagnostics({
                       return (
                         <div
                           key={grp.name}
-                          data-fork-insp-row="true"
+
                           className="shrink-0 overflow-hidden rounded-lg"
                         >
                           <button
@@ -904,7 +962,7 @@ export function ForkCacheDiagnostics({
                             <span
                               data-fork-insp-fill={tone}
                               aria-hidden
-                              className="pointer-events-none absolute inset-y-0 left-0"
+                              className="pointer-events-none absolute bottom-0 left-0 h-0.5"
                               style={{ width: `${Math.max(2, sharePct)}%` }}
                             />
                             <div className="relative flex min-w-0 items-center gap-2">
@@ -933,9 +991,11 @@ export function ForkCacheDiagnostics({
                           </button>
 
                           {isExpanded ? (
-                            <div className="flex flex-col gap-1 border-t border-border/30 px-2.5 py-2">
+                            <div className="flex flex-col gap-1 px-2.5 py-2">
                               {toolCallsForGroup
-                                .toReversed()
+                                .toSorted((a, b) =>
+                                  sortBySize ? b.estTokens - a.estTokens : b.index - a.index,
+                                )
                                 .slice(0, 40)
                                 .map((call) => {
                                   const text = call.detail || call.title;
@@ -985,9 +1045,7 @@ export function ForkCacheDiagnostics({
                     turns={summary.allTurns}
                     maxTokens={breakdown.maxTokens}
                     selectedTurnId={selectedTurnId}
-                    onSelectTurn={(id) =>
-                      setSelectedTurnId((prev) => (prev === id ? null : id))
-                    }
+                    onSelectTurn={(id) => setSelectedTurnId((prev) => (prev === id ? null : id))}
                   />
 
                   <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1 text-xs">
@@ -999,95 +1057,99 @@ export function ForkCacheDiagnostics({
                             `#${turn.index}`.includes(normalizedQuery)
                           : true,
                       )
-                      .toReversed()
+                      .toSorted((a, b) =>
+                        sortBySize
+                          ? (b.inputTokens ?? 0) - (a.inputTokens ?? 0)
+                          : b.index - a.index,
+                      )
                       .map((turn) => {
-                      const expanded = selectedTurnId === turn.turnId;
-                      return (
-                        <div
-                          key={turn.turnId}
-                          data-fork-insp-row="true"
-                          className="shrink-0 overflow-hidden rounded-lg"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTurnId(expanded ? null : turn.turnId)}
-                            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-foreground/5"
-                          >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span
-                                data-fork-spark-bar={turn.kind}
-                                className="size-2 shrink-0 rounded-full"
-                              />
-                              <span className="font-mono text-2xs text-muted-foreground tabular-nums">
-                                #{turn.index}
-                              </span>
-                              <span className="truncate font-medium text-foreground">
-                                {turn.model ?? "Model"}
-                              </span>
-                              {turn.kind === "miss" ? (
-                                <span data-fork-miss-note="true" className="font-mono text-2xs">
-                                  miss: {cacheCauseLabel(turn.cause)} (+
-                                  {formatShortTokens(turn.recachedTokens)})
-                                </span>
-                              ) : turn.kind === "rebuild" ? (
-                                <span className="font-mono text-2xs text-muted-foreground">
-                                  compaction
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums">
-                              <span>
-                                {turn.hitRatio !== null
-                                  ? `${Math.round(turn.hitRatio * 100)}%`
-                                  : "--"}
-                              </span>
-                              <span>{formatTokPerSec(turn.tokensPerSec)}</span>
-                              <span>{formatDurationShort(turn.durationMs)}</span>
-                            </div>
-                          </button>
+                        const expanded = selectedTurnId === turn.turnId;
+                        return (
+                          <div
+                            key={turn.turnId}
 
-                          {expanded ? (
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-border/30 px-3 py-2 font-mono text-2xs text-muted-foreground tabular-nums sm:grid-cols-4">
-                              <div>
-                                <span className="block opacity-70">Input</span>
-                                <span className="text-foreground">
-                                  {turn.inputTokens !== null
-                                    ? turn.inputTokens.toLocaleString()
+                            className="shrink-0 overflow-hidden rounded-lg"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTurnId(expanded ? null : turn.turnId)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-foreground/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  data-fork-spark-bar={turn.kind}
+                                  className="size-2 shrink-0 rounded-full"
+                                />
+                                <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+                                  #{turn.index}
+                                </span>
+                                <span className="truncate font-medium text-foreground">
+                                  {turn.model ?? "Model"}
+                                </span>
+                                {turn.kind === "miss" ? (
+                                  <span data-fork-miss-note="true" className="font-mono text-2xs">
+                                    miss: {cacheCauseLabel(turn.cause)} (+
+                                    {formatShortTokens(turn.recachedTokens)})
+                                  </span>
+                                ) : turn.kind === "rebuild" ? (
+                                  <span className="font-mono text-2xs text-muted-foreground">
+                                    compaction
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums">
+                                <span>
+                                  {turn.hitRatio !== null
+                                    ? `${Math.round(turn.hitRatio * 100)}%`
                                     : "--"}
                                 </span>
+                                <span>{formatTokPerSec(turn.tokensPerSec)}</span>
+                                <span>{formatDurationShort(turn.durationMs)}</span>
                               </div>
-                              <div>
-                                <span className="block opacity-70">Cached read</span>
-                                <span className="text-foreground">
-                                  {turn.cachedTokens !== null
-                                    ? turn.cachedTokens.toLocaleString()
-                                    : "--"}
-                                </span>
+                            </button>
+
+                            {expanded ? (
+                              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 px-3 py-2 font-mono text-2xs text-muted-foreground tabular-nums sm:grid-cols-4">
+                                <div>
+                                  <span className="block opacity-70">Input</span>
+                                  <span className="text-foreground">
+                                    {turn.inputTokens !== null
+                                      ? turn.inputTokens.toLocaleString()
+                                      : "--"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="block opacity-70">Cached read</span>
+                                  <span className="text-foreground">
+                                    {turn.cachedTokens !== null
+                                      ? turn.cachedTokens.toLocaleString()
+                                      : "--"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="block opacity-70">Cache write</span>
+                                  <span className="text-foreground">
+                                    {turn.cacheCreationTokens !== null
+                                      ? turn.cacheCreationTokens.toLocaleString()
+                                      : "--"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="block opacity-70">Output / Reason</span>
+                                  <span className="text-foreground">
+                                    {turn.outputTokens !== null
+                                      ? turn.outputTokens.toLocaleString()
+                                      : 0}
+                                    {turn.reasoningTokens
+                                      ? ` / ${turn.reasoningTokens.toLocaleString()}`
+                                      : ""}
+                                  </span>
+                                </div>
                               </div>
-                              <div>
-                                <span className="block opacity-70">Cache write</span>
-                                <span className="text-foreground">
-                                  {turn.cacheCreationTokens !== null
-                                    ? turn.cacheCreationTokens.toLocaleString()
-                                    : "--"}
-                                </span>
-                              </div>
-                              <div>
-                                <span className="block opacity-70">Output / Reason</span>
-                                <span className="text-foreground">
-                                  {turn.outputTokens !== null
-                                    ? turn.outputTokens.toLocaleString()
-                                    : 0}
-                                  {turn.reasoningTokens
-                                    ? ` / ${turn.reasoningTokens.toLocaleString()}`
-                                    : ""}
-                                </span>
-                              </div>
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
+                            ) : null}
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
               ) : null}
@@ -1121,13 +1183,6 @@ export function ForkCacheDiagnostics({
                         </button>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSortBySize((s) => !s)}
-                      className="cursor-pointer rounded-md px-2 py-0.5 text-2xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-                    >
-                      Sort: {sortBySize ? "Largest first" : "Newest first"}
-                    </button>
                   </div>
 
                   <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1 text-xs">
@@ -1136,13 +1191,13 @@ export function ForkCacheDiagnostics({
                       return (
                         <div
                           key={it.id}
-                          data-fork-insp-row="true"
+
                           className="relative flex shrink-0 items-center justify-between gap-2 overflow-hidden rounded-md px-2.5 py-1.5"
                         >
                           <span
                             data-fork-insp-fill="blue"
                             aria-hidden
-                            className="pointer-events-none absolute inset-y-0 left-0"
+                            className="pointer-events-none absolute bottom-0 left-0 h-0.5"
                             style={{ width: `${barPct}%` }}
                           />
                           <div className="relative flex min-w-0 items-center gap-2">
@@ -1164,9 +1219,8 @@ export function ForkCacheDiagnostics({
                   </div>
                 </div>
               ) : null}
-              </div>
             </div>
-          </DialogPanel>
+          </div>
         </DialogPopup>
       </Dialog>
     </>
