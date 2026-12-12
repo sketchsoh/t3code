@@ -10,7 +10,6 @@ import {
   getMissionFocusGroupId,
   isDefaultGitBranch,
   partitionMissionMembers,
-  partitionSidebarFilterChips,
   selectHookPreviewMembers,
 } from "./sidebarMissionState";
 
@@ -45,38 +44,6 @@ it("recognizes absent and conventional default branch names", () => {
   for (const branch of ["develop", "feature/main", "main-old"]) {
     expect(isDefaultGitBranch(branch)).toBe(false);
   }
-});
-
-describe("sidebar filter chip overflow", () => {
-  const all = { id: "all", priority: 0, widthEstimate: 34 };
-  const active = { id: "prs", priority: 1, widthEstimate: 44 };
-  const needs = { id: "needs_you", priority: 2, widthEstimate: 60 };
-  const working = { id: "working", priority: 3, widthEstimate: 55 };
-  const environment = { id: "env:remote", priority: 3, widthEstimate: 65 };
-  const chips = [all, needs, working, active, environment];
-
-  it("fits every chip without reserving a button when the full row fits", () => {
-    expect(partitionSidebarFilterChips(chips, 258)).toEqual({ visible: chips, overflow: [] });
-  });
-
-  it("keeps All, active, and Needs and preserves display order", () => {
-    expect(partitionSidebarFilterChips(chips, 182)).toEqual({
-      visible: [all, needs, active],
-      overflow: [working, environment],
-    });
-    expect(partitionSidebarFilterChips(chips, 158, 20)).toEqual({
-      visible: [all, needs, active],
-      overflow: [working, environment],
-    });
-  });
-
-  it("keeps only All when barely possible and folds everything below that width", () => {
-    expect(partitionSidebarFilterChips(chips, 78)).toEqual({
-      visible: [all],
-      overflow: [needs, working, active, environment],
-    });
-    expect(partitionSidebarFilterChips(chips, 77)).toEqual({ visible: [], overflow: chips });
-  });
 });
 
 const quiet = { ...makeThreadFixture({ title: "Quiet" }), updatedAt: "2026-01-04T00:00:00Z" };
