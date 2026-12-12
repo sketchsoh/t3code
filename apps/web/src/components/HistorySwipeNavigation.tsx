@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { moveSidebarSpace, trackSpaceSwipe } from "../fork/sidebar/spaceNavigation";
 import { cn, isMacPlatform } from "../lib/utils";
 import { canNavigateHistory, navigateHistory, type HistoryDirection } from "../navigationHistory";
 
@@ -27,6 +28,7 @@ type SwipeGesture =
   | {
       kind: "tracking";
       notchesOnly: boolean;
+      sidebar: Element | null;
       direction: HistoryDirection;
       distance: number;
       deltas: number[];
@@ -108,10 +110,18 @@ function lockSwipeAxis(
   }
   if (hasHorizontalScroller(path)) return { kind: "ignored" };
   const direction = sumX < 0 ? "back" : "forward";
-  if (!canNavigateHistory(direction)) return { kind: "ignored" };
+  const sidebar =
+    path.find(
+      (node): node is Element =>
+        node instanceof Element &&
+        node.hasAttribute("data-sidebar-spaces") &&
+        !!node.querySelector("[data-sidebar-space]"),
+    ) ?? null;
+  if (!sidebar && !canNavigateHistory(direction)) return { kind: "ignored" };
   return {
     kind: "tracking",
     notchesOnly,
+    sidebar,
     direction,
     distance: Math.abs(sumX),
     deltas: [],
@@ -148,16 +158,23 @@ export function HistorySwipeNavigation() {
   useEffect(() => {
     if (!isMacPlatform(navigator.platform)) return;
     let gesture: SwipeGesture | null = null;
+    let spaceMotion: ReturnType<typeof trackSpaceSwipe> | undefined;
+    const finishMotion = (committed = false) => {
+      spaceMotion?.finish(committed);
+      spaceMotion = undefined;
+    };
     const hideIndicator = () =>
       setSwipe((current) => (current === null ? null : { ...current, tracking: false }));
     // The fingers lifted: navigate if the swipe went far enough, then ignore its momentum.
     const release = () => {
-      if (
+      const triggered =
         gesture?.kind === "tracking" &&
         !gesture.notchesOnly &&
-        gesture.distance >= SWIPE_TRIGGER_DISTANCE
-      ) {
-        navigateHistory(gesture.direction);
+        gesture.distance >= SWIPE_TRIGGER_DISTANCE;
+      finishMotion(triggered);
+      if (triggered && gesture?.kind === "tracking") {
+        if (gesture.sidebar) moveSidebarSpace(gesture.sidebar, gesture.direction);
+        else navigateHistory(gesture.direction);
       }
       gesture = { kind: "ignored" };
       hideIndicator();
@@ -172,6 +189,7 @@ export function HistorySwipeNavigation() {
     });
     const onWheel = (event: WheelEvent) => {
       if (event.shiftKey) {
+        finishMotion();
         if (gesture?.kind === "tracking") hideIndicator();
         gesture = { kind: "ignored" };
         return;
@@ -205,6 +223,7 @@ export function HistorySwipeNavigation() {
         gesture.travelY += Math.abs(event.deltaY);
         if (isVerticalScroll(gesture.travelX, gesture.travelY)) {
           gesture = { kind: "ignored" };
+          finishMotion();
           return hideIndicator();
         }
         gesture.deltas = [...gesture.deltas.slice(1 - MOMENTUM_SAMPLE_SIZE), delta];
@@ -212,6 +231,11 @@ export function HistorySwipeNavigation() {
         gesture.distance = Math.max(0, gesture.distance + delta);
       }
       if (gesture.notchesOnly) return;
+      if (gesture.sidebar) {
+        spaceMotion ??= trackSpaceSwipe(gesture.sidebar, gesture.direction);
+        spaceMotion.update(Math.min(1, gesture.distance / SWIPE_TRIGGER_DISTANCE));
+        return;
+      }
       setSwipe({
         direction: gesture.direction,
         progress: Math.min(1, gesture.distance / SWIPE_TRIGGER_DISTANCE),
@@ -222,6 +246,7 @@ export function HistorySwipeNavigation() {
     };
     window.addEventListener("wheel", onWheel, { capture: true, passive: true });
     return () => {
+      finishMotion(true);
       unsubscribeScrollBegin?.();
       unsubscribeScrollEnd?.();
       window.removeEventListener("wheel", onWheel, { capture: true });
