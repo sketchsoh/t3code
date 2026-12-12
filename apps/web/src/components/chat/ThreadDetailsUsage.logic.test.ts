@@ -8,6 +8,8 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { commandCodeQuota } from "../../fork/magpieQuota";
+import { generationTimeMs, turnOutputRate } from "../../fork/promptCache";
 import { poolSources, resolveThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
@@ -123,5 +125,57 @@ describe("resolveThreadDetailsLimits", () => {
       kind: "pool",
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
+  });
+});
+
+describe("Magpie Command Code limits", () => {
+  const entry = {
+    at: checkedAt,
+    quota: {
+      provider: "commandcode-plan",
+      windows: [
+        { name: "5 hours", used: 24, resetsAt: "2026-10-30T13:00:00Z" },
+        { name: "Weekly", used: 50, resetsAt: checkedAt },
+        { name: "Credits", used: 10, display: "90 credits" },
+      ],
+    },
+  };
+
+  it("keeps current windows and credits without showing expired limits", () => {
+    const result = commandCodeQuota(JSON.stringify({ "commandcode-plan/a": entry }), now);
+    expect(result?.windows.map((item) => [item.kind, item.usedPercent])).toEqual([
+      ["session", 24],
+      ["other", 10],
+    ]);
+    expect(result?.credits).toBe("90 credits");
+  });
+
+  it("does not guess when the cache is malformed or accounts are ambiguous", () => {
+    expect(commandCodeQuota("{", now)).toBeNull();
+    expect(
+      commandCodeQuota(
+        JSON.stringify({ "commandcode-plan/a": entry, "commandcode-plan/b": entry }),
+        now,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("generation speed", () => {
+  it("counts overlapping tool waits once and excludes time outside the turn", () => {
+    const elapsed = generationTimeMs(1000, 11000, [
+      { start: 0, end: 2000 },
+      { start: 4000, end: 7000 },
+      { start: 5000, end: 8000 },
+      { start: 10000, end: 13000 },
+    ]);
+    expect(elapsed).toBe(4000);
+    expect(turnOutputRate(200, elapsed)).toBe(50);
+  });
+  it("freezes while a tool runs and reports no rate without generation time", () => {
+    const waits = [{ start: 3000, end: Infinity }];
+    expect(generationTimeMs(1000, 6000, waits)).toBe(2000);
+    expect(generationTimeMs(1000, 16000, waits)).toBe(2000);
+    expect(turnOutputRate(100, generationTimeMs(3000, 9000, waits))).toBeNull();
   });
 });

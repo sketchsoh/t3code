@@ -22,28 +22,16 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import {
-  Menu,
-  MenuItem,
-  MenuItemDetail,
-  MenuItemLabel,
-  MenuPopup,
-  MenuSeparator,
-  MenuTrigger,
-} from "../ui/menu";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
-  hasProjects: boolean;
-  projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
+  projectName?: string | undefined;
   onNewScratchThread?: (() => void) | undefined;
   onNewMission?: (() => void) | undefined;
   onRaceModels?: (() => void) | undefined;
   newThreadDisabled: boolean;
-  newThreadShortcutLabel: string | null | undefined;
-  newThreadInProjectShortcutLabel: string | null | undefined;
-  showNewThreadInProjectHint: boolean;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
@@ -55,16 +43,12 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
-  hasProjects,
-  projectScope,
+  projectName,
   onNewThread,
   onNewScratchThread,
   onNewMission,
   onRaceModels,
   newThreadDisabled,
-  newThreadShortcutLabel,
-  newThreadInProjectShortcutLabel,
-  showNewThreadInProjectHint,
   searchInputRef,
   searchQuery,
   onSearchQueryChange,
@@ -79,8 +63,6 @@ export function SidebarThreadHeader({
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
-  void newThreadInProjectShortcutLabel;
-  void showNewThreadInProjectHint;
 
   return (
     <div className="isolate flex items-center gap-1">
@@ -150,50 +132,28 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {hasProjects ? projectScope : null}
         <Menu>
           <MenuTrigger
             render={
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 disabled={newThreadDisabled}
                 aria-label="New"
-                className="h-8 shrink-0 gap-1 rounded-lg border border-border/60 bg-sidebar-accent/45 px-2.5 text-xs font-medium text-sidebar-foreground hover:bg-sidebar-accent/80"
+                size="sm"
               />
             }
           >
             <PlusIcon className="size-3.5" />
             <span>New</span>
           </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={(event) => onNewThread(event)}>
-              <SquarePenIcon className="size-3.5" />
-              <MenuItemLabel>New thread</MenuItemLabel>
-              {newThreadShortcutLabel ? (
-                <MenuItemDetail>{newThreadShortcutLabel}</MenuItemDetail>
-              ) : null}
-            </MenuItem>
-            {onNewScratchThread ? (
-              <MenuItem onClick={onNewScratchThread}>
-                <NotebookPenIcon className="size-3.5" />
-                <MenuItemLabel>Scratch thread</MenuItemLabel>
-              </MenuItem>
-            ) : null}
-            {onNewMission || onRaceModels ? <MenuSeparator /> : null}
-            {onNewMission ? (
-              <MenuItem onClick={onNewMission}>
-                <LayersIcon className="size-3.5" />
-                <MenuItemLabel>New mission</MenuItemLabel>
-              </MenuItem>
-            ) : null}
-            {onRaceModels ? (
-              <MenuItem onClick={onRaceModels}>
-                <ZapIcon className="size-3.5" />
-                <MenuItemLabel>Race models</MenuItemLabel>
-              </MenuItem>
-            ) : null}
-          </MenuPopup>
+          <CreationMenu
+            projectName={projectName}
+            onNewThread={onNewThread}
+            onNewScratchThread={onNewScratchThread}
+            onNewMission={onNewMission}
+            onRaceModels={onRaceModels}
+          />
         </Menu>
       </div>
     </div>
@@ -234,5 +194,48 @@ export function SidebarHeaderIconButton({
         className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
       />
     </SharedTooltipTrigger>
+  );
+}
+
+export function CreationMenu({
+  projectName,
+  onNewThread,
+  onNewScratchThread,
+  onNewMission,
+  onRaceModels,
+}: Pick<
+  SidebarThreadHeaderProps,
+  "projectName" | "onNewThread" | "onNewScratchThread" | "onNewMission" | "onRaceModels"
+>) {
+  return (
+    <MenuPopup align="end">
+      {projectName && (
+        <div className="max-w-52 truncate px-2 py-1.5 text-xs text-muted-foreground">
+          {projectName}
+        </div>
+      )}
+      <MenuItem onClick={(event) => onNewThread(event)}>
+        <SquarePenIcon className="size-3.5" />
+        <MenuItemLabel>New thread</MenuItemLabel>
+      </MenuItem>
+      {onNewScratchThread ? (
+        <MenuItem onClick={onNewScratchThread}>
+          <NotebookPenIcon className="size-3.5" />
+          <MenuItemLabel>Scratch thread</MenuItemLabel>
+        </MenuItem>
+      ) : null}
+      {onNewMission ? (
+        <MenuItem onClick={onNewMission}>
+          <LayersIcon className="size-3.5" />
+          <MenuItemLabel>New mission</MenuItemLabel>
+        </MenuItem>
+      ) : null}
+      {onRaceModels ? (
+        <MenuItem onClick={onRaceModels}>
+          <ZapIcon className="size-3.5" />
+          <MenuItemLabel>Race models</MenuItemLabel>
+        </MenuItem>
+      ) : null}
+    </MenuPopup>
   );
 }

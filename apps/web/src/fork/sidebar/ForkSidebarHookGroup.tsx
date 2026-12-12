@@ -8,7 +8,7 @@ import {
   workingDurationShownMs,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
@@ -25,11 +25,12 @@ import {
   selectHookPreviewMembers,
   type SidebarGroupKind,
 } from "./sidebarMissionState";
+import { ChildProviderIcon, ChildStatus } from "./ForkSidebarChildTree";
 import "./forkSidebarHooks.css";
 
 const threadRoute = "/$environmentId/$threadId";
 const hookLinkClass =
-  "group/hook-link flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-sm text-sidebar-foreground/80 outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11";
+  "group/hook-link aria-[current=page]:bg-sidebar-row-selected flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-sm text-sidebar-foreground/80 outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11";
 
 export function ForkSidebarHookDiff({ diff }: { diff: ReturnType<typeof summarizeGroupDiff> }) {
   if (diff.additions === 0 && diff.deletions === 0) return null;
@@ -163,12 +164,10 @@ export function ForkSidebarHookGroup({
   groupId,
   kind,
   members,
-  onSettleLosingThreads,
 }: {
   groupId: string;
   kind: SidebarGroupKind;
   members: readonly EnvironmentThreadShell[];
-  onSettleLosingThreads?: (threads: readonly ScopedThreadRef[]) => void;
 }) {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -202,41 +201,40 @@ export function ForkSidebarHookGroup({
                 <Link
                   to={threadRoute}
                   params={params}
+                  activeProps={{ "aria-current": "page" }}
                   className={hookLinkClass}
                   onClick={onOpenThread}
                 >
+                  <ChildProviderIcon child={member} />
                   <span className="min-w-0 flex-1 truncate">
                     {formatModelSlugName(member.modelSelection.model)}
                     <span className="sr-only">: {member.title}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
+                    <ChildStatus child={member} />
                     <RaceElapsed member={member} />
                     <ForkSidebarHookDiff diff={summarizeGroupDiff([member])} />
                   </span>
                 </Link>
-                <InlineButton
-                  tone="muted"
-                  touchTarget="padded"
-                  aria-label={`Keep ${member.title}`}
-                  onClick={() => {
-                    if (onSettleLosingThreads) {
-                      const losingThreads = members
-                        .filter((sibling) => sibling !== member && sibling.settledAt === null)
-                        .map((sibling) => scopeThreadRef(sibling.environmentId, sibling.id));
-                      if (losingThreads.length) onSettleLosingThreads(losingThreads);
-                    } else {
+                {members.length > 1 && (
+                  <InlineButton
+                    tone="muted"
+                    touchTarget="padded"
+                    aria-label={`Keep ${member.title}`}
+                    onClick={() => {
                       prepareThreadNavigation();
                       void navigate({ to: threadRoute, params });
-                    }
-                  }}
-                >
-                  Keep
-                </InlineButton>
+                    }}
+                  >
+                    Keep
+                  </InlineButton>
+                )}
               </>
             ) : (
               <Link
                 to={threadRoute}
                 params={params}
+                activeProps={{ "aria-current": "page" }}
                 className={hookLinkClass}
                 onClick={onOpenThread}
               >

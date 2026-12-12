@@ -12,6 +12,10 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
+html[data-theme-id$="one-dark-glass"] [data-chat-composer-actions="right"] {
+  position: static;
+}
+
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
 

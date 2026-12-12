@@ -362,6 +362,37 @@ describe("sidebar render isolation", () => {
     );
     await expect.element(screen.getByText("Thread 3").first()).toBeInTheDocument();
 
+    await expect.element(screen.getByRole("button", { name: "Needs you 0" })).toBeDisabled();
+    await expect
+      .element(screen.getByRole("combobox", { name: "Projects" }))
+      .not.toBeInTheDocument();
+    stack.defer(() => localStorage.removeItem("dern.meridian.view"));
+    const shelfY = () =>
+      screen.container
+        .querySelector('[data-testid="sidebar-settled-header"]')!
+        .getBoundingClientRect().top;
+    const originalY = shelfY();
+    const sideButton = async (button: number, space: string) => {
+      const tabs = screen.container.querySelector("[data-sidebar-spaces]")!;
+      for (const type of ["mousedown", "mouseup"]) {
+        expect(
+          tabs.dispatchEvent(new MouseEvent(type, { button, bubbles: true, cancelable: true })),
+        ).toBe(false);
+      }
+      await expect
+        .element(screen.getByRole("button", { name: new RegExp("^" + space + "$", "i") }))
+        .toHaveAttribute("aria-pressed", "true");
+      expect(shelfY()).toBeCloseTo(originalY, 0);
+    };
+    await sideButton(4, "pinned");
+    await sideButton(3, "recent");
+    await sideButton(3, "projects");
+    await sideButton(4, "recent");
+    await userEvent.click(screen.getByRole("button", { name: /^projects$/i }));
+    expect(shelfY()).toBeCloseTo(originalY, 0);
+    expect(
+      screen.container.querySelectorAll('[data-testid="meridian-project-folder"]'),
+    ).toHaveLength(1);
     const requestedMenuProjectCwds = () =>
       new Set(
         vi
@@ -1329,6 +1360,7 @@ describe("sidebar thread group collapse", () => {
     vi.mocked(useQuietThreadShells).mockReturnValue([
       thread("active-1", false),
       thread("active-2", false),
+      { ...thread("standalone", false), group: null, updatedAt: "2020-01-01T00:00:00.000Z" },
       thread("snoozed-1", true),
       thread("snoozed-2", true),
     ]);
@@ -1364,5 +1396,31 @@ describe("sidebar thread group collapse", () => {
     await userEvent.click(heading("snoozed"));
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
+    const style = document.createElement("style");
+    style.textContent =
+      appCss +
+      " li[data-thread-item]{content-visibility:auto;contain:layout paint;padding-block:1px}";
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    stack.defer(() => localStorage.removeItem("dern.meridian.view"));
+    await userEvent.click(screen.getByRole("button", { name: /^projects$/i }));
+    const rails = [...screen.container.querySelectorAll<HTMLElement>("[data-project-rail]")];
+    expect(rails).toHaveLength(2);
+    await expect
+      .poll(() => rails[1]!.getBoundingClientRect().top - rails[0]!.getBoundingClientRect().bottom)
+      .toBe(0);
+    const outer = screen.container
+      .querySelector<HTMLElement>('[data-thread-item$="standalone"] > span[aria-hidden]')!
+      .getBoundingClientRect();
+    for (const rail of rails) {
+      const line = rail.getBoundingClientRect();
+      const row = rail.parentElement!.getBoundingClientRect();
+      expect(line.width).toBe(1);
+      expect(line.x).toBe(outer.x);
+      expect(line.x).toBeGreaterThan(row.x);
+      expect(line.height).toBe(row.height);
+    }
+    await userEvent.click(heading("active"));
+    expect(screen.container.querySelectorAll("[data-project-rail]")).toHaveLength(0);
   });
 });

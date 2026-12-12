@@ -77,6 +77,41 @@ describe("HistorySwipeNavigation", () => {
     expect(navigateHistory).toHaveBeenCalledTimes(navigates ? 1 : 0);
   });
 
+  it.each([
+    [-130, "pinned", "recent"],
+    [130, "pinned", "projects"],
+    [-130, "recent", "projects"],
+    [130, "projects", "recent"],
+  ] as const)(
+    "routes a %i macOS swipe from %s to %s without changing thread history",
+    async (distance, start, expected) => {
+      navigateHistory.mockReset();
+      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+      const select = vi.fn();
+      await using screen = await render(
+        <>
+          <HistorySwipeNavigation />
+          <div data-sidebar-spaces="">
+            {["recent", "pinned", "projects"].map((space) => (
+              <button
+                key={space}
+                type="button"
+                data-sidebar-space={space}
+                aria-pressed={space === start}
+                onClick={() => select(space)}
+              >
+                {space}
+              </button>
+            ))}
+          </div>
+        </>,
+      );
+      swipe(screen.container.querySelector("[data-sidebar-spaces]")!, distance);
+      expect(select).toHaveBeenCalledExactlyOnceWith(expected);
+      expect(navigateHistory).not.toHaveBeenCalled();
+    },
+  );
+
   it("a horizontal mouse wheel tick off macOS keeps the thread", async () => {
     navigateHistory.mockReset();
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");

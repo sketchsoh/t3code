@@ -69,7 +69,7 @@ const sameRefs = (a: ReadonlyArray<ScopedThreadRef>, b: ReadonlyArray<ScopedThre
 
 // Rebuilt on every shell change, but each parent keeps its previous array while its children
 // stay the same, so only trees whose membership changed re-render.
-const childIndexAtom = Atom.make((get) => {
+export const childIndexAtom = Atom.make((get) => {
   const next = indexChildThreads(get(environmentThreadShells.threadShellsAtom), {
     delegatedUnderParent: get(environmentThreadShells.delegatedUnderParentAtom),
     isProviderNative: (thread) =>
