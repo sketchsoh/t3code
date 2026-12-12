@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { fakeTimers, render } from "../../../test/render";
+import { installMiddleScroll } from "../../fork/middleScroll";
 import { attachTimelineViewport } from "./timelineViewport";
 
 describe("attachTimelineViewport", () => {
@@ -11,13 +12,23 @@ describe("attachTimelineViewport", () => {
         <a href="#example" data-testid="link">
           Example
         </a>
+        <div data-testid="pane" style={{ height: 100, overflow: "auto", width: 200 }}>
+          <button type="button" data-testid="row" style={{ width: 500, height: 500 }}>
+            Row
+          </button>
+        </div>
         <div style={{ height: 2000 }} />
       </div>,
       { router: false },
     );
     const timeline = screen.getByTestId("timeline").element() as HTMLElement;
     const viewport = attachTimelineViewport(timeline);
-    const mouse = (type: string, clientY: number, target: Element = timeline) =>
+    const uninstall = installMiddleScroll(window);
+    const directions: string[] = [];
+    viewport.subscribe((navigation) => {
+      if (navigation.source === "wheel") directions.push(navigation.direction);
+    });
+    const mouse = (type: string, clientY: number, target: Element = timeline, clientX = 0) =>
       target.dispatchEvent(
         new MouseEvent(type, {
           bubbles: true,
@@ -25,6 +36,7 @@ describe("attachTimelineViewport", () => {
           button: 1,
           buttons: type === "mouseup" ? 0 : 4,
           clientY,
+          clientX,
         }),
       );
     using _timers = fakeTimers();
@@ -45,6 +57,18 @@ describe("attachTimelineViewport", () => {
     vi.advanceTimersToNextFrame();
     vi.advanceTimersToNextFrame();
     expect(timeline.scrollTop).toBe(released);
+    expect(directions).toContain("up");
+    const pane = screen.getByTestId("pane").element();
+    const row = screen.getByTestId("row").element();
+    mouse("mousedown", 100, row);
+    mouse("mousemove", 180, timeline);
+    vi.advanceTimersToNextFrame();
+    expect(pane.scrollTop).toBeGreaterThan(0);
+    mouse("mousemove", 100, timeline, 100);
+    vi.advanceTimersToNextFrame();
+    expect(pane.scrollLeft).toBeGreaterThan(0);
+    expect(timeline.scrollTop).toBe(released);
+    uninstall();
     viewport.dispose();
   });
 
