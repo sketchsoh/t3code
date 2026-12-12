@@ -39,6 +39,7 @@ import {
   CircleCheckIcon,
   EllipsisIcon,
   FolderIcon,
+  ZapIcon,
   MonitorIcon,
   PencilIcon,
   PinIcon,
@@ -297,6 +298,9 @@ export function SidebarThreadGroup(props: {
   /** Read when the menu opens: the projects and machines a new thread in the group can start in. */
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
+  onRaceModels: (projectRef: ScopedProjectRef) => void;
+  inProject: boolean;
+  lastProjectGroup: boolean;
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
@@ -407,6 +411,11 @@ export function SidebarThreadGroup(props: {
       className={cn(
         "relative shrink-0 list-none pt-1",
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
+        props.inProject &&
+          "relative ms-6 before:absolute before:start-[calc(19.5px-1.5rem)] before:-top-px before:h-[21px] before:w-2.5 before:rounded-es before:border-s before:border-b before:border-sidebar-foreground/20",
+        props.inProject &&
+          !props.lastProjectGroup &&
+          "after:pointer-events-none after:absolute after:start-[calc(19.5px-1.5rem)] after:top-4 after:bottom-0 after:border-s after:border-sidebar-foreground/20",
       )}
       style={{
         transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
@@ -456,7 +465,11 @@ export function SidebarThreadGroup(props: {
           )}
         >
           <span className="relative mt-0.5 grid size-(--fork-hook-icon-width) shrink-0 place-items-center text-icon-muted">
-            <FolderIcon aria-hidden="true" className="size-full" />
+            {kind === "race" ? (
+              <ZapIcon aria-hidden="true" className="size-4 text-info" />
+            ) : (
+              <FolderIcon aria-hidden="true" className="size-full" />
+            )}
             {dot && (dot !== "working" || kind === "race") ? (
               <span
                 className={cn(
@@ -476,7 +489,7 @@ export function SidebarThreadGroup(props: {
             <span className="block truncate" dir={textDirection(group.name)}>
               {group.name}
             </span>
-            {hasMetadata ? (
+            {hasMetadata && kind !== "race" ? (
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs font-normal text-muted-foreground">
                 <ForkSidebarGroupPullRequest diff={diffRollup} />
                 {diffRollup.prNumber === null && pullRequestCount > 0 ? (
@@ -562,37 +575,43 @@ export function SidebarThreadGroup(props: {
                 }
               : {})}
           >
-            {destinations.length > 1 ? (
-              <MenuSub>
-                <MenuSubTrigger>
-                  <SquarePenIcon />
-                  <T>New thread in group</T>
-                </MenuSubTrigger>
-                <MenuSubPopup>
-                  {destinations.map(({ projectRef, projectLabel, environmentLabel }) => (
-                    <MenuItem
-                      key={`${projectRef.environmentId}:${projectRef.projectId}`}
-                      onClick={() => props.onNewThread(projectRef)}
-                    >
-                      {projectLabel}
-                      {environmentLabel ? (
-                        <MenuItemDetail>{environmentLabel}</MenuItemDetail>
-                      ) : null}
-                    </MenuItem>
-                  ))}
-                </MenuSubPopup>
-              </MenuSub>
-            ) : (
-              <MenuItem
-                disabled={destinations.length === 0}
-                onClick={() => {
-                  const [destination] = destinations;
-                  if (destination) props.onNewThread(destination.projectRef);
-                }}
-              >
-                <SquarePenIcon />
-                <T>New thread in group</T>
-              </MenuItem>
+            {[
+              { action: props.onNewThread, label: gt`New thread in group`, Icon: SquarePenIcon },
+              { action: props.onRaceModels, label: gt`Race models`, Icon: ZapIcon },
+            ].map(({ action, label, Icon }) =>
+              destinations.length > 1 ? (
+                <MenuSub key={label}>
+                  <MenuSubTrigger>
+                    <Icon />
+                    {label}
+                  </MenuSubTrigger>
+                  <MenuSubPopup>
+                    {destinations.map(({ projectRef, projectLabel, environmentLabel }) => (
+                      <MenuItem
+                        key={`${projectRef.environmentId}:${projectRef.projectId}`}
+                        onClick={() => action(projectRef)}
+                      >
+                        {projectLabel}
+                        {environmentLabel ? (
+                          <MenuItemDetail>{environmentLabel}</MenuItemDetail>
+                        ) : null}
+                      </MenuItem>
+                    ))}
+                  </MenuSubPopup>
+                </MenuSub>
+              ) : (
+                <MenuItem
+                  key={label}
+                  disabled={destinations.length === 0}
+                  onClick={() => {
+                    const [destination] = destinations;
+                    if (destination) action(destination.projectRef);
+                  }}
+                >
+                  <Icon />
+                  {label}
+                </MenuItem>
+              ),
             )}
             <MenuSeparator />
             {pinnable ? (

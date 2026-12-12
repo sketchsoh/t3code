@@ -15,7 +15,8 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
 import { deriveProviderEntriesByEnvironment } from "../../providerInstances";
 import { useThreadShell } from "../../state/entities";
-import { useEnvironmentIdentities } from "../../state/environments";
+import { EnvironmentMachineIcon } from "../../components/EnvironmentMachineIcon";
+import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
 import { environmentPresentations } from "../../state/presentation";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
@@ -99,7 +100,7 @@ const providerEntriesAtom = Atom.make((get) => {
   );
 }).pipe(Atom.withLabel("fork-sidebar-child-provider-entries"));
 
-function ChildProviderIcon({ child }: { child: EnvironmentThreadShell }) {
+export function ChildProviderIcon({ child }: { child: EnvironmentThreadShell }) {
   const entries = useAtomValue(providerEntriesAtom);
   const instanceId = child.runtime?.providerInstanceId ?? child.modelSelection.instanceId;
   const entry = entries.get(child.environmentId)?.get(instanceId);
@@ -117,7 +118,7 @@ function ChildProviderIcon({ child }: { child: EnvironmentThreadShell }) {
   );
 }
 
-function ChildStatus({ child }: { child: EnvironmentThreadShell }) {
+export function ChildStatus({ child }: { child: EnvironmentThreadShell }) {
   const attention = resolveThreadAttention(child);
   if (attention === "approval" || attention === "input") {
     return (
@@ -165,6 +166,7 @@ function ChildRow({
   onNavigate: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const child = useThreadShell(childRef);
+  const machines = useEnvironmentMachines();
   if (child === null || (child.settledAt !== null && !showSettled)) return null;
   const attention = resolveThreadAttention(child);
   const settled = child.settledAt !== null;
@@ -188,11 +190,11 @@ function ChildRow({
       >
         <ChildProviderIcon child={child} />
         <span className="min-w-0 flex-1 truncate">{child.title}</span>
-        {hostLabel ? (
-          <span className="max-w-24 shrink truncate text-2xs text-secondary-label">
-            {hostLabel}
-          </span>
-        ) : null}
+        <EnvironmentMachineIcon
+          kind={machines.get(childRef.environmentId) ?? "server"}
+          aria-label={hostLabel ?? undefined}
+          className="size-3.5 shrink-0 text-secondary-label"
+        />
         <ChildStatus child={child} />
       </Link>
     </li>
@@ -227,7 +229,7 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
     <ChildRow
       key={threadKey(ref)}
       childRef={ref}
-      hostLabel={ref.environmentId === parentRef.environmentId ? null : labelOf(ref.environmentId)}
+      hostLabel={labelOf(ref.environmentId)}
       showSettled={showSettled}
       onNavigate={onNavigate}
     />
