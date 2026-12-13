@@ -205,6 +205,59 @@ function setup() {
 }
 
 describe("WorkflowInbox", () => {
+  it("keeps a linked report through history toggles and moves through grouped runs by keyboard", async () => {
+    setup();
+    await using _ = await desktop();
+    state.snapshot = {
+      workflows: [],
+      runs: [
+        { ...run("a", "First"), updatedAt: at(3) },
+        { ...run("b", "Second"), updatedAt: at(2) },
+        { ...run("c", "Single"), workflow: "other", updatedAt: at(1) },
+        { ...run("d", "Earlier"), updatedAt: at(-2880) },
+      ],
+      questions: [],
+    };
+    await using screen = await render(
+      <div className="flex h-screen w-full" data-testid="workspace">
+        <WorkflowInbox
+          environmentId={environmentId}
+          scope="all"
+          selectedRunId="b"
+          runOpen={false}
+          onOpenRunDetail={vi.fn()}
+          onCloseRunDetail={vi.fn()}
+          onOpenRun={vi.fn()}
+          shownTab={null}
+          onOpenReference={vi.fn()}
+          onCloseLinked={vi.fn()}
+          onOpenThread={vi.fn()}
+          onOpenDefinitions={vi.fn()}
+        />
+      </div>,
+    );
+    const header = screen.getByRole("treeitem", { name: /issue-triage/ });
+    await expect.element(header).toHaveAttribute("aria-expanded", "true");
+    await expect
+      .element(screen.getByRole("treeitem", { name: /Second/ }))
+      .toHaveAttribute("aria-selected", "true");
+    await header.click();
+    await expect.element(header).toHaveAttribute("aria-expanded", "false");
+    await expect.element(screen.getByText("Run detail Second")).toBeVisible();
+    await expect.element(screen.getByRole("treeitem", { name: /Earlier/ })).toBeVisible();
+    await userEvent.keyboard("j");
+    await expect.element(screen.getByText("Run detail Single")).toBeVisible();
+    await userEvent.keyboard("k");
+    await expect.element(header).toHaveAttribute("aria-expanded", "true");
+    await expect.element(screen.getByText("Run detail Second")).toBeVisible();
+    screen.getByTestId("workspace").element().setAttribute("style", "width: 540px");
+    await screen.getByRole("button", { name: "Back to the list" }).click();
+    await expect.element(header).toBeVisible();
+    await expect
+      .element(screen.getByRole("treeitem", { name: /Second/ }))
+      .toHaveAttribute("aria-selected", "true");
+  });
+
   it("answers only on confirm, stays put on failure, advances on success, and ends clear", async () => {
     setup();
     await using _ = await desktop();
