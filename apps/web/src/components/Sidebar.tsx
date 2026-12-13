@@ -4778,7 +4778,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                                 !settledShelfExpanded &&
                                   !dragState &&
-                                  "fork-settled-shelf sticky bottom-0 z-10 hover:bg-sidebar-row-hover",
+                                  "fork-settled-shelf sticky bottom-0 z-10",
                                 view === "projects" && "mb-px",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
