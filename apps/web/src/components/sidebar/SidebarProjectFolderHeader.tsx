@@ -14,7 +14,6 @@ import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
-import { Menu, MenuTrigger } from "../ui/menu";
 import { CreationMenu } from "./SidebarThreadHeader";
 
 const FOLDER_DOT_CLASS_NAME = {
@@ -43,7 +42,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
 
-  onNewThread: (group: SidebarProjectSnapshot, kind: "thread" | "mission" | "race") => void;
+  onNewThread: (
+    group: SidebarProjectSnapshot,
+    kind: "thread" | { missionName: string } | "race",
+  ) => void;
   onContextMenu: (
     group: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -120,26 +122,22 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       </button>
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
       <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                data-sidebar-action-for={rowId}
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt`New thread in ${{ project: group.displayName }}`}
-              />
-            }
-          >
-            <PlusIcon aria-hidden />
-          </MenuTrigger>
-          <CreationMenu
-            projectName={group.displayName}
-            onNewThread={() => props.onNewThread(group, "thread")}
-            onNewMission={() => props.onNewThread(group, "mission")}
-            onRaceModels={() => props.onNewThread(group, "race")}
-          />
-        </Menu>
+        <CreationMenu
+          projectName={group.displayName}
+          onNewThread={() => props.onNewThread(group, "thread")}
+          onNewMission={(missionName) => props.onNewThread(group, { missionName })}
+          onRaceModels={() => props.onNewThread(group, "race")}
+          trigger={
+            <Button
+              data-sidebar-action-for={rowId}
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt`New thread in ${{ project: group.displayName }}`}
+            >
+              <PlusIcon aria-hidden />
+            </Button>
+          }
+        />
       </span>
     </li>
   );
