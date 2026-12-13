@@ -7,24 +7,45 @@ import { useId, useRef, useState, type RefObject } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Popover, PopoverClose, PopoverPopup } from "../ui/popover";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
 const isMissionName = Schema.is(ThreadGroup.fields.name);
+
+export interface CreationProjectOption {
+  readonly key: string;
+  readonly label: string;
+}
 
 export function MissionNamePopover({
   anchor,
   projectName,
+  projectOptions,
+  defaultProjectKey,
   onCancel,
   onContinue,
 }: {
   anchor: RefObject<HTMLButtonElement | null>;
   projectName: string | undefined;
+  projectOptions?: ReadonlyArray<CreationProjectOption> | undefined;
+  defaultProjectKey?: string | undefined;
   onCancel: () => void;
-  onContinue: (name: string) => void;
+  onContinue: (name: string, projectKey?: string) => void;
 }) {
   const gt = useGT();
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [value, setValue] = useState("");
+  const [selectedProjectKey, setSelectedProjectKey] = useState<string | undefined>(
+    () => defaultProjectKey ?? projectOptions?.[0]?.key,
+  );
+  const resolvedProjectKey =
+    projectOptions && projectOptions.length > 0
+      ? (projectOptions.find((option) => option.key === selectedProjectKey)?.key ??
+        projectOptions[0]?.key)
+      : undefined;
+  const resolvedProjectLabel = projectOptions?.find(
+    (option) => option.key === resolvedProjectKey,
+  )?.label;
   const name = value.trim();
   const valid = isMissionName(name);
   return (
@@ -48,15 +69,34 @@ export function MissionNamePopover({
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid) onContinue(name);
+            if (valid) onContinue(name, resolvedProjectKey);
           }}
         >
-          {projectName && (
+          {projectOptions && projectOptions.length > 1 && resolvedProjectKey ? (
+            <Select
+              value={resolvedProjectKey}
+              onValueChange={(next) => {
+                if (next !== null) setSelectedProjectKey(next);
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`Project`}>
+                <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <SelectValue>{resolvedProjectLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {projectOptions.map((option) => (
+                  <SelectItem key={option.key} value={option.key}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          ) : projectName ? (
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <FolderIcon className="size-3.5 shrink-0" />
               <span className="truncate">{projectName}</span>
             </div>
-          )}
+          ) : null}
           <label htmlFor={id} className="flex items-center gap-1.5 text-sm font-medium">
             <LayersIcon className="size-3.5" />
             <T>Mission name</T>
