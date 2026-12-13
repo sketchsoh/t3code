@@ -10,6 +10,9 @@ import {
   ZapIcon,
 } from "lucide-react";
 import {
+  useRef,
+  useState,
+  type ReactElement,
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -18,6 +21,7 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
+import { MissionNamePopover } from "./MissionNamePopover";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -28,7 +32,7 @@ export interface SidebarThreadHeaderProps {
   onNewThread: (event: ReactMouseEvent) => void;
   projectName?: string | undefined;
   onNewScratchThread?: (() => void) | undefined;
-  onNewMission?: (() => void) | undefined;
+  onNewMission?: ((name: string) => void) | undefined;
   onRaceModels?: (() => void) | undefined;
   newThreadDisabled: boolean;
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -108,29 +112,25 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="outline"
-                disabled={newThreadDisabled}
-                aria-label="New"
-                size="sm"
-              />
-            }
-          >
-            <PlusIcon className="size-3.5" />
-            <span>New</span>
-          </MenuTrigger>
-          <CreationMenu
-            projectName={projectName}
-            onNewThread={onNewThread}
-            onNewScratchThread={onNewScratchThread}
-            onNewMission={onNewMission}
-            onRaceModels={onRaceModels}
-          />
-        </Menu>
+        <CreationMenu
+          projectName={projectName}
+          onNewThread={onNewThread}
+          onNewScratchThread={onNewScratchThread}
+          onNewMission={onNewMission}
+          onRaceModels={onRaceModels}
+          trigger={
+            <Button
+              type="button"
+              variant="outline"
+              disabled={newThreadDisabled}
+              aria-label="New"
+              size="sm"
+            >
+              <PlusIcon className="size-3.5" />
+              <span>New</span>
+            </Button>
+          }
+        />
       </div>
     </div>
   );
@@ -174,6 +174,7 @@ export function SidebarHeaderIconButton({
 }
 
 export function CreationMenu({
+  trigger,
   projectName,
   onNewThread,
   onNewScratchThread,
@@ -182,36 +183,54 @@ export function CreationMenu({
 }: Pick<
   SidebarThreadHeaderProps,
   "projectName" | "onNewThread" | "onNewScratchThread" | "onNewMission" | "onRaceModels"
->) {
+> & { trigger: ReactElement }) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [naming, setNaming] = useState(false);
   return (
-    <MenuPopup align="end">
-      {projectName && (
-        <div className="max-w-52 truncate px-2 py-1.5 text-xs text-muted-foreground">
-          {projectName}
-        </div>
+    <>
+      <Menu>
+        <MenuTrigger ref={anchor} render={trigger} />
+        <MenuPopup align="end" finalFocus={naming ? false : undefined}>
+          {projectName && (
+            <div className="max-w-52 truncate px-2 py-1.5 text-xs text-muted-foreground">
+              {projectName}
+            </div>
+          )}
+          <MenuItem onClick={(event) => onNewThread(event)}>
+            <SquarePenIcon className="size-3.5" />
+            <MenuItemLabel>New thread</MenuItemLabel>
+          </MenuItem>
+          {onNewScratchThread ? (
+            <MenuItem onClick={onNewScratchThread}>
+              <NotebookPenIcon className="size-3.5" />
+              <MenuItemLabel>Scratch thread</MenuItemLabel>
+            </MenuItem>
+          ) : null}
+          {onNewMission ? (
+            <MenuItem onClick={() => setNaming(true)}>
+              <LayersIcon className="size-3.5" />
+              <MenuItemLabel>New mission</MenuItemLabel>
+            </MenuItem>
+          ) : null}
+          {onRaceModels ? (
+            <MenuItem onClick={onRaceModels}>
+              <ZapIcon className="size-3.5" />
+              <MenuItemLabel>Race models</MenuItemLabel>
+            </MenuItem>
+          ) : null}
+        </MenuPopup>
+      </Menu>
+      {naming && onNewMission && (
+        <MissionNamePopover
+          anchor={anchor}
+          projectName={projectName}
+          onCancel={() => setNaming(false)}
+          onContinue={(name) => {
+            setNaming(false);
+            onNewMission(name);
+          }}
+        />
       )}
-      <MenuItem onClick={(event) => onNewThread(event)}>
-        <SquarePenIcon className="size-3.5" />
-        <MenuItemLabel>New thread</MenuItemLabel>
-      </MenuItem>
-      {onNewScratchThread ? (
-        <MenuItem onClick={onNewScratchThread}>
-          <NotebookPenIcon className="size-3.5" />
-          <MenuItemLabel>Scratch thread</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-      {onNewMission ? (
-        <MenuItem onClick={onNewMission}>
-          <LayersIcon className="size-3.5" />
-          <MenuItemLabel>New mission</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-      {onRaceModels ? (
-        <MenuItem onClick={onRaceModels}>
-          <ZapIcon className="size-3.5" />
-          <MenuItemLabel>Race models</MenuItemLabel>
-        </MenuItem>
-      ) : null}
-    </MenuPopup>
+    </>
   );
 }
