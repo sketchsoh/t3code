@@ -3038,6 +3038,20 @@ code {
   background-color: var(--color-emerald-500);
 }
 
+.fork-settled-shelf {
+  container-type: scroll-state;
+}
+
+@container scroll-state(stuck: bottom) {
+  .fork-settled-shelf::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--sidebar);
+  }
+}
+
 .fork-sidebar-row-actions {
   pointer-events: none;
   opacity: 0;
@@ -3053,7 +3067,8 @@ code {
   }
 }
 
-.fork-sidebar-row:focus-within .fork-sidebar-row-actions,
+.fork-sidebar-row:focus-visible .fork-sidebar-row-actions,
+.fork-sidebar-row-actions:focus-within,
 .fork-sidebar-row-actions[data-open] {
   pointer-events: auto;
   opacity: 1;

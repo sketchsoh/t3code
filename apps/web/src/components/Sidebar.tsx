@@ -1463,7 +1463,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const { canPinProjectGroup: canPinProject, setProjectGroupPinned } = useProjectPin();
   const startThreadInProjectFolder = useStableCallback(
-    (group: SidebarProjectSnapshot, kind: "thread" | "mission" | "race" = "thread") => {
+    (
+      group: SidebarProjectSnapshot,
+      kind: "thread" | { missionName: string } | "race" = "thread",
+    ) => {
       if (isMobile) setOpenMobile(false);
       const [entry] = buildSidebarProjectPickerEntries({
         groups: [group],
@@ -1480,8 +1483,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
       void handleNewThread(
         ref,
-        kind === "mission"
-          ? { group: { id: buildTypedGroupId("mission"), name: "New mission" } }
+        typeof kind === "object"
+          ? { group: { id: buildTypedGroupId("mission"), name: kind.missionName } }
           : undefined,
       );
     },
@@ -3840,11 +3843,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     void handleNewThread(scopeProjectRef(scratchProject.environmentId, scratchProject.id));
   });
 
-  const handleNewMissionClick = useStableCallback(() => {
+  const handleNewMissionClick = useStableCallback((name: string) => {
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
     if (isMobile) setOpenMobile(false);
-    const group = { id: buildTypedGroupId("mission"), name: "New mission" };
+    const group = { id: buildTypedGroupId("mission"), name };
     void handleNewThread(projectRef, { group });
   });
 
@@ -4786,7 +4789,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                                 !settledShelfExpanded &&
                                   !dragState &&
-                                  "sticky bottom-0 z-10 rounded-md bg-sidebar/55 backdrop-blur-xl",
+                                  "fork-settled-shelf sticky bottom-0 z-10 hover:bg-sidebar-row-hover",
                                 view === "projects" && "mb-px",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}

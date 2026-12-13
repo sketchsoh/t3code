@@ -416,6 +416,14 @@ export function WorkflowRunFeed({
   );
   // A list sends a large result cut short; the run itself has all of it.
   const resultLines = workflowResultLines(detail.data?.run.result ?? run.result);
+  const completed = run.status === "completed";
+  const outcome = resultLines.find(
+    (line) => /^(outcome|status)$/i.test(line.label ?? "") && line.value.trim(),
+  );
+  const summary = resultLines.find(
+    (line) => line.label === null || line.label.toLowerCase() === "summary",
+  );
+  const metadata = resultLines.filter((line) => line !== summary);
   const pausedApart = run.status === "paused" && pausedAt === null;
   const keys = new Set([
     ...(feed ?? []).flatMap((row) => (row.kind === "quick" ? [`quick:${row.steps[0]?.name}`] : [])),
@@ -512,6 +520,14 @@ export function WorkflowRunFeed({
     (row) => row.kind === "quick" && `quick:${row.steps[0]?.name}` === shown,
   );
 
+  const started = (
+    <T>
+      started{" "}
+      <Var>
+        <RelativeLabel value={run.startedAt} />
+      </Var>
+    </T>
+  );
   const withoutSteps =
     Boolean(detail.error) ||
     feed === null ||
@@ -519,7 +535,10 @@ export function WorkflowRunFeed({
 
   return (
     <AnswerDrafts.Provider value={answerDrafts}>
-      <article aria-label={run.title} className="flex w-full min-w-0 flex-col px-5 pt-5 pb-10">
+      <article
+        aria-label={run.title}
+        className="flex w-full min-w-0 flex-col px-3 pt-5 pb-10 @md/feed:px-5"
+      >
         <header className="space-y-1">
           {context}
           <Button
@@ -563,16 +582,15 @@ export function WorkflowRunFeed({
           </div>
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             <WorkflowChip name={run.workflow} />
-            <span>{run.workflow}</span>
+            <span className="min-w-0 wrap-anywhere">{run.workflow}</span>
             <span aria-hidden>·</span>
-            <span>
-              <T>
-                started{" "}
-                <Var>
-                  <RelativeLabel value={run.startedAt} />
-                </Var>
-              </T>
-            </span>
+            {completed ? (
+              <span>
+                {endWord} <RelativeLabel value={run.endedAt ?? run.updatedAt} />
+              </span>
+            ) : (
+              <span>{started}</span>
+            )}
             {run.status === "paused" ? null : (
               <>
                 <span aria-hidden>·</span>
@@ -611,6 +629,20 @@ export function WorkflowRunFeed({
           )}
         </header>
 
+        {completed ? (
+          <section
+            aria-label={gt`What happened`}
+            className="mt-5 max-w-[68ch] space-y-2 border-s-2 border-success-foreground/70 ps-4 wrap-anywhere"
+          >
+            <h3 className="flex items-start gap-2 font-semibold text-success-foreground">
+              <CheckIcon aria-hidden className="mt-1 size-4 shrink-0" />
+              <span>{outcome?.value ?? endWord}</span>
+            </h3>
+            {summary ? (
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">{summary.value}</p>
+            ) : null}
+          </section>
+        ) : null}
         {withoutSteps ? (
           <>
             {detail.error ? (
@@ -645,7 +677,22 @@ export function WorkflowRunFeed({
           </div>
         ))}
         {withoutSteps ? null : (
-          <div className="mt-4 flex flex-col gap-4 @2xl/feed:flex-row @2xl/feed:items-start">
+          <div
+            className={cn(
+              "mt-4 flex flex-col gap-4",
+              completed ? "max-w-3xl" : "@2xl/feed:flex-row @2xl/feed:items-start",
+            )}
+          >
+            {completed && feed.length > 0 ? (
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-4">
+                <h3 className="text-sm font-semibold">
+                  <T>Steps</T>
+                </h3>
+                {steps && steps.length > 0 ? (
+                  <span className="text-xs text-muted-foreground tabular-nums">{gt`${{ count: steps.filter((step) => step.status === "completed").length }} of ${{ total: steps.length }} complete`}</span>
+                ) : null}
+              </div>
+            ) : null}
             <WorkflowTimeline
               environmentId={environmentId}
               rows={feed}
@@ -660,56 +707,68 @@ export function WorkflowRunFeed({
               end={ended ? endWord : null}
               openedAtMs={openedAtMs}
             />
-            <section
-              ref={panel}
-              aria-label={gt`What happened`}
-              className="min-w-0 flex-1 border-t border-border pt-4 @2xl/feed:sticky @2xl/feed:top-4 @2xl/feed:self-stretch @2xl/feed:border-t-0 @2xl/feed:border-s @2xl/feed:ps-6 @2xl/feed:pt-1"
-            >
-              {shownBeat !== undefined ? (
-                // Keyed by the step: a reason typed for one question must not follow to the next.
-                <div key={shownBeat.name} data-step={shownBeat.name}>
-                  {beatCard(shownBeat)}
-                  {(() => {
-                    // With one reference, the header already says it.
-                    const touched =
-                      references.length > 1
-                        ? workflowStepReferences(references, shownBeat.name)
-                        : [];
-                    return touched.length === 0 ? null : (
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {touched.map((reference) => chip(reference, true))}
-                      </div>
-                    );
-                  })()}
-                </div>
-              ) : shownQuick !== undefined && shownQuick.kind === "quick" ? (
-                <WorkflowQuickStepsCard row={shownQuick} />
-              ) : asking ? null : focus === "pause" ? (
-                pause(null, run.pauses, run.detail)
-              ) : focus === "end" ? (
-                <FeedCard tone={run.status === "completed" ? "done" : "plain"}>
-                  <CardHead
-                    mark={
-                      run.status === "completed" ? (
-                        <CheckIcon className="size-3.5 text-success-foreground" />
-                      ) : null
-                    }
-                    name={endWord}
-                    sub={<RelativeLabel value={run.endedAt ?? run.updatedAt} />}
-                  />
-                  {run.status !== "completed" && run.detail ? (
-                    <p className="mt-3 text-sm break-words whitespace-pre-wrap">{run.detail}</p>
-                  ) : null}
-                  <ResultLines lines={resultLines} />
-                </FeedCard>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  <T>Nothing yet.</T>
-                </p>
-              )}
-            </section>
+            {completed && focus === "end" ? null : (
+              <section
+                key={completed ? picked : null}
+                ref={completed && picked !== null ? revealOnMount : panel}
+                aria-label={completed ? undefined : gt`What happened`}
+                className={cn(
+                  "min-w-0 flex-1 border-t border-border pt-4",
+                  !completed &&
+                    "@2xl/feed:sticky @2xl/feed:top-4 @2xl/feed:self-stretch @2xl/feed:border-t-0 @2xl/feed:border-s @2xl/feed:ps-6 @2xl/feed:pt-1",
+                )}
+              >
+                {shownBeat !== undefined ? (
+                  // Keyed by the step: a reason typed for one question must not follow to the next.
+                  <div key={shownBeat.name} data-step={shownBeat.name}>
+                    {beatCard(shownBeat)}
+                    {(() => {
+                      // With one reference, the header already says it.
+                      const touched =
+                        references.length > 1
+                          ? workflowStepReferences(references, shownBeat.name)
+                          : [];
+                      return touched.length === 0 ? null : (
+                        <div className="mt-4 flex flex-wrap gap-1.5">
+                          {touched.map((reference) => chip(reference, true))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : shownQuick !== undefined && shownQuick.kind === "quick" ? (
+                  <WorkflowQuickStepsCard row={shownQuick} />
+                ) : asking ? null : focus === "pause" ? (
+                  pause(null, run.pauses, run.detail)
+                ) : focus === "end" ? (
+                  <FeedCard tone="plain">
+                    <CardHead
+                      mark={null}
+                      name={endWord}
+                      sub={<RelativeLabel value={run.endedAt ?? run.updatedAt} />}
+                    />
+                    {run.detail ? (
+                      <p className="mt-3 text-sm break-words whitespace-pre-wrap">{run.detail}</p>
+                    ) : null}
+                    <ResultLines lines={resultLines} />
+                  </FeedCard>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    <T>Nothing yet.</T>
+                  </p>
+                )}
+              </section>
+            )}
           </div>
         )}
+        {completed ? (
+          <details className="mt-4 max-w-3xl border-t border-border pt-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              <T>Run details</T>
+            </summary>
+            <p className="mt-3 text-xs text-muted-foreground">{started}</p>
+            <ResultLines lines={metadata} />
+          </details>
+        ) : null}
       </article>
     </AnswerDrafts.Provider>
   );
@@ -722,7 +781,7 @@ const RING: Record<StepTone, string> = {
   working: "stroke-info",
   input: "stroke-warning",
   quiet: "stroke-muted-foreground/60",
-  done: "stroke-muted-foreground/45",
+  done: "stroke-success-foreground/70",
   failed: "stroke-destructive",
   ended: "stroke-muted-foreground/60",
 };
@@ -791,7 +850,7 @@ function StepMark({
             strokeLinecap="round"
             strokeLinejoin="round"
             className={cn(
-              "stroke-muted-foreground",
+              "stroke-success-foreground",
               draw ? "motion-safe:animate-check-draw" : null,
             )}
           />
@@ -900,7 +959,12 @@ function TimelineRow({
       )}
       {/* Read left to right: the step, then what came of it. The name keeps its room. */}
       <span className="relative flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="flex max-w-[60%] min-w-0 shrink-0 items-baseline gap-1.5">
+        <span
+          className={cn(
+            "flex min-w-0 shrink-0 items-baseline gap-1.5",
+            note || aside ? "max-w-[60%]" : "max-w-full",
+          )}
+        >
           {lead === undefined ? null : <span className="self-center">{lead}</span>}
           <span
             dir="auto"
@@ -1235,7 +1299,10 @@ function WorkflowTimeline({
   }
   const live = end === null;
   return (
-    <nav aria-label={gt`Steps so far`} className="w-full shrink-0 @2xl/feed:w-[max(24rem,40%)]">
+    <nav
+      aria-label={gt`Steps so far`}
+      className={cn("w-full shrink-0", !completed && "@2xl/feed:w-[max(24rem,40%)]")}
+    >
       <ol>
         {items.map((item, index) => (
           <li key={item.key} className="relative">
@@ -1528,10 +1595,10 @@ function Facts({
   readonly facts: ReadonlyArray<{ readonly label: string; readonly value: string }>;
 }) {
   return (
-    <dl className="mt-3 grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+    <dl className="mt-3 grid grid-cols-[fit-content(35%)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
       {facts.map((fact) => (
         <div key={fact.label} className="contents">
-          <dt className="truncate text-muted-foreground">{fact.label}</dt>
+          <dt className="wrap-anywhere text-muted-foreground">{fact.label}</dt>
           <dd className="break-words whitespace-pre-wrap">{fact.value}</dd>
         </div>
       ))}

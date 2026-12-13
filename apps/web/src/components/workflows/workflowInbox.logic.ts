@@ -124,6 +124,88 @@ export function workflowInboxRunList(
   return rows.filter((row) => matchesText(row, text));
 }
 
+export interface WorkflowHistoryGroup {
+  title: string | null;
+  readonly key: string;
+  readonly workflow: string;
+  readonly rows: WorkflowInboxRow[];
+}
+
+export function workflowRunHistory(rows: ReadonlyArray<WorkflowInboxRow>) {
+  const days = new Map<number, Map<string, WorkflowHistoryGroup>>();
+  for (const row of rows.toSorted((a, b) =>
+    (b.run?.updatedAt ?? "").localeCompare(a.run?.updatedAt ?? ""),
+  )) {
+    if (row.run === null) continue;
+    const { workflow, updatedAt } = row.run;
+    const day = new Date(updatedAt).setHours(0, 0, 0, 0);
+    const groups = days.get(day) ?? new Map<string, WorkflowHistoryGroup>();
+    days.set(day, groups);
+    const group = groups.get(workflow) ?? {
+      key: `group:${day}:${workflow}`,
+      workflow,
+      title: row.run.title,
+      rows: [],
+    };
+    if (group.title !== row.run.title) group.title = null;
+    group.rows.push(row);
+    groups.set(workflow, group);
+  }
+  return Array.from(days, ([day, groups]) => ({ day, groups: [...groups.values()] }));
+}
+
+interface HistoryPosition {
+  readonly position: number;
+  readonly size: number;
+}
+
+export type WorkflowListItem =
+  | { readonly key: string; readonly day: number }
+  | ({
+      readonly key: string;
+      readonly group: WorkflowHistoryGroup;
+      readonly expanded: boolean;
+    } & HistoryPosition)
+  | ({
+      readonly key: string;
+      readonly row: WorkflowInboxRow;
+      readonly parent?: WorkflowHistoryGroup;
+    } & HistoryPosition);
+
+export function workflowHistoryItems(
+  history: ReturnType<typeof workflowRunHistory>,
+  current: string | undefined,
+  expanded: ReadonlySet<string>,
+  collapsed: string | null,
+) {
+  const items: WorkflowListItem[] = [];
+  const size = history.reduce((n, day) => n + day.groups.length, 0);
+  let position = 0;
+  for (const { day, groups } of history) {
+    items.push({ key: `day:${day}`, day });
+    for (const group of groups) {
+      position++;
+      const { rows, key } = group;
+      if (rows.length > 1) {
+        const open =
+          expanded.has(key) || (current !== collapsed && rows.some((row) => row.key === current));
+        items.push({ key, group, expanded: open, position, size });
+        if (!open) continue;
+      }
+      rows.forEach((row, index) =>
+        items.push({
+          key: row.key,
+          row,
+          ...(rows.length > 1
+            ? { parent: group, position: index + 1, size: rows.length }
+            : { position, size }),
+        }),
+      );
+    }
+  }
+  return items;
+}
+
 /**
  * The queue as shown: `open` rows plus the rows answered this session, which keep their place so
  * the rows around them do not move when one is resolved.

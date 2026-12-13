@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import * as Atom from "effect/reactivity/Atom";
+import { Atom } from "effect/reactivity";
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
@@ -13,23 +13,29 @@ import {
   workflowResultLines,
   workflowRunInvolves,
   workflowRunLists,
+  workflowRunState,
   type WorkflowQuestionChoice,
   type WorkflowRunNode,
   withWorkflowRun,
 } from "@t3tools/client-runtime/workflows";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
+  EnvironmentId,
+  ThreadId,
   type WorkflowRunReference,
   type WorkflowRunSubject,
-  type WorkflowStep,
   WorkflowRequestError,
-} from "@t3tools/contracts/workflow";
-import { useMessages, part, plural, T, useGT, Var } from "gt-react";
+  type WorkflowStep,
+} from "@t3tools/contracts";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowLeftIcon,
   CheckIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
   CircleDotIcon,
+  CircleStopIcon,
+  CircleXIcon,
   ExternalLinkIcon,
   Maximize2Icon,
   PanelsTopLeftIcon,
@@ -37,12 +43,14 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
+import "../../fork/sidebar/forkSidebarHooks.css";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { resolveShortcutCommand } from "../../keybindings";
 import { latinLetterKey } from "../../lib/surfaceShortcutKey";
+import { observeResize } from "../../lib/observeResize";
 import { cn, isMacPlatform } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -76,6 +84,9 @@ import {
 import { useWorkflowRunPhase, WORKFLOW_TONE_TEXT, WorkflowRunTrack } from "./WorkflowRunProgress";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import {
+  workflowRunHistory,
+  workflowHistoryItems,
+  type WorkflowListItem,
   workflowInboxLinks,
   workflowInboxNext,
   workflowInboxPrimaryLink,
@@ -242,7 +253,14 @@ export function WorkflowInbox({
   readonly onOpenDefinitions: () => void;
 }) {
   const gt = useGT();
-  const wide = useMediaQuery("md");
+  const [compactHistory, setCompactHistory] = useState(false);
+  const wide = useMediaQuery("md") && (scope !== "all" || !compactHistory);
+  const measureHistory = (element: HTMLDivElement | null) => {
+    if (element === null) return;
+    const measure = () => setCompactHistory(element.clientWidth < 700);
+    measure();
+    return observeResize(element, measure);
+  };
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const canAnswer = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
@@ -356,22 +374,28 @@ export function WorkflowInbox({
     !answered.has(picked.key)
       ? picked
       : null;
-  const queue = allRuns
-    ? workflowInboxRunList(
-        workflowInboxRunRows(
-          (groups === null ? [] : workflowRunLists(groups).all).filter(
-            (node) =>
-              (section === null || workflowRunInvolves(node, section.name)) &&
-              (showSkipped || node.run.status !== "skipped" || node.run.runId === picked?.runId),
+  const history = allRuns
+    ? workflowRunHistory(
+        workflowInboxRunList(
+          workflowInboxRunRows(
+            (groups === null ? [] : workflowRunLists(groups).all).filter(
+              (node) =>
+                (section === null || workflowRunInvolves(node, section.name)) &&
+                (showSkipped || node.run.status !== "skipped" || node.run.runId === picked?.runId),
+            ),
           ),
+          filter.text,
         ),
-        filter.text,
       )
-    : workflowInboxQueue(
-        open,
-        closedElsewhere === null ? answeredRows : [...answeredRows, closedElsewhere],
-        filter,
-      );
+    : null;
+  const queue =
+    history !== null
+      ? history.flatMap((day) => day.groups.flatMap((group) => group.rows))
+      : workflowInboxQueue(
+          open,
+          closedElsewhere === null ? answeredRows : [...answeredRows, closedElsewhere],
+          filter,
+        );
   const queueByKey = new Map(queue.map((row) => [row.key, row]));
   // Under Needs you the list moves over answered rows; under All runs every run is a stop.
   const stops = (key: string) => allRuns || askOpen(queueByKey.get(key)?.ask ?? null);
@@ -415,7 +439,28 @@ export function WorkflowInbox({
         : (pickedRow ?? queue.find((row) => stops(row.key)) ?? null);
   /** The row the list highlights and J and K move from. */
   const current = selected === null ? null : listedRow(selected);
-  const currentIndex = current === null ? -1 : queue.findIndex((row) => row.key === current.key);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<string | null>(null);
+  if (collapsed !== null && collapsed !== current?.key) setCollapsed(null);
+  const items: ReadonlyArray<WorkflowListItem> =
+    history === null
+      ? queue.map((row, index) => ({ key: row.key, row, position: index + 1, size: queue.length }))
+      : workflowHistoryItems(history, current?.key, expanded, collapsed);
+  const [focusedGroup, setFocusedGroup] = useState<string | null>(null);
+  const activeKey = focusedGroup ?? current?.key;
+  const currentIndex = items.findIndex((item) => item.key === activeKey);
+  const activeItem = items[currentIndex];
+  if (focusedGroup !== null && !activeItem) setFocusedGroup(null);
+  const toggleGroup = (item: Extract<WorkflowListItem, { group: unknown }>) => {
+    const next = new Set(expanded);
+    if (item.expanded) next.delete(item.key);
+    else next.add(item.key);
+    setExpanded(next);
+    setFocusedGroup(item.key);
+    if (current && item.group.rows.some((row) => row.key === current.key)) {
+      setCollapsed(item.expanded ? current.key : null);
+    }
+  };
   // What shows is kept as picked, so the list reordering under it, an answer closing its question
   // or a switch of scope never moves the detail to another run, including one a link opened.
   const shownRow = current ?? selected;
@@ -632,6 +677,7 @@ export function WorkflowInbox({
   };
 
   const pick = (key: string | null) => {
+    setFocusedGroup(null);
     const row = queue.find((candidate) => candidate.key === key) ?? null;
     if (row?.key !== current?.key) keepFocusInQueue(row);
     follow(row);
@@ -782,10 +828,24 @@ export function WorkflowInbox({
       event.preventDefault();
       void submit(selected, choice);
     };
+    const move = (step: 1 | -1) => {
+      event.preventDefault();
+      if (!allRuns || (focusedGroup === null && (key === "j" || key === "k"))) {
+        pick(workflowInboxStep(queue, current?.key ?? null, step, stops));
+        return;
+      }
+      const start = currentIndex < 0 && step < 0 ? items.length : currentIndex;
+      for (let ix = start + step; ix >= 0 && ix < items.length; ix += step) {
+        const target = items[ix];
+        if (!target || "day" in target) continue;
+        if ("group" in target) setFocusedGroup(target.key);
+        else pick(target.key);
+        return;
+      }
+    };
     const navigate = () => {
       if (key === "j" || key === "k") {
-        event.preventDefault();
-        pick(workflowInboxStep(queue, current?.key ?? null, key === "j" ? 1 : -1, stops));
+        move(key === "j" ? 1 : -1);
         return true;
       }
       if (key === "l" && links !== null && links.inApp.length > 0) {
@@ -839,10 +899,28 @@ export function WorkflowInbox({
       case "list":
         break;
     }
-    const move = (step: 1 | -1) => {
+    if (activeItem && "group" in activeItem) {
+      if (
+        event.key === "Enter" ||
+        event.key === " " ||
+        event.key === "ArrowLeft" ||
+        event.key === "ArrowRight"
+      ) {
+        event.preventDefault();
+        if (event.key === "ArrowRight" && activeItem.expanded) move(1);
+        else if (event.key !== "ArrowLeft" || activeItem.expanded) toggleGroup(activeItem);
+        return;
+      }
+    } else if (
+      event.key === "ArrowLeft" &&
+      activeItem &&
+      "row" in activeItem &&
+      activeItem.parent
+    ) {
       event.preventDefault();
-      pick(workflowInboxStep(queue, current?.key ?? null, step, stops));
-    };
+      setFocusedGroup(activeItem.parent.key);
+      return;
+    }
     switch (key) {
       case "j":
       case "ArrowDown":
@@ -933,7 +1011,7 @@ export function WorkflowInbox({
   const scrolledTo = useRef<string | null>(null);
   const listHidden = !wide && reading && (selected !== null || namedMissing || shownTab !== null);
   const scrollToPick = () => {
-    const key = current?.key ?? null;
+    const key = activeKey ?? null;
     // Hidden, the list has no size to scroll in: it scrolls once it shows again.
     if (!listLoaded.current || key === scrolledTo.current || list.current === null || listHidden) {
       return;
@@ -1128,12 +1206,15 @@ export function WorkflowInbox({
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div ref={allRuns ? measureHistory : undefined} className="flex min-h-0 min-w-0 flex-1">
         <section
           aria-label={allRuns ? gt`Workflow runs` : gt`Questions waiting on you`}
           // An attribute, not a class: focus returns to the list once it is no longer hidden.
           hidden={listHidden}
-          className="flex min-h-0 w-full flex-col border-r md:w-[42%] md:max-w-[620px] md:min-w-[340px]"
+          className={cn(
+            "flex min-h-0 min-w-0 flex-col border-r",
+            wide ? "w-[42%] max-w-[620px] min-w-[340px]" : "w-full",
+          )}
         >
           <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
             <div className="relative min-w-36 flex-1">
@@ -1275,18 +1356,69 @@ export function WorkflowInbox({
               // Where the page puts focus back when what had it goes away, such as a choice
               // button disabled while its answer is sent; else it lands in the page header.
               data-workspace-focus-default
-              role="listbox"
+              role={allRuns ? "tree" : "listbox"}
               tabIndex={0}
               aria-label={allRuns ? gt`Runs` : gt`Questions`}
-              aria-activedescendant={current === null ? undefined : rowId(current.key)}
+              aria-activedescendant={activeItem ? rowId(activeItem.key) : undefined}
               className="group/list flex min-h-0 flex-1 flex-col outline-none"
             >
               <InboxList
                 listRef={list}
-                rows={queue}
+                rows={items}
                 pinnedIndex={currentIndex}
                 onLoad={handleListLoad}
-                renderRow={(row, index, nowMs) => {
+                renderRow={(item, index, nowMs) => {
+                  if ("day" in item)
+                    return (
+                      <h3
+                        role="presentation"
+                        className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground"
+                      >
+                        {historyDate.format(item.day)}
+                      </h3>
+                    );
+                  if ("group" in item) {
+                    return (
+                      <HistoryHeader
+                        item={item}
+                        nodes={nodeById}
+                        nowMs={nowMs}
+                        focused={focusedGroup === item.key}
+                        onToggle={() => {
+                          focusList();
+                          toggleGroup(item);
+                        }}
+                      />
+                    );
+                  }
+                  const { row } = item;
+                  if (allRuns) {
+                    const node = nodeById.get(row.runId);
+                    if (!node) return null;
+                    const run = (
+                      <HistoryRun
+                        node={node}
+                        item={item}
+                        focused={focusedGroup === null && current?.key === row.key}
+                        row={row}
+                        current={current?.key === row.key}
+                        nowMs={nowMs}
+                        onPick={() => pick(row.key)}
+                      />
+                    );
+                    return item.parent ? (
+                      <div data-fork-child-tree="">
+                        <div
+                          data-fork-sidebar-hook=""
+                          className={item.position < item.size ? "before:bottom-0!" : undefined}
+                        >
+                          {run}
+                        </div>
+                      </div>
+                    ) : (
+                      run
+                    );
+                  }
                   const askKey = row.ask?.key ?? "";
                   return (
                     <InboxRowItem
@@ -1433,6 +1565,139 @@ export function WorkflowInbox({
   );
 }
 
+const historyTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function HistoryHeader({
+  item,
+  nodes,
+  nowMs,
+  focused,
+  onToggle,
+}: {
+  readonly item: Extract<WorkflowListItem, { expanded: boolean }>;
+  readonly nodes: ReadonlyMap<string, WorkflowRunNode>;
+  readonly nowMs: number;
+  readonly focused: boolean;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { workflow, rows, title } = item.group;
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const node = nodes.get(row.runId);
+    if (!node) continue;
+    const { word } = workflowRunState(node, m);
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  const count = rows.length;
+  const summary = [
+    gt`${plural({ count }, { one: part`${{ count }} run`, other: part`${{ count }} runs` })}`,
+    ...Array.from(counts, ([word, n]) => `${n} ${word}`),
+  ].join(" · ");
+  return (
+    <div
+      role="treeitem"
+      id={rowId(item.key)}
+      aria-level={1}
+      aria-posinset={item.position}
+      aria-setsize={item.size}
+      aria-expanded={item.expanded}
+      onClick={onToggle}
+      className={cn(
+        "flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-start hover:bg-accent/50",
+        focused &&
+          "group-focus-visible/list:ring-1 group-focus-visible/list:ring-inset group-focus-visible/list:ring-ring",
+      )}
+    >
+      <ChevronRightIcon
+        aria-hidden
+        className={cn("size-3.5 shrink-0", item.expanded && "rotate-90")}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm font-medium wrap-anywhere">{title || workflow}</span>
+        <span className="block text-xs text-muted-foreground">{summary}</span>
+      </span>
+      <RowAge value={rows[0]?.run?.updatedAt ?? null} nowMs={nowMs} />
+    </div>
+  );
+}
+
+function HistoryRun({
+  node,
+  item,
+  focused,
+  row,
+  current,
+  nowMs,
+  onPick,
+}: {
+  readonly node: WorkflowRunNode;
+  readonly item: Extract<WorkflowListItem, { row: WorkflowInboxRow }>;
+  readonly focused: boolean;
+  readonly row: WorkflowInboxRow;
+  readonly current: boolean;
+  readonly nowMs: number;
+  readonly onPick: () => void;
+}) {
+  const phase = useWorkflowRunPhase(node, nowMs);
+  const title = node.run.title || node.run.workflow;
+  const status = node.run.status;
+  return (
+    <div
+      id={rowId(row.key)}
+      role="treeitem"
+      aria-level={item.parent ? 2 : 1}
+      aria-posinset={item.position}
+      aria-setsize={item.size}
+      aria-selected={current}
+      data-inbox-row={row.key}
+      onClick={onPick}
+      className={cn(
+        "flex cursor-pointer items-center gap-2 border-l-2 py-1.5 pr-3 pl-2 text-sm",
+        focused &&
+          "group-focus-visible/list:ring-1 group-focus-visible/list:ring-ring group-focus-visible/list:ring-inset",
+        current
+          ? "border-l-primary bg-accent forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+          : "border-l-transparent hover:bg-accent/50",
+      )}
+    >
+      {status === "completed" ? (
+        <CircleCheckIcon aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
+      ) : status === "cancelled" ? (
+        <CircleXIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      ) : status === "stopped" ? (
+        <CircleStopIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      ) : (
+        <ItemGlyph item={row.item} />
+      )}
+      <span className="min-w-0 flex-1">
+        {!item.parent?.title && <span className="line-clamp-2 wrap-anywhere">{title}</span>}
+        <span
+          className={cn(
+            "line-clamp-2 wrap-anywhere",
+            !item.parent?.title && "text-xs",
+            WORKFLOW_TONE_TEXT[phase.tone],
+          )}
+        >
+          {phase.text}
+        </span>
+      </span>
+      {item.parent ? (
+        <time
+          dateTime={node.run.updatedAt}
+          className="shrink-0 text-xs text-muted-foreground tabular-nums"
+        >
+          {historyTime.format(Date.parse(node.run.updatedAt))}
+        </time>
+      ) : (
+        <RowAge value={node.run.updatedAt} nowMs={nowMs} />
+      )}
+    </div>
+  );
+}
+
 function ItemGlyph({ item }: { readonly item: WorkflowInboxRow["item"] }) {
   const Icon =
     item === "pr" ? PullRequestGlyph.pullRequest : item === "issue" ? CircleDotIcon : WorkflowIcon;
@@ -1451,16 +1716,16 @@ function InboxList({
   renderRow,
 }: {
   readonly listRef: React.RefObject<LegendListRef | null>;
-  readonly rows: ReadonlyArray<WorkflowInboxRow>;
+  readonly rows: ReadonlyArray<WorkflowListItem>;
   /** Kept mounted while scrolled away, so `aria-activedescendant` always names a row. */
   readonly pinnedIndex: number;
   readonly onLoad: () => void;
   /** Rows in view render again whenever this changes, so it closes over all they read. */
-  readonly renderRow: (row: WorkflowInboxRow, index: number, nowMs: number) => ReactNode;
+  readonly renderRow: (row: WorkflowListItem, index: number, nowMs: number) => ReactNode;
 }) {
   const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
   return (
-    <LegendList<WorkflowInboxRow>
+    <LegendList<WorkflowListItem>
       ref={listRef}
       data={rows}
       keyExtractor={(row) => row.key}
@@ -1473,10 +1738,12 @@ function InboxList({
       tabIndex={-1}
       onFocus={(event) => {
         if (event.target !== event.currentTarget) return;
-        event.currentTarget.closest<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
+        event.currentTarget
+          .closest<HTMLElement>("[role=listbox],[role=tree]")
+          ?.focus({ preventScroll: true });
       }}
       // Measured, not fixed: the row is 2rem, which the interface font size setting scales.
-      estimatedItemSize={32}
+      estimatedItemSize={rows[0] && "day" in rows[0] ? 48 : 32}
       // Legend counts style padding (not class padding) in its size and row positions.
       style={{ paddingTop: 4, paddingBottom: 4 }}
       className="min-h-0 flex-1 overflow-x-hidden overscroll-y-contain"
@@ -1485,7 +1752,7 @@ function InboxList({
 }
 
 /**
- * One row, the same in either scope: what it is, its title, its run's progress, where it stands
+ * A Needs you row: what it is, its title, its run's progress, where it stands
  * and since when. A row with a question open says the question's kind, in the colour of waiting.
  */
 function InboxRowItem({
