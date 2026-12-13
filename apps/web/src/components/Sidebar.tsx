@@ -3783,9 +3783,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
   });
 
+  const scratchProject =
+    projects.find(
+      (project) =>
+        project.isScratch &&
+        project.archivedAt == null &&
+        project.environmentId === primaryEnvironmentId,
+    ) ?? projects.find((project) => project.isScratch && project.archivedAt == null);
+
   const activeCreationProjects = [
     ...projects.filter((project) => project.archivedAt == null && !project.isScratch),
-    ...projects.filter((project) => project.archivedAt == null && project.isScratch),
+    ...(scratchProject ? [scratchProject] : []),
   ];
   const creationBaseLabelCounts = new Map<string, number>();
   const creationProjectRefByKey = new Map<string, ScopedProjectRef>();
@@ -3803,11 +3811,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? gt`No project`
       : (projectDisplayNameByKey.get(key) ?? project.title);
     const envLabel = environmentLabelById.get(project.environmentId);
-    const label =
-      (creationBaseLabelCounts.get(baseLabel) ?? 0) > 1 && envLabel
-        ? `${baseLabel} · ${envLabel}`
-        : baseLabel;
-    return { key, label };
+    const environmentLabel =
+      !project.isScratch && (creationBaseLabelCounts.get(baseLabel) ?? 0) > 1 && envLabel
+        ? envLabel
+        : undefined;
+    return { key, label: baseLabel, environmentLabel, isScratch: project.isScratch };
   });
 
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
@@ -3847,14 +3855,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }) ?? (projects[0] ? scopeProjectRef(projects[0].environmentId, projects[0].id) : null)
     );
   };
-
-  const scratchProject =
-    projects.find(
-      (project) =>
-        project.isScratch &&
-        project.archivedAt == null &&
-        project.environmentId === primaryEnvironmentId,
-    ) ?? projects.find((project) => project.isScratch && project.archivedAt == null);
 
   const handleNewScratchThreadClick = useStableCallback(() => {
     if (!scratchProject) return;

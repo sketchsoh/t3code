@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
-import { CheckIcon, FolderIcon, PlusIcon, ZapIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -15,15 +15,11 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
 import { cn } from "~/lib/utils";
-import type { CreationProjectOption } from "../../components/sidebar/MissionNamePopover";
+import {
+  CreationProjectPicker,
+  type CreationProjectOption,
+} from "../../components/sidebar/CreationProjectPicker";
 import type { SidebarProviderEntry } from "../../components/sidebar/SidebarThreadRow";
 
 interface RaceModelOption {
@@ -128,8 +124,6 @@ export function ForkRaceModelsDialog({
   const showProjectPicker = Boolean(
     projectOptions && projectOptions.length > 1 && onSelectProjectKey && selectedProjectKey,
   );
-  const selectedProjectLabel =
-    projectOptions?.find((option) => option.key === selectedProjectKey)?.label ?? projectName;
 
   const toggleKey = (key: string) => {
     setSelectedKeys((current) => {
@@ -200,24 +194,11 @@ export function ForkRaceModelsDialog({
             {showProjectPicker && projectOptions && onSelectProjectKey && selectedProjectKey ? (
               <div className="space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">Project</span>
-                <Select
+                <CreationProjectPicker
+                  options={projectOptions}
                   value={selectedProjectKey}
-                  onValueChange={(next) => {
-                    if (next !== null) onSelectProjectKey(next);
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label="Project">
-                    <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                    <SelectValue>{selectedProjectLabel}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {projectOptions.map((option) => (
-                      <SelectItem key={option.key} value={option.key}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
+                  onValueChange={onSelectProjectKey}
+                />
               </div>
             ) : null}
             <div className="space-y-1.5">

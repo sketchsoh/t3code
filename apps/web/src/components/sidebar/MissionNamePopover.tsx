@@ -7,14 +7,9 @@ import { useId, useRef, useState, type RefObject } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Popover, PopoverClose, PopoverPopup } from "../ui/popover";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { CreationProjectPicker, type CreationProjectOption } from "./CreationProjectPicker";
 
 const isMissionName = Schema.is(ThreadGroup.fields.name);
-
-export interface CreationProjectOption {
-  readonly key: string;
-  readonly label: string;
-}
 
 export function MissionNamePopover({
   anchor,
@@ -43,9 +38,6 @@ export function MissionNamePopover({
       ? (projectOptions.find((option) => option.key === selectedProjectKey)?.key ??
         projectOptions[0]?.key)
       : undefined;
-  const resolvedProjectLabel = projectOptions?.find(
-    (option) => option.key === resolvedProjectKey,
-  )?.label;
   const name = value.trim();
   const valid = isMissionName(name);
   return (
@@ -73,24 +65,11 @@ export function MissionNamePopover({
           }}
         >
           {projectOptions && projectOptions.length > 1 && resolvedProjectKey ? (
-            <Select
+            <CreationProjectPicker
+              options={projectOptions}
               value={resolvedProjectKey}
-              onValueChange={(next) => {
-                if (next !== null) setSelectedProjectKey(next);
-              }}
-            >
-              <SelectTrigger size="sm" aria-label={gt`Project`}>
-                <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <SelectValue>{resolvedProjectLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup>
-                {projectOptions.map((option) => (
-                  <SelectItem key={option.key} value={option.key}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+              onValueChange={setSelectedProjectKey}
+            />
           ) : projectName ? (
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <FolderIcon className="size-3.5 shrink-0" />

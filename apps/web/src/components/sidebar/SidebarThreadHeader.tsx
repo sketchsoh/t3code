@@ -22,7 +22,8 @@ import {
 import { useStore } from "zustand";
 
 import { cn } from "~/lib/utils";
-import { MissionNamePopover, type CreationProjectOption } from "./MissionNamePopover";
+import type { CreationProjectOption } from "./CreationProjectPicker";
+import { MissionNamePopover } from "./MissionNamePopover";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
