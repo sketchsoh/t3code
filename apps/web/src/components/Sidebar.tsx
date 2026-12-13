@@ -12,8 +12,6 @@ import {
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
-import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import {
   DndContext,
@@ -162,7 +160,6 @@ import {
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
-import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
@@ -187,12 +184,11 @@ import {
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
-import { cn, newMessageId, newThreadId } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { ForkMissionFocusView } from "../fork/sidebar/ForkMissionFocusView";
-import {
-  ForkRaceModelsDialog,
-  type ForkRaceLaunchInput,
-} from "../fork/sidebar/ForkRaceModelsDialog";
+import { ForkRaceModelsDialog } from "../fork/sidebar/ForkRaceModelsDialog";
+import { useForkMissionFocus } from "../fork/sidebar/useForkMissionFocus";
+import { useForkRaceLauncher } from "../fork/sidebar/useForkRaceLauncher";
 import {
   MeridianTabs,
   useSpaceTransition,
@@ -205,7 +201,6 @@ import {
   classifyThreadGroupKind,
   buildTypedGroupId,
   enterMissionFocus,
-  exitMissionFocus,
   useMissionFocusGroupId,
 } from "../fork/sidebar/sidebarMissionState";
 import {
@@ -258,7 +253,7 @@ import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
-import { deriveProviderEntriesByEnvironment } from "../providerInstances";
+import { sidebarProviderEntriesAtom } from "../state/sidebarProviderEntries";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   resolveSidebarRouteReveal,
@@ -329,55 +324,6 @@ declare module "@tanstack/react-router" {
 }
 
 let nextFileDropNavigationId = 0;
-
-function sameSidebarProviderEntries(
-  left: ReadonlyMap<string, SidebarProviderEntry>,
-  right: ReadonlyMap<string, SidebarProviderEntry>,
-): boolean {
-  if (left.size !== right.size) return false;
-  for (const [instanceId, entry] of right) {
-    const other = left.get(instanceId);
-    if (
-      other === undefined ||
-      other.driverKind !== entry.driverKind ||
-      other.enabled !== entry.enabled ||
-      other.displayName !== entry.displayName ||
-      other.accentColor !== entry.accentColor ||
-      other.acpRegistryAgentId !== entry.acpRegistryAgentId ||
-      other.acpRegistryIconUrl !== entry.acpRegistryIconUrl ||
-      other.models !== entry.models
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Resolve providers per environment because default instance ids collide across environments.
-export const sidebarProviderEntriesAtom = Atom.make((get) => {
-  const providersByEnvironment = get(environmentPresentations.providersByEnvironmentAtom);
-  const derived = deriveProviderEntriesByEnvironment(
-    [...get(environmentPresentations.serverConfigsAtom)].map(
-      ([environmentId, config]) =>
-        [environmentId, providersByEnvironment.get(environmentId) ?? [], config.settings] as const,
-    ),
-  );
-  const previous = Option.getOrNull(
-    get.self<ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>>(),
-  );
-  const next = new Map<string, ReadonlyMap<string, SidebarProviderEntry>>();
-  let changed = previous === null || previous.size !== derived.size;
-  for (const [environmentId, entries] of derived) {
-    const prior = previous?.get(environmentId);
-    if (prior !== undefined && sameSidebarProviderEntries(prior, entries)) {
-      next.set(environmentId, prior);
-    } else {
-      next.set(environmentId, entries);
-      changed = true;
-    }
-  }
-  return !changed && previous !== null ? previous : next;
-}).pipe(Atom.withLabel("sidebar-provider-entries"));
 
 // Most sidebar renders, such as each environment's reconnect, leave a row's props unchanged.
 const meridianViewSchema = Schema.Literals(["recent", "pinned", "projects"]);
@@ -567,8 +513,8 @@ function useSidebarThreads(input: {
   const workingShelfEnabled = false;
   const children = useAtomValue(childIndexAtom);
   const inboxReturnsVersion = useSyncExternalStore(
-    inboxReturns.subscribe,
-    inboxReturns.getSnapshot,
+    (listener) => inboxReturns.subscribe(listener),
+    () => inboxReturns.getSnapshot(),
   );
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
@@ -1082,7 +1028,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const startMissionTurn = useOrchestrationCommand(threadEnvironment.startTurn);
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -1269,38 +1214,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   useSpaceTransition(view, sidebarContentRef);
-  const threads = useQuietThreadShells(isSearchingThreads);
-  const missionMembers =
-    missionFocusGroupId === null
-      ? EMPTY_THREADS
-      : threads.filter(
-          (thread) => thread.group?.id === missionFocusGroupId && thread.archivedAt === null,
-        );
-  const missionGroup = missionMembers[0]?.group ?? null;
-  const visibleMissionId = missionGroup?.id ?? null;
-  const previousMissionId = useRef(visibleMissionId);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears focus when the loaded shells lose the group
-  useEffect(() => {
-    if (missionFocusGroupId !== null && visibleMissionId === null) exitMissionFocus();
-  }, [missionFocusGroupId, visibleMissionId]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animates the entering pane at the top of the sidebar viewport
-  useLayoutEffect(() => {
-    const previous = previousMissionId.current;
-    previousMissionId.current = visibleMissionId;
-    const pane = sidebarContentRef.current;
-    if (previous === visibleMissionId || !pane) return;
-    scrollSidebarToTop(pane);
-    if (pane.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
-    const animation = pane.animate(
-      [
-        { opacity: 0, transform: `translateX(${visibleMissionId === null ? -8 : 8}px)` },
-        { opacity: 1, transform: "translateX(0)" },
-      ],
-      { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" },
-    );
-    return () => animation.cancel();
-  }, [visibleMissionId]);
+  const threads = useQuietThreadShells(isSearchingThreads || missionFocusGroupId !== null);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1556,7 +1470,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     latest,
     collapsedStatuses,
     projectScopeKey,
-    scopedProjectKeys: boringSidebarEnabled && !isSearchingThreads ? null : scopedProjectKeys,
+    scopedProjectKeys:
+      boringSidebarEnabled && !isSearchingThreads && projectScopeKeys.length === 0
+        ? null
+        : scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -1565,7 +1482,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
-      ? [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+      ? scopedProjectGroups.length === 0
+        ? [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+        : scopedProjectGroups
       : null,
   });
 
@@ -1587,13 +1506,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
-      sections: [
-        ["pinned", pinnedThreads],
-        ["active", view === "pinned" ? [] : activeThreads],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
+      sections:
+        view === "recent"
+          ? [
+              ["active", recent.threads],
+              ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+              ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+              ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+            ]
+          : [
+              ["pinned", pinnedThreads],
+              ["active", view === "pinned" ? [] : activeThreads],
+              ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+              ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+              ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+            ],
       routeKey: routeRowThreadKey,
       threadKeys: allOrderedThreadKeys,
       settledThreads,
@@ -1813,7 +1740,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
     );
     const query = threadSearch.query;
-    navigateToThread(ref);
+    void navigateToThread(ref);
     if (match) openThreadFindOnQuery(scopedThreadKey(ref), findForMessageMatch(match, query));
   };
   const handleThreadSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -1917,7 +1844,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (!terminalOpen) composerRef?.current?.focusAtEnd();
       }
     }
-    navigateToThread(threadRef);
+    void navigateToThread(threadRef);
     if (routeThreadKey !== threadKey) return;
     const doc = event.currentTarget.ownerDocument;
     restoreFocusOnThreadReenter(threadRef, doc);
@@ -1980,7 +1907,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !effectiveSnoozed(thread, { now })
         );
       });
-      if (nextRef) navigateToThread(nextRef);
+      if (nextRef) void navigateToThread(nextRef);
       else if (shell) void handleNewThread(scopeProjectRef(shell.environmentId, shell.projectId));
       else void router.navigate({ to: "/" });
     };
@@ -2484,7 +2411,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const canShowEmptyState =
     showThreadList &&
     draftIds.length === 0 &&
-    missionGroup === null &&
+    missionFocusGroupId === null &&
     !hasProjectFolders &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
@@ -3672,7 +3599,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.stopPropagation();
         if (targetDraftId !== undefined) navigateToDraft(targetDraftId);
         else if (targetThread)
-          navigateToThread(scopeThreadRef(targetThread.environmentId, targetThread.id));
+          void navigateToThread(scopeThreadRef(targetThread.environmentId, targetThread.id));
         return true;
       };
       // Traversal runs before a focused editor can consume the key. Jumps wait for the
@@ -3844,149 +3771,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ? [...(providerEntriesByEnvironment.get(raceTargetProjectRef.environmentId)?.values() ?? [])]
     : [];
 
-  const handleLaunchRace = useStableCallback(async (input: ForkRaceLaunchInput) => {
-    const projectRef = raceTargetProjectRef;
-    if (!projectRef) return;
-    const group = { id: buildTypedGroupId("race"), name: input.name };
-    const createdAt = new Date().toISOString();
-    const runtimeMode = newThreadContext.activeThread?.runtimeMode ?? "full-access";
-    const interactionMode = "default";
-    let firstCreatedThreadId: ReturnType<typeof newThreadId> | null = null;
-    await Promise.all(
-      input.selections.map(async (modelSelection) => {
-        const threadId = newThreadId();
-        const result = await startMissionTurn({
-          environmentId: projectRef.environmentId,
-          input: {
-            threadId,
-            message: {
-              messageId: newMessageId(),
-              role: "user",
-              text: input.prompt,
-              attachments: [],
-            },
-            runtimeMode,
-            interactionMode,
-            bootstrap: {
-              createThread: {
-                projectId: projectRef.projectId,
-                title: `${input.name} (${modelSelection.model})`,
-                modelSelection,
-                runtimeMode,
-                interactionMode,
-                branch: null,
-                worktreePath: null,
-                createdAt,
-                group,
-              },
-            },
-            createdAt,
-          },
-        });
-        if (result._tag === "Success" && firstCreatedThreadId === null) {
-          firstCreatedThreadId = threadId;
-        }
-      }),
-    );
-    if (firstCreatedThreadId !== null) {
+  const handleLaunchRace = useForkRaceLauncher({
+    projectRef: raceTargetProjectRef,
+    runtimeMode: newThreadContext.activeThread?.runtimeMode ?? "full-access",
+    onLaunched: (firstThreadRef) => {
       setView("recent");
       setProjectScopeKeys([]);
       setCollapsedStatuses(new Set());
       clearThreadSearch();
-      void navigateToThread(scopeThreadRef(projectRef.environmentId, firstCreatedThreadId));
-    } else {
-      toastManager.add({ type: "error", title: gt`Could not start the race` });
-    }
+      void navigateToThread(firstThreadRef);
+    },
   });
 
-  const missionDestination = () => {
-    const member = missionMembers.find((candidate) => {
-      const { environmentId, projectId } = candidate;
-      const project = projectByKey.get(`${environmentId}:${projectId}`);
-      return (
-        project !== undefined &&
-        project.archivedAt == null &&
-        connectedEnvironmentIds.includes(environmentId) &&
-        readEnvironmentThreadGroupsEnabled(environmentId) &&
-        readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-      );
-    });
-    if (!member) {
-      toastManager.add({ type: "error", title: gt`No writable project for this group` });
-    }
-    return member;
-  };
-  const newMissionThread = useStableCallback(() => {
-    if (!missionGroup) return;
-    const member = missionDestination();
-    if (!member) return;
-    if (isMobile) setOpenMobile(false);
-    void handleNewThread(scopeProjectRef(member.environmentId, member.projectId), {
-      group: missionGroup,
-    });
-  });
-  const briefMission = useStableCallback(async (prompt: string) => {
-    if (!missionGroup) return;
-    const member = missionDestination();
-    if (!member) return;
-    const threadId = newThreadId();
-    const createdAt = new Date().toISOString();
-    const { environmentId, projectId, modelSelection, runtimeMode } = member;
-    const interactionMode = "default";
-    const result = await startMissionTurn({
-      environmentId,
-      input: {
-        threadId,
-        message: { messageId: newMessageId(), role: "user", text: prompt, attachments: [] },
-        runtimeMode,
-        interactionMode,
-        bootstrap: {
-          createThread: {
-            projectId,
-            title: gt`Mission briefing`,
-            modelSelection,
-            runtimeMode,
-            interactionMode,
-            branch: null,
-            worktreePath: null,
-            createdAt,
-            group: missionGroup,
-          },
-        },
-        createdAt,
-      },
-    });
-    if (result._tag === "Success") void navigateToThread(scopeThreadRef(environmentId, threadId));
-  });
-  const settleMission = useStableCallback((members: readonly EnvironmentThreadShell[]) => {
-    const unsettled = members.filter((member) => member.settledOverride !== "settled");
-    if (!checkThreadOperations(unsettled, true)) return;
-    const coSettlingKeys = new Set(unsettled.map(threadShellKey));
-    for (const member of unsettled) {
-      attemptSettle(scopeThreadRef(member.environmentId, member.id), { coSettlingKeys });
-    }
-  });
-  const broadcastMission = useStableCallback(
-    (members: readonly EnvironmentThreadShell[], text: string) => {
-      if (!checkThreadOperations(members, undefined, messages)) return false;
-      const createdAt = new Date().toISOString();
-      for (const member of members) {
-        void startMissionTurn({
-          environmentId: member.environmentId,
-          input: {
-            threadId: member.id,
-            message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-            runtimeMode: member.runtimeMode,
-            interactionMode: member.interactionMode,
-            dispatchMode: "auto",
-            createdAt,
-          },
-        });
-      }
-    },
-  );
-  const openMissionThread = useStableCallback((member: EnvironmentThreadShell) => {
-    void navigateToThread(scopeThreadRef(member.environmentId, member.id));
+  const {
+    missionGroup,
+    missionMembers,
+    newMissionThread,
+    briefMission,
+    settleMission,
+    broadcastMission,
+    openMissionThread,
+  } = useForkMissionFocus({
+    missionFocusGroupId,
+    threads,
+    sidebarContentRef,
+    scrollSidebarToTop,
+    projectByKey,
+    connectedEnvironmentIds,
+    isMobile,
+    setOpenMobile,
+    handleNewThread,
+    checkThreadOperations: (members, triage) => checkThreadOperations(members, triage, messages),
+    attemptSettle,
+    navigateToThread,
   });
 
   if (missionGroup !== null) {
@@ -4528,11 +4345,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const renderGroup = (
                       outline: Parameters<typeof SidebarThreadGroup>[0]["outline"],
                       lastProjectGroup = false,
+                      keyPrefix?: string,
                     ) => {
                       const pinTargets = groupPinTargets(outline);
                       items.push(
                         <SidebarThreadGroup
-                          key={outline.id}
+                          key={keyPrefix ? `${keyPrefix}:${outline.id}` : outline.id}
                           lastProjectGroup={lastProjectGroup}
                           outline={outline}
                           tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
@@ -4543,6 +4361,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onRaceModels={(ref) => {
                             setRaceProjectPickerEnabled(false);
                             setRaceTargetProjectRef(ref);
+                          }}
+                          onKeepMember={(member) => {
+                            const losers = outline.members.filter(
+                              (candidate) =>
+                                candidate.environmentId !== member.environmentId ||
+                                candidate.id !== member.id,
+                            );
+                            const unsettled = losers.filter(
+                              (candidate) => candidate.settledOverride !== "settled",
+                            );
+                            if (unsettled.length > 0 && checkThreadOperations(unsettled, true)) {
+                              settleThreads(unsettled.map(threadShellKey));
+                            }
                           }}
                           canEdit={canOperateThreads(outline.members)}
                           canSettle={canOperateThreads(outline.members, true)}
@@ -4680,11 +4511,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           const lastThread = folder.threads.at(-1);
                           const lastOutline =
                             lastThread && outlines.get(threadShellKey(lastThread));
+                          const renderedGroupIds = new Set<string>();
                           for (const thread of folder.threads) {
                             const key = threadShellKey(thread);
                             const outline = outlines.get(key);
-                            if (outline && outline.members[0] === thread)
-                              renderGroup(outline, outline === lastOutline);
+                            if (outline && !renderedGroupIds.has(outline.id)) {
+                              renderedGroupIds.add(outline.id);
+                              renderGroup(
+                                outline,
+                                outline === lastOutline,
+                                folder.group.projectKey,
+                              );
+                            }
                             if (
                               outline &&
                               (classifyThreadGroupKind(outline.group.id) === "race" ||

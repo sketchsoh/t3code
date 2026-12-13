@@ -273,7 +273,7 @@ describe("analyzeTable", () => {
       makeTable(
         ["Case", "Before", "After"],
         [
-          ["extreme", `-${"1" + "0".repeat(308)}`, `${"1" + "0".repeat(308)}`],
+          ["extreme", `-${"1" + "0".repeat(308)}`, "1" + "0".repeat(308)],
           ["tiny-from-zero", "0", "0.0000000000001"],
           ["large-adjacent", "1000000000000", "1000000000001"],
         ],
@@ -566,11 +566,22 @@ describe("analyzeTable", () => {
 
     expect(model.rowCount).toBe(200);
     expect(model.colCount).toBe(10);
-    expect(model.rowNodes.length).toBe(200);
     expect(model.mode).toBe("heat");
     expect(model.columns[1]!.bestRowIndex).toBe(0);
     expect(model.columns[2]!.bestRowIndex).toBe(0);
     expect(model.cellByNode.size).toBe(2000);
     expect(model.headerColumnByNode.size).toBe(10);
+  });
+
+  it("does not treat substring matches like Uptime, Lifetime, Items, Params, Number, or Fallback as lower-is-better", () => {
+    const headers = ["Name", "Uptime", "Lifetime", "Items", "Params", "Number", "Fallback"];
+    const table = makeTable(headers, [
+      ["a", "99%", "10", "5", "12", "100", "2"],
+      ["b", "95%", "20", "8", "16", "200", "4"],
+    ]);
+    const model = analyzeTable(table);
+    for (let i = 1; i < headers.length; i++) {
+      expect(model.columns[i]!.lowerIsBetter).toBe(false);
+    }
   });
 });

@@ -1,0 +1,294 @@
+@layer components {
+  /* ForkSidebarHookGroup */
+  [data-fork-filter-tab="idle"] {
+    color: var(--muted-foreground);
+    background: transparent;
+  }
+
+  [data-fork-filter-tab="idle"]:hover {
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+
+  [data-fork-filter-tab="active"] {
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+    font-weight: 500;
+  }
+
+  [data-env-hue-dot="desktop"] {
+    background: var(--primary);
+  }
+
+  [data-env-hue-dot="mac"] {
+    background: var(--color-cyan-500, #56b6c2);
+  }
+
+  [data-env-hue-dot="remote"] {
+    background: var(--color-violet-500, #c678dd);
+  }
+
+  [data-fork-diff-add] {
+    color: var(--diff-addition, #98c379);
+  }
+
+  [data-fork-diff-del] {
+    color: var(--diff-deletion, #e06c75);
+  }
+
+  [data-fork-group-pr="passing"] {
+    color: var(--diff-addition, #98c379);
+  }
+
+  [data-fork-group-pr="failing"] {
+    color: var(--diff-deletion, #e06c75);
+  }
+
+  [data-fork-group-pr="pending"] {
+    color: var(--color-amber-400, #e5c07b);
+  }
+
+  /* ForkCacheDiagnostics */
+  [data-fork-seg="instructions"],
+  [data-fork-swatch="instructions"] {
+    background: color-mix(in srgb, var(--foreground) 90%, transparent);
+  }
+
+  [data-fork-seg="tools"],
+  [data-fork-swatch="tools"] {
+    background: color-mix(in srgb, var(--primary) 85%, transparent);
+  }
+
+  [data-fork-seg="conversation"],
+  [data-fork-swatch="conversation"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 80%, transparent);
+  }
+
+  [data-fork-seg="free"],
+  [data-fork-swatch="free"] {
+    background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  }
+
+  [data-fork-seg="cached"],
+  [data-fork-swatch="cached"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 80%, transparent);
+  }
+
+  [data-fork-seg="fresh"],
+  [data-fork-swatch="fresh"] {
+    background: color-mix(in srgb, var(--primary) 80%, transparent);
+  }
+
+  [data-fork-seg="output"],
+  [data-fork-swatch="output"] {
+    background: color-mix(in srgb, var(--color-amber-400, #e5c07b) 80%, transparent);
+  }
+
+  [data-fork-ctx-card],
+  [data-fork-usage-card] {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  [data-fork-hover-card] {
+    background: var(--popover);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  [data-fork-chart-bar][data-fork-chart-active="false"] {
+    opacity: 0.72;
+  }
+
+  [data-fork-chart-bar][data-fork-chart-active="true"] {
+    opacity: 1;
+  }
+
+  [data-fork-cache-ttl="warm"] {
+    color: var(--muted-foreground);
+  }
+
+  [data-fork-cache-ttl="warn"] {
+    color: var(--color-amber-400, #e5c07b);
+  }
+
+  [data-fork-cache-ttl="urgent"],
+  [data-fork-cache-ttl="cold"] {
+    color: var(--destructive, #e06c75);
+  }
+
+  [data-fork-cache-bar="warm"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 70%, transparent);
+  }
+
+  [data-fork-cache-bar="warn"] {
+    background: color-mix(in srgb, var(--color-amber-400, #e5c07b) 80%, transparent);
+  }
+
+  [data-fork-cache-bar="urgent"],
+  [data-fork-cache-bar="cold"] {
+    background: color-mix(in srgb, var(--destructive, #e06c75) 80%, transparent);
+  }
+
+  [data-fork-spark-bar="hit"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 55%, transparent);
+  }
+
+  [data-fork-spark-bar="rebuild"] {
+    background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  }
+
+  [data-fork-spark-bar="miss"] {
+    background: color-mix(in srgb, var(--destructive, #e06c75) 80%, transparent);
+  }
+
+  [data-fork-spark-bar="unknown"] {
+    background: color-mix(in srgb, var(--muted-foreground) 15%, transparent);
+  }
+
+  [data-fork-miss-note] {
+    color: var(--destructive, #e06c75);
+  }
+
+  /* ForkTodoListCard */
+  [data-fork-todo-card] {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  [data-fork-todo-pill="active"] {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+
+  [data-fork-todo-pill="done"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 12%, transparent);
+    color: var(--diff-addition, #98c379);
+  }
+
+  [data-fork-todo-bar="active"] {
+    background: color-mix(in srgb, var(--primary) 80%, transparent);
+  }
+
+  [data-fork-todo-bar="done"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 80%, transparent);
+  }
+
+  [data-fork-todo-step="running"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+
+  [data-fork-todo-icon="completed"] {
+    color: var(--diff-addition, #98c379);
+  }
+
+  [data-fork-todo-icon="running"] {
+    color: var(--primary);
+  }
+
+  [data-fork-todo-icon="pending"] {
+    color: var(--muted-foreground);
+  }
+
+  [data-fork-todo-active-tag] {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+
+  /* ForkWebSearch */
+  [data-fork-ws-trigger] {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--foreground);
+  }
+
+  [data-fork-ws-trigger]:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    border-color: color-mix(in srgb, var(--foreground) 15%, transparent);
+  }
+
+  [data-fork-ws-globe] {
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    color: var(--primary);
+  }
+
+  [data-fork-ws-ring] {
+    color: var(--primary);
+  }
+
+  [data-fork-ws-stack] [data-fork-ws-stack-item] {
+    background: var(--popover);
+    box-shadow: 0 0 0 1.5px var(--popover);
+    margin-left: -5px;
+    transition: margin-left 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-fork-ws-stack] [data-fork-ws-stack-item]:first-child {
+    margin-left: 0;
+  }
+
+  [data-fork-ws-trigger]:hover [data-fork-ws-stack] [data-fork-ws-stack-item]:not(:first-child) {
+    margin-left: 2px;
+  }
+
+  [data-fork-ws-card] {
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
+
+  [data-fork-ws-card]:hover {
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  }
+
+  [data-fork-ws-card="more"] {
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  }
+
+  [data-fork-ws-card="skeleton"] {
+    opacity: 0.65;
+  }
+
+  [data-fork-ws-monogram="blue"] {
+    background: color-mix(in srgb, var(--primary) 15%, transparent);
+    color: var(--primary);
+  }
+
+  [data-fork-ws-monogram="cyan"] {
+    background: rgb(86 182 194 / 0.15);
+    color: #56b6c2;
+  }
+
+  [data-fork-ws-monogram="green"] {
+    background: color-mix(in srgb, var(--diff-addition, #98c379) 15%, transparent);
+    color: var(--diff-addition, #98c379);
+  }
+
+  [data-fork-ws-monogram="amber"] {
+    background: rgb(229 192 123 / 0.15);
+    color: #e5c07b;
+  }
+
+  [data-fork-ws-monogram="purple"] {
+    background: rgb(198 120 221 / 0.15);
+    color: #c678dd;
+  }
+
+  [data-fork-ws-monogram="red"] {
+    background: color-mix(in srgb, var(--destructive, #e06c75) 15%, transparent);
+    color: var(--destructive, #e06c75);
+  }
+
+  /* ForkSettingsSection */
+  [data-fork-wall-thumb="idle"] {
+    border: 1px solid var(--border);
+  }
+
+  [data-fork-wall-thumb="active"] {
+    border: 1.5px solid var(--primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+}

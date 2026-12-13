@@ -618,8 +618,21 @@ export interface GhosttyTerminalSurfaceOptions {
   readonly host?: Partial<GhosttyHost>;
 }
 
+function createTerminalCanvas(
+  doc: Document,
+  transparentBackground: boolean,
+): { readonly canvas: HTMLCanvasElement; readonly context: CanvasRenderingContext2D } {
+  const canvas = doc.createElement("canvas");
+  canvas.className = "block size-full cursor-text";
+  canvas.style.touchAction = "pan-x pinch-zoom";
+  canvas.setAttribute("aria-hidden", "true");
+  const context = canvas.getContext("2d", { alpha: transparentBackground });
+  if (!context) throw new Error("Canvas 2D is unavailable");
+  return { canvas, context };
+}
+
 export class GhosttyTerminalSurface {
-  readonly canvas: HTMLCanvasElement;
+  canvas: HTMLCanvasElement;
   readonly input: HTMLTextAreaElement;
   readonly scrollbar: HTMLDivElement;
   /** The drawn grid: the shared PTY grid, clamped per axis to the measured one. */
@@ -632,7 +645,7 @@ export class GhosttyTerminalSurface {
   private measuredCols = 1;
   private measuredRows = 1;
   private sharedGrid: { readonly cols: number; readonly rows: number } | null = null;
-  private readonly context: CanvasRenderingContext2D;
+  private context: CanvasRenderingContext2D;
   private readonly core: GhosttyTerminalCore;
   private readonly options: GhosttyTerminalSurfaceOptions;
   private readonly host: GhosttyHost;
@@ -790,10 +803,8 @@ export class GhosttyTerminalSurface {
     options: GhosttyTerminalSurfaceOptions,
   ): Promise<GhosttyTerminalSurface> {
     const host = resolveGhosttyHost(options.host);
-    const canvas = document.createElement("canvas");
-    canvas.className = "block size-full cursor-text";
-    canvas.style.touchAction = "pan-x pinch-zoom";
-    canvas.setAttribute("aria-hidden", "true");
+    const transparentBackground = options.theme.transparentBackground === true;
+    const { canvas, context } = createTerminalCanvas(mount.ownerDocument, transparentBackground);
 
     const input = document.createElement("textarea");
     input.className = "t3-ghostty-input";
@@ -826,11 +837,7 @@ export class GhosttyTerminalSurface {
     accessibleOutput.className = "sr-only";
     mount.replaceChildren(canvas, accessibleOutput, input, scrollbar);
 
-    // Always alpha-capable: the theme that asks for a transparent background can arrive after mount,
-    // and a context's alpha mode cannot change once created. Opaque themes still fill every cell.
-    const context = canvas.getContext("2d", { alpha: true });
-    if (!context) throw new Error("Canvas 2D is unavailable");
-    if (options.theme.transparentBackground !== true) {
+    if (!transparentBackground) {
       context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
       context.fillRect(0, 0, canvas.width, canvas.height);
     }
@@ -934,10 +941,29 @@ export class GhosttyTerminalSurface {
 
   setTheme(theme: GhosttyTheme): void {
     if (this.disposed) return;
+    const prevTransparent = this.theme.transparentBackground === true;
+    const nextTransparent = theme.transparentBackground === true;
     this.theme = theme;
+    if (prevTransparent !== nextTransparent) {
+      this.recreateCanvas(nextTransparent);
+    }
     this.core.setTheme(theme);
     this.forceFullRender = true;
     this.requestRender();
+  }
+
+  private recreateCanvas(transparentBackground: boolean): void {
+    const { canvas, context } = createTerminalCanvas(
+      this.mount.ownerDocument,
+      transparentBackground,
+    );
+    this.removeCanvasEvents();
+    canvas.style.cursor = this.canvas.style.cursor;
+    this.canvas.replaceWith(canvas);
+    this.canvas = canvas;
+    this.context = context;
+    this.canvasConfigured = false;
+    this.installCanvasEvents();
   }
 
   refreshLinkActivation(): void {
@@ -2103,7 +2129,7 @@ export class GhosttyTerminalSurface {
 
   private readonly onMouseDown = (event: MouseEvent) => {
     if (event.button === 0) event.preventDefault();
-    if (event.button === 1 && this.host.startMiddleScroll) {
+    if (event.button === 1 && this.host.startMiddleScroll && !this.core.isMouseTracking()) {
       this.middleScroll?.abort();
       let remainder = 0;
       this.middleScroll = this.host.startMiddleScroll(
@@ -2245,16 +2271,7 @@ export class GhosttyTerminalSurface {
     this.input.addEventListener("copy", this.onCopyEvent);
     this.input.addEventListener("compositionstart", this.onCompositionStart);
     this.input.addEventListener("compositionend", this.onCompositionEnd);
-    this.canvas.addEventListener("pointerdown", this.onPointerDown);
-    this.canvas.addEventListener("pointermove", this.onPointerMove);
-    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
-    this.canvas.addEventListener("pointerup", this.onPointerUp);
-    this.canvas.addEventListener("pointercancel", this.onPointerUp);
-    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
-    this.canvas.addEventListener("mousedown", this.onMouseDown);
-    this.canvas.addEventListener("mouseup", this.onMouseUp);
-    this.canvas.addEventListener("auxclick", this.onAuxClick);
-    this.canvas.addEventListener("contextmenu", this.onContextMenu);
+    this.installCanvasEvents();
     this.scrollbar.addEventListener("wheel", this.onWheel, { passive: false });
     this.scrollbar.addEventListener("pointerdown", this.onScrollbarPointerDown);
     this.scrollbar.addEventListener("pointermove", this.onScrollbarPointerMove);
@@ -2277,6 +2294,31 @@ export class GhosttyTerminalSurface {
     this.input.removeEventListener("copy", this.onCopyEvent);
     this.input.removeEventListener("compositionstart", this.onCompositionStart);
     this.input.removeEventListener("compositionend", this.onCompositionEnd);
+    this.removeCanvasEvents();
+    this.scrollbar.removeEventListener("wheel", this.onWheel);
+    this.scrollbar.removeEventListener("pointerdown", this.onScrollbarPointerDown);
+    this.scrollbar.removeEventListener("pointermove", this.onScrollbarPointerMove);
+    this.scrollbar.removeEventListener("pointerup", this.onScrollbarPointerUp);
+    this.scrollbar.removeEventListener("pointercancel", this.onScrollbarPointerUp);
+    this.scrollbar.removeEventListener("keydown", this.onScrollbarKeyDown);
+    this.view.removeEventListener("pointerup", this.onWindowPointerRelease);
+    this.view.removeEventListener("pointercancel", this.onWindowPointerRelease);
+  }
+
+  private installCanvasEvents(): void {
+    this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("pointermove", this.onPointerMove);
+    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
+    this.canvas.addEventListener("pointerup", this.onPointerUp);
+    this.canvas.addEventListener("pointercancel", this.onPointerUp);
+    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    this.canvas.addEventListener("mousedown", this.onMouseDown);
+    this.canvas.addEventListener("mouseup", this.onMouseUp);
+    this.canvas.addEventListener("auxclick", this.onAuxClick);
+    this.canvas.addEventListener("contextmenu", this.onContextMenu);
+  }
+
+  private removeCanvasEvents(): void {
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
@@ -2287,15 +2329,6 @@ export class GhosttyTerminalSurface {
     this.canvas.removeEventListener("mouseup", this.onMouseUp);
     this.canvas.removeEventListener("auxclick", this.onAuxClick);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
-    this.scrollbar.removeEventListener("wheel", this.onWheel);
-    this.scrollbar.removeEventListener("pointerdown", this.onScrollbarPointerDown);
-    this.scrollbar.removeEventListener("pointermove", this.onScrollbarPointerMove);
-    this.scrollbar.removeEventListener("pointerup", this.onScrollbarPointerUp);
-    this.scrollbar.removeEventListener("pointercancel", this.onScrollbarPointerUp);
-    this.scrollbar.removeEventListener("keydown", this.onScrollbarKeyDown);
-    this.endScrollbarPress();
-    this.view.removeEventListener("pointerup", this.onWindowPointerRelease);
-    this.view.removeEventListener("pointercancel", this.onWindowPointerRelease);
   }
 
   private scrollViewport(deltaRows: number): boolean {

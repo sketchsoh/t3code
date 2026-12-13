@@ -353,64 +353,69 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   if (pendingAction) {
     return (
-      <div className={cn("flex items-center justify-end", compact ? "gap-1.5" : "gap-2")}>
-        {pendingAction.questionIndex > 0 ? (
-          compact ? (
-            <Button
-              size="icon-sm"
-              variant="outline"
-              {...pointerFocusProps}
-              onClick={onPreviousPendingQuestion}
-              disabled={pendingAction.isResponding}
-              aria-label={gt`Previous question`}
-            >
-              <ChevronLeftIcon className="size-3.5" />
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              {...pointerFocusProps}
-              onClick={onPreviousPendingQuestion}
-              disabled={pendingAction.isResponding}
-            >
-              {gt({ context: "button that goes to the previous question" })`Previous`}
-            </Button>
-          )
-        ) : null}
+      <>
         {children}
-        <button
-          type="submit"
-          className={cn(messageActionPillClassName, "h-8 sm:h-7", compact ? "px-3" : "px-4")}
-          {...pointerFocusProps}
-          onClick={(event) => {
-            if (stopPhase === "landed") event.preventDefault();
-          }}
-          disabled={
-            !canOperateThread ||
-            isEnvironmentUnavailable ||
-            isSendDisabled ||
-            pendingAction.isResponding ||
-            (!voiceInputActive &&
-              (pendingAction.isLastQuestion
-                ? !pendingAction.isComplete
-                : !pendingAction.canAdvance))
-          }
+        <div
+          data-question-navigation=""
+          className={cn("flex items-center justify-end", compact ? "gap-1.5" : "gap-2")}
         >
-          {formatPendingPrimaryActionLabel(
-            {
-              compact,
-              isLastQuestion: pendingAction.isLastQuestion,
-              isResponding: pendingAction.isResponding,
-              questionIndex: pendingAction.questionIndex,
-            },
-            m,
-          )}
-        </button>
+          {pendingAction.questionIndex > 0 ? (
+            compact ? (
+              <Button
+                size="icon-sm"
+                variant="outline"
+                {...pointerFocusProps}
+                onClick={onPreviousPendingQuestion}
+                disabled={pendingAction.isResponding}
+                aria-label={gt`Previous question`}
+              >
+                <ChevronLeftIcon className="size-3.5" />
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                {...pointerFocusProps}
+                onClick={onPreviousPendingQuestion}
+                disabled={pendingAction.isResponding}
+              >
+                {gt({ context: "button that goes to the previous question" })`Previous`}
+              </Button>
+            )
+          ) : null}
+          <button
+            type="submit"
+            className={cn(messageActionPillClassName, "h-8 sm:h-7", compact ? "px-3" : "px-4")}
+            {...pointerFocusProps}
+            onClick={(event) => {
+              if (stopPhase === "landed") event.preventDefault();
+            }}
+            disabled={
+              !canOperateThread ||
+              isEnvironmentUnavailable ||
+              isSendDisabled ||
+              pendingAction.isResponding ||
+              (!voiceInputActive &&
+                (pendingAction.isLastQuestion
+                  ? !pendingAction.isComplete
+                  : !pendingAction.canAdvance))
+            }
+          >
+            {formatPendingPrimaryActionLabel(
+              {
+                compact,
+                isLastQuestion: pendingAction.isLastQuestion,
+                isResponding: pendingAction.isResponding,
+                questionIndex: pendingAction.questionIndex,
+              },
+              m,
+            )}
+          </button>
+        </div>
         {canInterrupt || stopPhase === "pending" || stopPhase === "timedOut"
           ? renderStopGenerationButton(true)
           : null}
-      </div>
+      </>
     );
   }
 

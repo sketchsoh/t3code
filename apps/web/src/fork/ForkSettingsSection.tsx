@@ -43,6 +43,7 @@ export function ForkSettingsSection() {
               <button
                 key={mode}
                 type="button"
+                aria-pressed={settings.wallpaperMode === mode}
                 data-fork-filter-tab={settings.wallpaperMode === mode ? "active" : "idle"}
                 onClick={() => updateForkSettings({ wallpaperMode: mode })}
                 className="cursor-pointer rounded-md px-2 py-1 text-2xs transition-colors"
@@ -60,6 +61,7 @@ export function ForkSettingsSection() {
               <button
                 key={wall.id}
                 type="button"
+                aria-pressed={isActive}
                 data-fork-wall-thumb={isActive ? "active" : "idle"}
                 onClick={() =>
                   updateForkSettings({

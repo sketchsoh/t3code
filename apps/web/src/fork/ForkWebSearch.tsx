@@ -27,14 +27,7 @@ const STACK_LIMIT = 4;
 const RING_RADIUS = 11;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-const MONOGRAM_TONES = [
-  "blue",
-  "cyan",
-  "green",
-  "amber",
-  "purple",
-  "red",
-] as const;
+const MONOGRAM_TONES = ["blue", "cyan", "green", "amber", "purple", "red"] as const;
 
 function hashString(text: string): number {
   let h = 2166136261;
@@ -57,11 +50,59 @@ function siteName(url: string): string {
   return parts.length > 1 ? (parts[parts.length - 2] ?? parts[0] ?? url) : (parts[0] ?? url);
 }
 
+const MD_LINK_RE = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)/g;
+const URL_RE = /https?:\/\/[^\s"'<>)\]]+/g;
+
+function isPrivateOrLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    !host.includes(".") ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".ts.net") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+  if (host.includes(":")) {
+    if (
+      host === "::1" ||
+      host === "::" ||
+      host.startsWith("fe80:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("::ffff:")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function faviconUrlFor(url: string, explicit?: string): string | null {
   if (explicit) return explicit;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (isPrivateOrLocalHost(parsed.hostname)) return null;
     return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=32`;
   } catch {
     return null;
@@ -100,7 +141,10 @@ function extractSourcesFromUnknown(
   if (typeof value === "string") {
     // Try JSON parse first
     const trimmed = value.trim();
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    if (
+      (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]"))
+    ) {
       try {
         extractSourcesFromUnknown(JSON.parse(trimmed), list, seen, depth + 1);
         if (list.length > 0) return;
@@ -109,16 +153,14 @@ function extractSourcesFromUnknown(
       }
     }
     // Extract markdown links [Title](https://...)
-    const mdLinkRe = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)/g;
-    for (const match of value.matchAll(mdLinkRe)) {
+    for (const match of value.matchAll(MD_LINK_RE)) {
       const title = match[1];
       const url = match[2];
       if (url) pushUniqueSource(list, seen, url, title);
     }
     // Extract any remaining bare URLs if few markdown links were found
     if (list.length < 2) {
-      const urlRe = /https?:\/\/[^\s"'<>)\]]+/g;
-      for (const match of value.matchAll(urlRe)) {
+      for (const match of value.matchAll(URL_RE)) {
         const cleaned = match[0].replace(/[.,;:!?]+$/, "");
         pushUniqueSource(list, seen, cleaned);
       }
@@ -133,7 +175,11 @@ function extractSourcesFromUnknown(
   }
   if (typeof value === "object") {
     const rec = value as Record<string, unknown>;
-    if (typeof rec.url === "string" || typeof rec.href === "string" || typeof rec.link === "string") {
+    if (
+      typeof rec.url === "string" ||
+      typeof rec.href === "string" ||
+      typeof rec.link === "string"
+    ) {
       const url = (rec.url ?? rec.href ?? rec.link) as string;
       const title =
         typeof rec.title === "string"
@@ -159,7 +205,9 @@ function extractSourcesFromUnknown(
   }
 }
 
-export function extractWebSearchData(item: OrchestrationV2TurnItem | undefined): ForkWebSearchData | null {
+export function extractWebSearchData(
+  item: OrchestrationV2TurnItem | undefined,
+): ForkWebSearchData | null {
   if (!item) return null;
 
   if (item.type === "web_search") {
@@ -217,8 +265,9 @@ function DomainFavicon({
   readonly explicitFavicon?: string | undefined;
   readonly stacked?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = faviconUrlFor(url, explicitFavicon);
+  const failed = src !== null && failedSrc === src;
   const host = hostOf(url);
   const letter = (siteName(url)[0] ?? host[0] ?? "?").toUpperCase();
   const tone = MONOGRAM_TONES[hashString(host) % MONOGRAM_TONES.length] ?? "blue";
@@ -246,7 +295,7 @@ function DomainFavicon({
       height={16}
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className={
         stacked
           ? "size-4 shrink-0 rounded-full object-cover"
@@ -271,9 +320,7 @@ export function ForkWebSearch({
   const linkTargetPreference = useClientSettings((settings) => settings.browserLinkTarget);
 
   const count = data.sources.length;
-  const ringProgress = searching
-    ? Math.min(0.92, count === 0 ? 0.28 : 1 - 0.7 ** count)
-    : 1;
+  const ringProgress = searching ? Math.min(0.92, count === 0 ? 0.28 : 1 - 0.7 ** count) : 1;
   const ringOffset = RING_CIRCUMFERENCE * (1 - ringProgress);
 
   const label = searching
@@ -306,7 +353,7 @@ export function ForkWebSearch({
       return;
     }
     event.preventDefault();
-    openLink(href, { event });
+    void openLink(href, { event });
   };
 
   return (
@@ -319,10 +366,11 @@ export function ForkWebSearch({
       {/* Compact Pill Trigger */}
       <button
         type="button"
+        disabled={!hasGridContent}
         data-fork-ws-trigger="true"
         aria-expanded={open}
         onClick={() => hasGridContent && setOpen((prev) => !prev)}
-        className="group/ws inline-flex h-9 w-fit max-w-full cursor-pointer items-center gap-2 rounded-full pl-1.5 pr-3 text-left text-xs transition-colors"
+        className="group/ws inline-flex h-9 w-fit max-w-full cursor-pointer items-center gap-2 rounded-full pl-1.5 pr-3 text-left text-xs transition-colors disabled:cursor-default"
       >
         {/* Globe Tile + Progress Ring */}
         <span
@@ -394,6 +442,7 @@ export function ForkWebSearch({
       {hasGridContent ? (
         <div
           data-fork-ws-body={open ? "open" : "closed"}
+          inert={!open}
           className="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
           style={{
             gridTemplateRows: open ? "1fr" : "0fr",

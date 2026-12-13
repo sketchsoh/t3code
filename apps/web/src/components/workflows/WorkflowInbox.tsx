@@ -48,6 +48,7 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { observeResize } from "../../lib/observeResize";
 import { cn, isMacPlatform } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -249,14 +250,25 @@ export function WorkflowInbox({
   readonly onOpenDefinitions: () => void;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
+  const historyDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const allRuns = scope === "all";
   const [compactHistory, setCompactHistory] = useState(false);
-  const wide = useMediaQuery("md") && (scope !== "all" || !compactHistory);
-  const measureHistory = (element: HTMLDivElement | null) => {
+  const wide = useMediaQuery("md") && (!allRuns || !compactHistory);
+  const historyContainer = useRef<HTMLDivElement | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Observe history container width to toggle compact layout in All runs.
+  useEffect(() => {
+    if (!allRuns) return;
+    const element = historyContainer.current;
     if (element === null) return;
     const measure = () => setCompactHistory(element.clientWidth < 700);
     measure();
-    return observeResize(element, measure);
-  };
+    const stop = observeResize(element, measure);
+    return () => {
+      stop();
+      setCompactHistory(false);
+    };
+  }, [allRuns]);
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const canAnswer = useAtomValue(
     serverEnvironment.answerWorkflowQuestion.permissionAtom(environmentId),
@@ -333,7 +345,6 @@ export function WorkflowInbox({
     (named !== null && lookUp && unlisted.data === null && unlisted.error === null)
       ? undefined
       : withWorkflowRun(live.data, unlisted.data);
-  const allRuns = scope === "all";
   const open = snapshot === undefined ? [] : workflowInboxRows(snapshot);
   const openKeys = new Set(open.map((row) => row.key));
   /** A question still to decide here: open on the server and not answered in this session. */
@@ -1196,7 +1207,7 @@ export function WorkflowInbox({
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {problemAlert}
-      <div ref={allRuns ? measureHistory : undefined} className="flex min-h-0 min-w-0 flex-1">
+      <div ref={historyContainer} className="flex min-h-0 min-w-0 flex-1">
         <section
           aria-label={allRuns ? gt`Workflow runs` : gt`Questions waiting on you`}
           // An attribute, not a class: focus returns to the list once it is no longer hidden.
@@ -1555,9 +1566,6 @@ export function WorkflowInbox({
   );
 }
 
-const historyTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
-const historyDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
 function HistoryHeader({
   item,
   nodes,
@@ -1631,9 +1639,12 @@ function HistoryRun({
   readonly nowMs: number;
   readonly onPick: () => void;
 }) {
+  const locale = useFormattingLocale();
+  const historyTime = new Intl.DateTimeFormat(locale, { timeStyle: "medium" });
   const phase = useWorkflowRunPhase(node, nowMs);
   const title = node.run.title || node.run.workflow;
   const status = node.run.status;
+  const updatedMs = Date.parse(node.run.updatedAt);
   return (
     <div
       id={rowId(row.key)}
@@ -1674,12 +1685,12 @@ function HistoryRun({
           {phase.text}
         </span>
       </span>
-      {item.parent ? (
+      {item.parent && Number.isFinite(updatedMs) ? (
         <time
           dateTime={node.run.updatedAt}
           className="shrink-0 text-xs text-muted-foreground tabular-nums"
         >
-          {historyTime.format(Date.parse(node.run.updatedAt))}
+          {historyTime.format(updatedMs)}
         </time>
       ) : (
         <RowAge value={node.run.updatedAt} nowMs={nowMs} />

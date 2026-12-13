@@ -222,7 +222,7 @@ function PreviewPanelShellFrame(
           is passed through explicitly because the property does not inherit. */}
       <div
         className={cn(
-          "h-full min-h-0 w-full",
+          "h-full min-h-0 w-full [contain:layout_style_paint]",
           collapsible && "overflow-clip",
           collapsible && !maximized && "flex justify-end [--resizable-width:inherit]",
         )}

@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 
 import { ComposerHandleContext } from "../composerHandleContext";
 import { installMiddleScroll } from "../fork/middleScroll";
+import { installThreadScrollbarAutoHide } from "../fork/threadScrollbar";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { moveWorkspaceFocus, startWorkspaceFocusIn } from "../lib/workspaceFocus";
 import { usePanelAnimationSettings } from "../panelAnimations";
@@ -103,6 +104,7 @@ function startPopoutWindow(view: Window): () => void {
   };
   const stops = [
     installMiddleScroll(view),
+    installThreadScrollbarAutoHide(view.document),
     startWorkspaceFocusIn(view.document),
     registerCommands(commands, { view }),
     // Capture phase, so the key also leaves widgets that swallow keys, such as the terminal.

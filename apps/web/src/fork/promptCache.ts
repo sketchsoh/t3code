@@ -191,14 +191,41 @@ export function cacheCauseLabel(cause: CacheMissCause | null): string {
   }
 }
 
+const SAFE_JSON_MAX_CHARS = 200_000;
+const SAFE_JSON_MAX_DEPTH = 8;
+
+function walkJsonLength(value: unknown, depth: number, remaining: number): number {
+  if (remaining <= 0 || value === null || value === undefined) return 0;
+  if (typeof value === "string") return Math.min(remaining, value.length);
+  if (typeof value === "number" || typeof value === "boolean") {
+    return Math.min(remaining, String(value).length);
+  }
+  if (depth >= SAFE_JSON_MAX_DEPTH || typeof value !== "object") return 0;
+  if (Array.isArray(value)) {
+    let total = 2;
+    for (let i = 0; i < value.length && total < remaining; i += 1) {
+      if (i > 0) total += 1;
+      total += walkJsonLength(value[i], depth + 1, remaining - total);
+    }
+    return Math.min(remaining, total);
+  }
+  let total = 2;
+  let first = true;
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (total >= remaining) break;
+    if (!first) total += 1;
+    first = false;
+    total += key.length + 3;
+    if (total >= remaining) break;
+    total += walkJsonLength(entry, depth + 1, remaining - total);
+  }
+  return Math.min(remaining, total);
+}
+
 function safeJsonLength(value: unknown): number {
   if (value === null || value === undefined) return 0;
   if (typeof value === "string") return value.length;
-  try {
-    return JSON.stringify(value).length;
-  } catch {
-    return 0;
-  }
+  return walkJsonLength(value, 0, SAFE_JSON_MAX_CHARS);
 }
 
 function extractToolDetail(input: unknown): string | null {
@@ -249,6 +276,7 @@ export function computePromptCacheSummary(
   let carriedTtlMs: number | null = null;
   let lastWarmUntilMs: number | null = null;
   let prevPrefixTokens: number | null = null;
+  let prevAggInputTokens: number | null = null;
   let prevModel: string | null = null;
   let prevProviderThreadId: string | null = null;
 
@@ -374,9 +402,16 @@ export function computePromptCacheSummary(
 
     const hadCompaction = turnRunId !== undefined && compactedRunIds.has(turnRunId);
 
+    const aggInputTokens = agg?.inputTokens ?? null;
     if (prevPrefixTokens !== null && inputTokens !== null && prevPrefixTokens >= 2000) {
-      const growth = Math.max(0, inputTokens - prevPrefixTokens);
-      const excessWrite = cacheCreation !== null ? Math.max(0, cacheCreation - growth) : null;
+      const aggGrowth =
+        aggInputTokens !== null && prevAggInputTokens !== null
+          ? Math.max(0, aggInputTokens - prevAggInputTokens)
+          : null;
+      const excessWrite =
+        cacheCreation !== null && aggGrowth !== null
+          ? Math.max(0, cacheCreation - aggGrowth)
+          : null;
       const missThreshold = Math.max(2000, prevPrefixTokens * 0.05);
 
       const flaggedByWrite = excessWrite !== null && excessWrite >= missThreshold;
@@ -432,6 +467,7 @@ export function computePromptCacheSummary(
     if (kind === "miss") lastMiss = point;
 
     if (inputTokens !== null && inputTokens > 0) prevPrefixTokens = inputTokens;
+    if (aggInputTokens !== null && aggInputTokens > 0) prevAggInputTokens = aggInputTokens;
     if (turn.model) prevModel = turn.model;
     if (turn.providerThreadId) prevProviderThreadId = turn.providerThreadId;
 
@@ -781,6 +817,21 @@ export function computeExactContextBreakdown(
         const toolShare = toolCalls > 0 ? toolWeight / (toolWeight + convWeight) : 0.15;
         toolsTokens = rawToolsEst + Math.round(unexplained * toolShare);
         conversationTokens = Math.max(0, totalTokens - instructionsTokens - toolsTokens);
+        if (rawConversationEst > 0) {
+          const convScale = conversationTokens / rawConversationEst;
+          userTokens = Math.round(rawUserEst * convScale);
+          if (rawReasoningEst > 0) {
+            assistantTokens = Math.round(rawAssistantEst * convScale);
+            reasoningEstTokens = Math.max(0, conversationTokens - userTokens - assistantTokens);
+          } else {
+            assistantTokens = Math.max(0, conversationTokens - userTokens);
+            reasoningEstTokens = 0;
+          }
+        } else {
+          userTokens = 0;
+          assistantTokens = conversationTokens;
+          reasoningEstTokens = 0;
+        }
       } else {
         toolsTokens = rawToolsEst;
         conversationTokens = rawConversationEst;

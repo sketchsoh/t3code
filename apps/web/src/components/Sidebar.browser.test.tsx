@@ -441,7 +441,7 @@ describe("sidebar render isolation", () => {
     await sideButton(3, "recent");
     await sideButton(3, "projects");
     await sideButton(4, "recent");
-    await userEvent.click(screen.getByRole("button", { name: /^projects$/i }));
+    await userEvent.click(screen.getByRole("tab", { name: /^projects$/i }));
     expect(shelfY()).toBeCloseTo(originalY, 0);
     expect(
       screen.container.querySelectorAll('[data-testid="meridian-project-folder"]'),
@@ -1549,7 +1549,7 @@ describe("sidebar thread group collapse", () => {
     document.head.append(style);
     stack.defer(() => style.remove());
     stack.defer(() => localStorage.removeItem("dern.meridian.view"));
-    await userEvent.click(screen.getByRole("button", { name: /^projects$/i }));
+    await userEvent.click(screen.getByRole("tab", { name: /^projects$/i }));
     const rails = [...screen.container.querySelectorAll<HTMLElement>("[data-project-rail]")];
     expect(rails).toHaveLength(2);
     await expect

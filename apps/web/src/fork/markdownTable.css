@@ -138,10 +138,11 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
   color: var(--muted-foreground);
   font-weight: 600;
+  cursor: pointer;
+  user-select: none;
 }
 
 /* The first column stays put while the table scrolls sideways. */
@@ -184,11 +185,6 @@
   outline-offset: -2px;
 }
 
-.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > thead > tr > th {
-  cursor: pointer;
-  user-select: none;
-}
-
 .chat-markdown-table-container[data-table-mode="grid"]
   [data-table-root]
   > thead
@@ -225,140 +221,20 @@
   vertical-align: middle;
 }
 
-/* Crosshair: the hovered row tints, and :has picks out the hovered column. Tints compose
-   over the card so pinned header and first-column cells never turn see-through. One block
-   per column, capped at twelve columns, and only while few rows show (data-crosshair), since
-   :has() rematches the whole card on every hover. */
+/* Crosshair: the hovered row tints, and delegated pointer events mark the hovered column.
+   Tints compose over the card so pinned header and first-column cells never turn see-through. */
 .chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > tbody > tr:hover > td {
   background: color-mix(in srgb, var(--primary) 7%, var(--card));
 }
 
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(1):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(1) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(2):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(2) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(3):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(3) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(4):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(4) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(5):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(5) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(6):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(6) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(7):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(7) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(8):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(8) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(9):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(9) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(10):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(10) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(11):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(11) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-.chat-markdown-table-container[data-table-mode="grid"][data-crosshair]:has(
-    [data-table-root] > tbody > tr > td:nth-child(12):hover
-  )
-  [data-table-root]
-  > :is(thead, tbody)
-  > tr
-  > :nth-child(12) {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
-}
-
-/* Rows past the fold stay in the DOM so the copy menu exports them; only the view hides
-   the ones after TABLE_FOLD_ROW_LIMIT in tableSort.ts. */
 .chat-markdown-table-container[data-table-mode="grid"]
   [data-table-root]
-  > tbody[data-folded]
-  > tr:nth-child(n + 9) {
+  :is(th, td)[data-col-hover] {
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+
+/* Folded and filtered-out rows stay in the DOM so copy and source views always export the full table. */
+.chat-markdown-table-container[data-table-mode] tr:is([data-folded-row], [data-filtered-out]) {
   display: none;
 }
 

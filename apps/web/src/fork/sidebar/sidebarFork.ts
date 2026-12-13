@@ -89,12 +89,3 @@ export function summarizeGroupDiff(members: readonly EnvironmentThreadShell[]): 
     checksState: sharedChecks,
   };
 }
-
-export function summarizeGroupSharedBranch(
-  members: readonly EnvironmentThreadShell[],
-): string | null {
-  if (members.length === 0) return null;
-  const first = members[0]?.branch ?? null;
-  if (!first) return null;
-  return members.every((m) => m.branch === first) ? first : null;
-}

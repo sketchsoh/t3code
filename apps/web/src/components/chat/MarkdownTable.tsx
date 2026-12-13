@@ -12,6 +12,7 @@ import {
   type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
   type SetStateAction,
@@ -35,6 +36,7 @@ import { MarkdownDiffTable } from "./MarkdownDiffTable";
 import { MarkdownHeatTable } from "./MarkdownHeatTable";
 import { reportMarkdownActionFailure, type TableCopyFormat } from "./markdownActionFailure";
 import { createTableColumnContextValue, TableColumnContext } from "./tableColumnContext";
+import { splitTableSections, type TableElement } from "./tableModeView";
 import { analyzeTable, type TableModel, type TableViewProps } from "./tableModel";
 import {
   nextTableSort,
@@ -56,19 +58,13 @@ const TABLE_COPY_SERIALIZERS: Record<TableTextFormat, (table: Element) => string
   json: serializeTableElementToJson,
 };
 
-const TABLE_CROSSHAIR_ROW_LIMIT = 40;
-
 const TABLE_SOURCE_TABS = [
   "markdown",
   "csv",
   "json",
 ] as const satisfies ReadonlyArray<TableSourceTab>;
 
-const TABLE_SOURCE_SERIALIZERS: Record<TableSourceTab, (table: Element) => string> = {
-  markdown: serializeTableElementToMarkdown,
-  csv: serializeTableElementToCsv,
-  json: serializeTableElementToJson,
-};
+const TABLE_TABS = ["table", ...TABLE_SOURCE_TABS] as const satisfies ReadonlyArray<TableTab>;
 
 // A header's own controls keep their clicks; the cell only sorts on plain clicks.
 const HEADER_CONTROL_SELECTOR = "button, a, input, select, textarea, [role='button']";
@@ -92,12 +88,6 @@ interface SortableHeaderCellProps {
   readonly tabIndex: 0;
 }
 
-interface FoldableBodyProps {
-  readonly children?: ReactNode;
-  /** Set while rows past the fold are hidden; the stylesheet does the hiding. */
-  readonly "data-folded"?: "";
-}
-
 function TableTabLabel({ tab }: { readonly tab: TableTab }) {
   if (tab === "markdown") return <T>Markdown</T>;
   if (tab === "csv") return <T>CSV</T>;
@@ -105,45 +95,35 @@ function TableTabLabel({ tab }: { readonly tab: TableTab }) {
   return <T>Table</T>;
 }
 
-type ElementWithChildren = ReactElement<{ readonly children?: ReactNode }>;
-
-const elementChildren = (element: ReactElement): ReactNode =>
-  (element as ElementWithChildren).props.children;
-
-function childElements(node: ReactNode): ReadonlyArray<ReactElement> {
-  return Children.toArray(node).filter((child): child is ReactElement => isValidElement(child));
-}
-
-function isTag(element: ReactElement, tagName: string): boolean {
-  return element.type === tagName;
-}
-
 /** Every element in a header row is a header cell, host `th` or the renderer's component. */
 function sortableHeaderRow(
-  row: ReactElement,
+  row: TableElement,
   sort: TableSortState | null,
   setSort: Dispatch<SetStateAction<TableSortState | null>>,
 ): ReactElement {
-  const cells = childElements(elementChildren(row)).map((cell, column) => {
-    const toggle = () => setSort((current) => nextTableSort(current, column));
-    const direction = sort?.column === column ? sort.direction : null;
-    const overControl = (target: EventTarget | null) =>
-      target instanceof Element && target.closest(HEADER_CONTROL_SELECTOR) !== null;
-    return cloneElement(cell as ReactElement<SortableHeaderCellProps>, {
-      "aria-sort": direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none",
-      onClick: (event) => {
-        if (overControl(event.target)) return;
-        toggle();
-      },
-      onKeyDown: (event) => {
-        if (overControl(event.target)) return;
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        toggle();
-      },
-      tabIndex: 0,
+  const cells = Children.toArray(row.props.children)
+    .filter((child): child is ReactElement => isValidElement(child))
+    .map((cell, column) => {
+      const toggle = () => setSort((current) => nextTableSort(current, column));
+      const direction = sort?.column === column ? sort.direction : null;
+      const overControl = (target: EventTarget | null) =>
+        target instanceof Element && target.closest(HEADER_CONTROL_SELECTOR) !== null;
+      return cloneElement(cell as ReactElement<SortableHeaderCellProps>, {
+        "aria-sort":
+          direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none",
+        onClick: (event) => {
+          if (overControl(event.target)) return;
+          toggle();
+        },
+        onKeyDown: (event) => {
+          if (overControl(event.target)) return;
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          toggle();
+        },
+        tabIndex: 0,
+      });
     });
-  });
   return cloneElement(row, undefined, ...cells);
 }
 
@@ -163,33 +143,30 @@ function buildGridTableParts(options: {
   readonly expanded: boolean;
   readonly setSort: Dispatch<SetStateAction<TableSortState | null>>;
 }): GridTableParts | null {
-  const elements = childElements(options.children);
-  const thead = elements.find((element) => isTag(element, "thead"));
-  const tbody = elements.find((element) => isTag(element, "tbody"));
-  if (!thead || !tbody) return null;
-  const bodyRows = childElements(elementChildren(tbody));
+  const { headerRow, bodyRows } = splitTableSections(options.children);
   // Rectangular tables hold one body row per model row, in order.
-  if (bodyRows.length !== options.model.rowCount) return null;
+  if (!headerRow || bodyRows.length !== options.model.rowCount) return null;
   const order = orderedTableRows(options.model, options.sort, options.query);
-  const rows = order
-    .map((rowIndex) => bodyRows[rowIndex])
-    .filter((row): row is ReactElement => row !== undefined);
-  const overLimit = rows.length > TABLE_FOLD_ROW_LIMIT;
+  const matchedSet = new Set(order);
+  const overLimit = order.length > TABLE_FOLD_ROW_LIMIT;
   const folded = overLimit && !options.expanded;
-  const headerRows = childElements(elementChildren(thead)).map((row) =>
-    sortableHeaderRow(row, options.sort, options.setSort),
+  const visibleRows = order.flatMap((rowIndex, position) => {
+    const row = bodyRows[rowIndex];
+    if (!row) return [];
+    return folded && position >= TABLE_FOLD_ROW_LIMIT
+      ? [cloneElement(row, { "data-folded-row": "" })]
+      : [row];
+  });
+  const filteredOutRows = bodyRows.flatMap((row, rowIndex) =>
+    matchedSet.has(rowIndex) ? [] : [cloneElement(row, { "data-filtered-out": "" })],
   );
   return {
     content: [
-      cloneElement(thead, undefined, ...headerRows),
-      cloneElement(
-        tbody as ReactElement<FoldableBodyProps>,
-        folded ? { "data-folded": "" } : undefined,
-        ...rows,
-      ),
+      <thead key="thead">{sortableHeaderRow(headerRow, options.sort, options.setSort)}</thead>,
+      <tbody key="tbody">{[...visibleRows, ...filteredOutRows]}</tbody>,
     ],
-    visibleRowCount: rows.length,
-    hiddenRowCount: overLimit ? rows.length - TABLE_FOLD_ROW_LIMIT : 0,
+    visibleRowCount: visibleRows.length,
+    hiddenRowCount: overLimit ? visibleRows.length - TABLE_FOLD_ROW_LIMIT : 0,
     folded,
   };
 }
@@ -203,6 +180,7 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
   const gt = useGT();
   const richTables = useRichTablesEnabled();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const hoveredColRef = useRef<number | null>(null);
   const idBase = useId();
   const analyzed = settled && richTables && node ? analyzeTable(node) : null;
   const model = analyzed?.rectangular ? analyzed : null;
@@ -212,7 +190,9 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
   const [sourceView, setSourceView] = useState<{
     readonly tab: TableSourceTab;
     readonly text: string;
+    readonly node: HastElement;
   } | null>(null);
+  const activeSourceView = sourceView && sourceView.node === node ? sourceView : null;
   // A new table can be shorter than the one the sort was chosen on.
   const activeSort = sort && model && sort.column < model.colCount ? sort : null;
   const grid =
@@ -269,14 +249,15 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
   };
 
   const openSourceTab = (tab: TableSourceTab) => {
+    if (!node) return;
     const table = tableElement();
-    setSourceView({ tab, text: table ? TABLE_SOURCE_SERIALIZERS[tab](table) : "" });
+    setSourceView({ tab, text: table ? TABLE_COPY_SERIALIZERS[tab](table) : "", node });
   };
 
   // The stock table keeps the menu it had before rich tables; only a rich render adds JSON
   // and hides PNG behind a live source view.
   const buildCopyMenu = (rich: boolean) => {
-    const showPng = canCopyPng && (!rich || sourceView === null);
+    const showPng = canCopyPng && (!rich || activeSourceView === null);
     return (
       <Menu>
         <SharedTooltipTrigger
@@ -331,25 +312,51 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
     const index = tabs.indexOf(event.target as HTMLElement);
     if (index === -1) return;
-    const next = nextTabStop(event.key, index, tabs.length);
+    const next = nextTabStop(event.key, index, TABLE_TABS.length);
     if (next === null) return;
     event.preventDefault();
+    const nextTab = TABLE_TABS[next];
+    if (nextTab) selectTab(nextTab);
     tabs[next]?.focus();
-    tabs[next]?.click();
   };
 
-  if (!model || !node) {
+  const clearColHover = (table: HTMLTableElement) => {
+    if (hoveredColRef.current === null) return;
+    hoveredColRef.current = null;
+    for (const cell of table.querySelectorAll("[data-col-hover]")) {
+      cell.removeAttribute("data-col-hover");
+    }
+  };
+
+  const handleTablePointerOver = (event: ReactPointerEvent<HTMLTableElement>) => {
+    const table = event.currentTarget;
+    const cell =
+      event.target instanceof Element
+        ? event.target.closest<HTMLTableCellElement>("tbody > tr > td")
+        : null;
+    if (!cell || !table.contains(cell)) {
+      clearColHover(table);
+      return;
+    }
+    const colIndex = cell.cellIndex;
+    if (colIndex === hoveredColRef.current) return;
+    clearColHover(table);
+    hoveredColRef.current = colIndex;
+    for (const row of table.rows) {
+      row.cells[colIndex]?.setAttribute("data-col-hover", "");
+    }
+  };
+
+  const handleTablePointerLeave = (event: ReactPointerEvent<HTMLTableElement>) => {
+    clearColHover(event.currentTarget);
+  };
+
+  if (!model) {
     return (
-      <div
-        ref={containerRef}
-        className="chat-markdown-table-container"
-        data-table-mode={model?.mode}
-      >
-        <TableColumnContext value={model ? createTableColumnContextValue(model) : null}>
-          <ScrollArea radius="none" chainVerticalScroll scrollFade className="w-full max-w-full">
-            <table {...props}>{children}</table>
-          </ScrollArea>
-        </TableColumnContext>
+      <div ref={containerRef} className="chat-markdown-table-container">
+        <ScrollArea radius="none" chainVerticalScroll scrollFade className="w-full max-w-full">
+          <table {...props}>{children}</table>
+        </ScrollArea>
         {/* Stays within the row's px-1: the chat lane clips sideways overflow. */}
         <div className="mt-0.5 -mx-1 flex items-center justify-end select-none">
           {buildCopyMenu(false)}
@@ -361,19 +368,14 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
   const viewProps: TableViewProps = {
     model,
     children,
-    node,
     tableProps: props,
-    getMarkdownSource: () => {
-      const table = tableElement();
-      return table ? serializeTableElementToMarkdown(table) : "";
-    },
   };
-  const activeTab = sourceView?.tab ?? "table";
+  const activeTab = activeSourceView?.tab ?? "table";
   const visibleRowCount = grid?.visibleRowCount ?? model.rowCount;
   const showFilter =
     model.mode === "grid" &&
     model.rowCount >= TABLE_FILTER_ROW_THRESHOLD &&
-    sourceView === null &&
+    activeSourceView === null &&
     grid !== null;
 
   return (
@@ -382,7 +384,6 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
       className="chat-markdown-table-container"
       data-table-mode={model.mode}
       data-active-tab={activeTab}
-      data-crosshair={visibleRowCount <= TABLE_CROSSHAIR_ROW_LIMIT ? "" : undefined}
     >
       <TableColumnContext value={createTableColumnContextValue(model)}>
         <div data-table-bar="" data-copy-skip="">
@@ -392,7 +393,7 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
             aria-label={gt`Table source`}
             onKeyDown={handleTabListKeyDown}
           >
-            {(["table", ...TABLE_SOURCE_TABS] as const).map((tab) => (
+            {TABLE_TABS.map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -439,7 +440,7 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
             data-copy-skip={activeTab === tab ? undefined : ""}
             tabIndex={0}
           >
-            {activeTab === tab ? sourceView?.text : null}
+            {activeTab === tab ? activeSourceView?.text : null}
           </pre>
         ))}
         <ScrollArea
@@ -447,10 +448,11 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
           chainVerticalScroll
           scrollFade
           data-table-scroll=""
-          data-copy-skip={sourceView ? "" : undefined}
+          data-copy-skip={activeSourceView ? "" : undefined}
           role="tabpanel"
           id={`${idBase}-panel-table`}
           aria-labelledby={`${idBase}-tab-table`}
+          hidden={activeTab !== "table"}
           className="w-full max-w-full"
         >
           {model.mode === "diff" && model.diff ? (
@@ -458,7 +460,12 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
           ) : model.mode === "heat" ? (
             <MarkdownHeatTable {...viewProps} />
           ) : (
-            <table {...props} data-table-root="">
+            <table
+              {...props}
+              data-table-root=""
+              onPointerOver={handleTablePointerOver}
+              onPointerLeave={handleTablePointerLeave}
+            >
               {grid?.content ?? children}
             </table>
           )}

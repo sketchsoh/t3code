@@ -5,19 +5,21 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ChevronDownIcon, CircleCheckIcon, CircleDashedIcon, NetworkIcon } from "lucide-react";
-import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
-import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
 import { useSidebarMobile } from "../../components/ui/sidebar";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
-import { deriveProviderEntriesByEnvironment } from "../../providerInstances";
 import { useThreadShell } from "../../state/entities";
 import { EnvironmentMachineIcon } from "../../components/EnvironmentMachineIcon";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
-import { environmentPresentations } from "../../state/presentation";
+import { sidebarProviderEntriesAtom } from "../../state/sidebarProviderEntries";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { forkChildRollupAtom, forkChildTreeRowsAtom } from "./forkChildThreads";
@@ -25,21 +27,100 @@ import { isThreadWorking, resolveThreadAttention } from "./sidebarFork";
 import "./forkSidebarHooks.css";
 
 const COLLAPSED_KEY = "dern.fork.sidebar.collapsed-child-trees";
-const CollapsedParents = Schema.Array(Schema.String);
-const NO_COLLAPSED: ReadonlyArray<string> = [];
 const MAX_COLLAPSED = 200;
 const threadRoute = "/$environmentId/$threadId";
 
+function readStoredCollapsedParents(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(COLLAPSED_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+let collapsedParents: Set<string> | null = null;
+const collapseListenersByKey = new Map<string, Set<() => void>>();
+
+function getCollapsedParents(): Set<string> {
+  if (collapsedParents === null) {
+    collapsedParents = readStoredCollapsedParents();
+  }
+  return collapsedParents;
+}
+
+function notifyCollapseKey(parentKey: string) {
+  const listeners = collapseListenersByKey.get(parentKey);
+  if (!listeners) return;
+  for (const listener of listeners) listener();
+}
+
+function persistCollapsedParents(next: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== COLLAPSED_KEY) return;
+    const prev = getCollapsedParents();
+    const next = readStoredCollapsedParents();
+    collapsedParents = next;
+    for (const key of collapseListenersByKey.keys()) {
+      if (prev.has(key) !== next.has(key)) notifyCollapseKey(key);
+    }
+  });
+}
+
+function subscribeChildTreeCollapse(parentKey: string, listener: () => void): () => void {
+  let listeners = collapseListenersByKey.get(parentKey);
+  if (!listeners) {
+    listeners = new Set();
+    collapseListenersByKey.set(parentKey, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) collapseListenersByKey.delete(parentKey);
+  };
+}
+
+function toggleChildTreeCollapse(parentKey: string) {
+  const current = getCollapsedParents();
+  const next = new Set(current);
+  const evicted: string[] = [];
+  if (next.has(parentKey)) {
+    next.delete(parentKey);
+  } else {
+    next.add(parentKey);
+    while (next.size > MAX_COLLAPSED) {
+      const oldest = next.values().next().value;
+      if (oldest === undefined) break;
+      next.delete(oldest);
+      evicted.push(oldest);
+    }
+  }
+  collapsedParents = next;
+  persistCollapsedParents(next);
+  notifyCollapseKey(parentKey);
+  for (const key of evicted) notifyCollapseKey(key);
+}
+
 function useChildTreeCollapse(parentKey: string) {
-  const [stored, setStored] = useLocalStorage(COLLAPSED_KEY, NO_COLLAPSED, CollapsedParents);
-  const collapsed = stored.includes(parentKey);
-  const toggle = () =>
-    setStored((keys) =>
-      keys.includes(parentKey)
-        ? keys.filter((key) => key !== parentKey)
-        : [...keys, parentKey].slice(-MAX_COLLAPSED),
-    );
-  return [collapsed, toggle] as const;
+  const collapsed = useSyncExternalStore(
+    (listener) => subscribeChildTreeCollapse(parentKey, listener),
+    () => getCollapsedParents().has(parentKey),
+    () => false,
+  );
+  return [collapsed, () => toggleChildTreeCollapse(parentKey)] as const;
 }
 
 const stopRowGesture = (event: SyntheticEvent) => event.stopPropagation();
@@ -89,19 +170,8 @@ export function ForkChildTreeToggle({
   );
 }
 
-// Instance ids repeat across environments, so a child on another machine reads that machine's.
-const providerEntriesAtom = Atom.make((get) => {
-  const providersByEnvironment = get(environmentPresentations.providersByEnvironmentAtom);
-  return deriveProviderEntriesByEnvironment(
-    [...get(environmentPresentations.serverConfigsAtom)].map(
-      ([environmentId, config]) =>
-        [environmentId, providersByEnvironment.get(environmentId) ?? [], config.settings] as const,
-    ),
-  );
-}).pipe(Atom.withLabel("fork-sidebar-child-provider-entries"));
-
 export function ChildProviderIcon({ child }: { child: EnvironmentThreadShell }) {
-  const entries = useAtomValue(providerEntriesAtom);
+  const entries = useAtomValue(sidebarProviderEntriesAtom);
   const instanceId = child.runtime?.providerInstanceId ?? child.modelSelection.instanceId;
   const entry = entries.get(child.environmentId)?.get(instanceId);
   if (entry === undefined) return <span aria-hidden="true" className="size-3.5 shrink-0" />;
@@ -157,17 +227,15 @@ export function ChildStatus({ child }: { child: EnvironmentThreadShell }) {
 function ChildRow({
   childRef,
   hostLabel,
-  showSettled,
   onNavigate,
 }: {
   childRef: ScopedThreadRef;
   hostLabel: string | null;
-  showSettled: boolean;
   onNavigate: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const child = useThreadShell(childRef);
   const machines = useEnvironmentMachines();
-  if (child === null || (child.settledAt !== null && !showSettled)) return null;
+  if (child === null) return null;
   const attention = resolveThreadAttention(child);
   const settled = child.settledAt !== null;
   return (
@@ -214,8 +282,9 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
   if (rows.shown.length + rows.folded.length + settledCount === 0 || collapsed) return null;
   const openRefs = showFolded ? [...rows.shown, ...rows.folded] : rows.shown;
 
-  const labelOf = (environmentId: string) =>
-    identities.find((identity) => identity.environmentId === environmentId)?.label ?? null;
+  const labelByEnvironmentId = new Map(
+    identities.map((identity) => [identity.environmentId, identity.label]),
+  );
   const onNavigate = (event: MouseEvent<HTMLAnchorElement>) => {
     event.stopPropagation();
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
@@ -229,8 +298,7 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
     <ChildRow
       key={threadKey(ref)}
       childRef={ref}
-      hostLabel={labelOf(ref.environmentId)}
-      showSettled={showSettled}
+      hostLabel={labelByEnvironmentId.get(ref.environmentId) ?? null}
       onNavigate={onNavigate}
     />
   );
@@ -255,7 +323,7 @@ export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef
           </button>
         </li>
       ) : null}
-      {rows.settled.map(renderRow)}
+      {showSettled ? rows.settled.map(renderRow) : null}
       {settledCount > 0 ? (
         <li data-fork-sidebar-hook="">
           <button

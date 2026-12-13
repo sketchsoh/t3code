@@ -39,7 +39,16 @@ const DEFAULT_FORK_SETTINGS: ForkSettingsState = {
   wallpaperId: FORK_WALLPAPERS[0]!.id,
 };
 
+function clampVeilStrength(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function clampDetailsRailWidth(value: number): number {
+  return Math.max(MIN_DETAILS_RAIL_WIDTH, Math.min(MAX_DETAILS_RAIL_WIDTH, Math.round(value)));
+}
+
 let currentState: ForkSettingsState = readInitialSettings();
+let lastAppliedWallpaperKey: string | null = null;
 const listeners = new Set<() => void>();
 
 function readInitialSettings(): ForkSettingsState {
@@ -50,7 +59,7 @@ function readInitialSettings(): ForkSettingsState {
     const legacy = (parsed as { readingVeil?: unknown }).readingVeil;
     const veilStrength =
       typeof parsed.veilStrength === "number" && Number.isFinite(parsed.veilStrength)
-        ? Math.max(0, Math.min(100, Math.round(parsed.veilStrength)))
+        ? clampVeilStrength(parsed.veilStrength)
         : typeof legacy === "string" && legacy in LEGACY_VEIL_STRENGTH
           ? LEGACY_VEIL_STRENGTH[legacy]!
           : DEFAULT_VEIL_STRENGTH;
@@ -65,10 +74,7 @@ function readInitialSettings(): ForkSettingsState {
       : DEFAULT_FORK_SETTINGS.wallpaperId;
     const detailsRailWidth =
       typeof parsed.detailsRailWidth === "number" && Number.isFinite(parsed.detailsRailWidth)
-        ? Math.max(
-            MIN_DETAILS_RAIL_WIDTH,
-            Math.min(MAX_DETAILS_RAIL_WIDTH, Math.round(parsed.detailsRailWidth)),
-          )
+        ? clampDetailsRailWidth(parsed.detailsRailWidth)
         : DEFAULT_DETAILS_RAIL_WIDTH;
     return {
       dockedDetailsRail:
@@ -101,15 +107,36 @@ export function applyForkSettingsToDocument(state: ForkSettingsState = currentSt
   const root = document.documentElement;
   root.dataset.forkDockedRail = state.dockedDetailsRail ? "true" : "false";
   root.style.setProperty("--fork-veil-a", String(state.veilStrength / 100));
-  const resolved = resolveActiveWallpaper({
-    mode: state.wallpaperMode,
-    pinnedId: state.wallpaperId,
-  });
-  applyWallpaperToDocument(resolved.wallpaper);
+  const wallpaperKey = `${state.wallpaperMode}:${state.wallpaperId}`;
+  if (wallpaperKey !== lastAppliedWallpaperKey) {
+    lastAppliedWallpaperKey = wallpaperKey;
+    const resolved = resolveActiveWallpaper({
+      mode: state.wallpaperMode,
+      pinnedId: state.wallpaperId,
+    });
+    applyWallpaperToDocument(resolved.wallpaper);
+  }
 }
 
 export function updateForkSettings(patch: Partial<ForkSettingsState>): void {
-  currentState = { ...currentState, ...patch };
+  currentState = {
+    ...currentState,
+    ...patch,
+    ...(patch.veilStrength !== undefined
+      ? {
+          veilStrength: Number.isFinite(patch.veilStrength)
+            ? clampVeilStrength(patch.veilStrength)
+            : currentState.veilStrength,
+        }
+      : {}),
+    ...(patch.detailsRailWidth !== undefined
+      ? {
+          detailsRailWidth: Number.isFinite(patch.detailsRailWidth)
+            ? clampDetailsRailWidth(patch.detailsRailWidth)
+            : currentState.detailsRailWidth,
+        }
+      : {}),
+  };
   try {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(currentState));
   } catch {
@@ -119,7 +146,7 @@ export function updateForkSettings(patch: Partial<ForkSettingsState>): void {
   for (const listener of listeners) listener();
 }
 
-export function getForkSettings(): ForkSettingsState {
+function getForkSettings(): ForkSettingsState {
   return currentState;
 }
 

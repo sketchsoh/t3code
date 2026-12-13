@@ -421,7 +421,7 @@ export function WorkflowRunFeed({
   const summary = resultLines.find(
     (line) => line.label === null || line.label.toLowerCase() === "summary",
   );
-  const metadata = resultLines.filter((line) => line !== summary);
+  const metadata = resultLines.filter((line) => line !== summary && line !== outcome);
   const pausedApart = run.status === "paused" && pausedAt === null;
   const keys = new Set([
     ...(feed ?? []).flatMap((row) => (row.kind === "quick" ? [`quick:${row.steps[0]?.name}`] : [])),

@@ -11,6 +11,7 @@ import type { DeviceScreenSize } from "@t3tools/client-runtime/device/stream";
 
 export const PREVIEW_MINI_PLAYER_EDGE_GAP = 12;
 export const PREVIEW_MINI_PLAYER_CORNER_RADIUS = 12;
+export const PREVIEW_MINI_PLAYER_HEADER_HEIGHT = 26;
 // The mini-player shell straddles this webview at 47 and 49: above --z-sheet, under dialogs (50).
 export const PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX = 48;
 const PREVIEW_MINI_PLAYER_DEFAULT_BOX = { width: 320, height: 320 } as const;
@@ -117,12 +118,16 @@ function fitPreviewMiniPlayerWidth(
   minimumWidth = minimumPreviewMiniPlayerWidth(source),
 ): PreviewMiniPlayerSize {
   const aspectRatio = source.width / source.height;
+  const maxSurfaceHeight = Math.max(1, max.height - PREVIEW_MINI_PLAYER_HEADER_HEIGHT);
   const width = Math.min(
     Math.max(desiredWidth, minimumWidth),
     Math.max(1, max.width),
-    Math.max(1, max.height * aspectRatio),
+    Math.max(1, maxSurfaceHeight * aspectRatio),
   );
-  return { width: Math.round(width), height: Math.round(width / aspectRatio) };
+  return {
+    width: Math.round(width),
+    height: Math.round(width / aspectRatio) + PREVIEW_MINI_PLAYER_HEADER_HEIGHT,
+  };
 }
 
 function defaultPreviewMiniPlayerWidth(source: PreviewMiniPlayerSize): number {
@@ -265,7 +270,7 @@ export function resolvePreviewMiniPlayerFrame(input: {
   if (width !== null || !overlapsObstacle(frame, size, container, obstacles)) return frame;
   // A stored width keeps its size on purpose.
   const area = availableArea(container, obstacles, spanOf(frame.x, size.width));
-  return area.height < PREVIEW_MINI_PLAYER_MIN_SIZE.height
+  return area.height < PREVIEW_MINI_PLAYER_MIN_SIZE.height + PREVIEW_MINI_PLAYER_HEADER_HEIGHT
     ? frame
     : place(fitPreviewMiniPlayerWidth(size.width, source, area));
 }
@@ -308,7 +313,8 @@ export function resizePreviewMiniPlayer(input: {
         : floor - ceiling - PREVIEW_MINI_PLAYER_EDGE_GAP * 2,
   };
   const desiredWidth = start.width + (east ? delta.x : west ? -delta.x : 0);
-  const desiredHeight = start.height + (south ? delta.y : north ? -delta.y : 0);
+  const startSurfaceHeight = Math.max(1, start.height - PREVIEW_MINI_PLAYER_HEADER_HEIGHT);
+  const desiredSurfaceHeight = startSurfaceHeight + (south ? delta.y : north ? -delta.y : 0);
   const horizontal = east || west;
   const vertical = north || south;
   const aspectRatio = source.width / source.height;
@@ -316,10 +322,10 @@ export function resizePreviewMiniPlayer(input: {
   // directions.
   const desired =
     horizontal && vertical
-      ? (desiredWidth + desiredHeight / aspectRatio) / (1 + 1 / aspectRatio ** 2)
+      ? (desiredWidth + desiredSurfaceHeight / aspectRatio) / (1 + 1 / aspectRatio ** 2)
       : horizontal
         ? desiredWidth
-        : desiredHeight * aspectRatio;
+        : desiredSurfaceHeight * aspectRatio;
   const size = fitPreviewMiniPlayerWidth(
     desired,
     source,

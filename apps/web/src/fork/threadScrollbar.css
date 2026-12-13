@@ -1,6 +1,7 @@
 /* fork: the thread scrollbar shows while scrolling and fades out a moment after it stops.
    Showing is instant: a color transition on every scroll burst reads as flicker. */
 .messages-timeline-scroll {
+  scrollbar-gutter: stable;
   scrollbar-color: transparent transparent;
   transition: scrollbar-color 0.35s ease;
 }

@@ -86,6 +86,7 @@ export function ForkRaceModelsDialog({
   selectedProjectKey,
   onSelectProjectKey,
   providers,
+  initialPrompt,
   onLaunchRace,
 }: {
   readonly open: boolean;
@@ -95,15 +96,18 @@ export function ForkRaceModelsDialog({
   readonly selectedProjectKey?: string | undefined;
   readonly onSelectProjectKey?: ((key: string) => void) | undefined;
   readonly providers: ReadonlyArray<SidebarProviderEntry>;
-  readonly onLaunchRace: (input: ForkRaceLaunchInput) => Promise<void> | void;
+  readonly initialPrompt?: string | undefined;
+  readonly onLaunchRace: (input: ForkRaceLaunchInput) => Promise<boolean> | boolean;
 }) {
   const options = buildRaceOptions(providers);
+  const optionsSignature = options.map((option) => option.key).join("\0");
   const [raceName, setRaceName] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(() => initialPrompt ?? "");
   const [filter, setFilter] = useState("");
-  const [selectedKeys, setSelectedKeys] = useState<string[]>(() =>
-    pickInitialSelectionKeys(options),
-  );
+  const [selectionState, setSelectionState] = useState<{
+    readonly signature: string;
+    readonly keys: string[] | null;
+  }>({ signature: optionsSignature, keys: null });
   const [submitting, setSubmitting] = useState(false);
 
   const normalizedFilter = filter.trim().toLowerCase();
@@ -116,24 +120,22 @@ export function ForkRaceModelsDialog({
       )
     : options;
 
-  const validSelectedKeys = selectedKeys.filter((key) =>
-    options.some((option) => option.key === key),
-  );
+  const selectedKeys = selectionState.signature === optionsSignature ? selectionState.keys : null;
   const effectiveSelected =
-    validSelectedKeys.length > 0 ? validSelectedKeys : pickInitialSelectionKeys(options);
+    selectedKeys !== null
+      ? selectedKeys.filter((key) => options.some((option) => option.key === key))
+      : pickInitialSelectionKeys(options);
   const showProjectPicker = Boolean(
     projectOptions && projectOptions.length > 1 && onSelectProjectKey && selectedProjectKey,
   );
 
   const toggleKey = (key: string) => {
-    setSelectedKeys((current) => {
-      const active = current.filter((item) => options.some((option) => option.key === item));
-      if (active.includes(key)) {
-        return active.filter((item) => item !== key);
-      }
-      if (active.length >= MAX_RACE_MODELS) return active;
-      return [...active, key];
-    });
+    const next = effectiveSelected.includes(key)
+      ? effectiveSelected.filter((item) => item !== key)
+      : effectiveSelected.length >= MAX_RACE_MODELS
+        ? effectiveSelected
+        : [...effectiveSelected, key];
+    setSelectionState({ signature: optionsSignature, keys: next });
   };
 
   const canSubmit =
@@ -159,13 +161,21 @@ export function ForkRaceModelsDialog({
     if (selections.length < MIN_RACE_MODELS) return;
     setSubmitting(true);
     try {
-      await onLaunchRace({ name: resolvedName, prompt: trimmedPrompt, selections });
-      setRaceName("");
-      setPrompt("");
-      setFilter("");
-      onOpenChange(false);
-    } finally {
+      const launched = await onLaunchRace({
+        name: resolvedName,
+        prompt: trimmedPrompt,
+        selections,
+      });
+      if (launched) {
+        setRaceName("");
+        setPrompt("");
+        setFilter("");
+        onOpenChange(false);
+      }
       setSubmitting(false);
+    } catch (error) {
+      setSubmitting(false);
+      throw error;
     }
   };
 

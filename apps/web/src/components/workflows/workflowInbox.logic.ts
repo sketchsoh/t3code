@@ -124,17 +124,18 @@ export interface WorkflowHistoryGroup {
 }
 
 export function workflowRunHistory(rows: ReadonlyArray<WorkflowInboxRow>) {
-  const days = new Map<number, Map<string, WorkflowHistoryGroup>>();
+  const days = new Map<number | null, Map<string, WorkflowHistoryGroup>>();
   for (const row of rows.toSorted((a, b) =>
     (b.run?.updatedAt ?? "").localeCompare(a.run?.updatedAt ?? ""),
   )) {
     if (row.run === null) continue;
     const { workflow, updatedAt } = row.run;
-    const day = new Date(updatedAt).setHours(0, 0, 0, 0);
+    const parsed = Date.parse(updatedAt);
+    const day = Number.isFinite(parsed) ? new Date(parsed).setHours(0, 0, 0, 0) : null;
     const groups = days.get(day) ?? new Map<string, WorkflowHistoryGroup>();
     days.set(day, groups);
     const group = groups.get(workflow) ?? {
-      key: `group:${day}:${workflow}`,
+      key: `group:${day ?? "unknown"}:${workflow}`,
       workflow,
       title: row.run.title,
       rows: [],
@@ -174,7 +175,7 @@ export function workflowHistoryItems(
   const size = history.reduce((n, day) => n + day.groups.length, 0);
   let position = 0;
   for (const { day, groups } of history) {
-    items.push({ key: `day:${day}`, day });
+    if (day !== null) items.push({ key: `day:${day}`, day });
     for (const group of groups) {
       position++;
       const { rows, key } = group;

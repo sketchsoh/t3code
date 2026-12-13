@@ -13,12 +13,6 @@
   border-radius: 20px;
 }
 
-[data-chat-composer-surface] {
-  transition:
-    padding 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    row-gap 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 [data-chat-composer-surface][data-composer-multiline="true"] {
   border-radius: 19px;
 }

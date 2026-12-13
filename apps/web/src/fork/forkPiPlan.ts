@@ -83,19 +83,21 @@ export function forkLatestPiTaskList(projection: ThreadStructure | null): TaskLi
   );
   const runOrdinal = (item: DynamicToolItem) => runOrdinals.get(item.runId) ?? -1;
   let latest: DynamicToolItem | null = null;
+  let latestPlan: NonNullable<ReturnType<typeof readPlan>> | null = null;
   for (const item of projection.turnItems) {
-    if (!isPiPlanCall(item)) continue;
+    if (!isPiPlanCall(item) || item.nodeId === null) continue;
+    const plan = readPlan(item.input);
+    if (plan === null) continue;
     if (
       latest === null ||
       runOrdinal(item) > runOrdinal(latest) ||
       (runOrdinal(item) === runOrdinal(latest) && item.ordinal >= latest.ordinal)
     ) {
       latest = item;
+      latestPlan = plan;
     }
   }
-  if (latest === null || latest.nodeId === null) return null;
-  const plan = readPlan(latest.input);
-  if (plan === null) return null;
+  if (latest === null || latest.nodeId === null || latestPlan === null) return null;
   return {
     id: latest.id as unknown as PlanId,
     threadId: latest.threadId,
@@ -103,6 +105,6 @@ export function forkLatestPiTaskList(projection: ThreadStructure | null): TaskLi
     nodeId: latest.nodeId,
     kind: "todo_list",
     status: "active",
-    ...plan,
+    ...latestPlan,
   };
 }

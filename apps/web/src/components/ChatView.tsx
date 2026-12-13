@@ -361,6 +361,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { MeridianSky } from "../fork/MeridianSky";
 import { ForkNewThreadLaunchpad } from "../fork/ForkNewThreadLaunchpad";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
@@ -1423,7 +1424,7 @@ export default function ChatView(props: ChatViewProps) {
     !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
   // The fork's docked details rail sits at the far right, so its toggle stays last in the titlebar controls.
-  const { dockedDetailsRail } = useForkSettings();
+  const { dockedDetailsRail, showNewThreadLaunchpad } = useForkSettings();
   const threadPanelToggleInHeader = inlineRightPanelOwnsTitleBar && !dockedDetailsRail;
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
@@ -2045,6 +2046,7 @@ export default function ChatView(props: ChatViewProps) {
     backgroundSubmissionPending,
     hasWorktreeSetupCard: worktreeSetup !== null,
   });
+  const showLaunchpad = isDraftHeroState && showNewThreadLaunchpad && draftId !== null;
   const {
     transitionGroupRef: draftHeroTransitionGroupRef,
     composerAnchorRef: draftHeroComposerAnchorRef,
@@ -4155,7 +4157,7 @@ export default function ChatView(props: ChatViewProps) {
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
         className={cn(
-          "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
+          "relative flex min-h-0 min-w-0 flex-col overflow-clip",
           rightPanelMaximized ? "w-0 flex-none" : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
@@ -4407,12 +4409,15 @@ export default function ChatView(props: ChatViewProps) {
               inert={isRevertingCheckpoint}
               data-chat-composer-overlay="true"
               className={
-                isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
-                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
+                showLaunchpad
+                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col"
+                  : isDraftHeroState
+                    ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                    : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
               }
             >
-              <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
+              {showLaunchpad ? <MeridianSky /> : null}
+              <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full shrink-0">
                 <div
                   data-chat-composer-stack="true"
                   className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
@@ -4727,18 +4732,9 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
-                      {isDraftHeroState ? (
-                        // Out of flow, like the headline, so notices and launchpad never move the centered composer.
-                        // Short windows keep the notice in flow so it can use the space above.
+                      {isDraftHeroState && composerBannerItems.length > 0 ? (
                         <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
-                          {composerBannerItems.length > 0 ? (
-                            <ComposerBannerStack items={composerBannerItems} detached />
-                          ) : (
-                            <ForkNewThreadLaunchpad
-                              draftId={draftId}
-                              onFocusComposer={focusComposerStable}
-                            />
-                          )}
+                          <ComposerBannerStack items={composerBannerItems} detached />
                         </div>
                       ) : null}
                     </div>
@@ -4749,6 +4745,16 @@ export default function ChatView(props: ChatViewProps) {
                   </div>
                 </div>
               </div>
+              {showLaunchpad && composerBannerItems.length === 0 ? (
+                <ForkNewThreadLaunchpad
+                  hasChanges={gitStatusQuery.data?.hasWorkingTreeChanges === true}
+                  runtimeMode={runtimeMode}
+                  key={draftId}
+                  draftId={draftId}
+                  activeProjectRef={activeProjectRef}
+                  onFocusComposer={focusComposerStable}
+                />
+              ) : null}
             </div>
 
             {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
