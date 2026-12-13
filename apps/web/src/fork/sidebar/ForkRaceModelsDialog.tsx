@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
-import { CheckIcon, PlusIcon, ZapIcon } from "lucide-react";
+import { CheckIcon, FolderIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -15,7 +15,15 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { cn } from "~/lib/utils";
+import type { CreationProjectOption } from "../../components/sidebar/MissionNamePopover";
 import type { SidebarProviderEntry } from "../../components/sidebar/SidebarThreadRow";
 
 interface RaceModelOption {
@@ -78,12 +86,18 @@ export function ForkRaceModelsDialog({
   open,
   onOpenChange,
   projectName,
+  projectOptions,
+  selectedProjectKey,
+  onSelectProjectKey,
   providers,
   onLaunchRace,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly projectName: string;
+  readonly projectOptions?: ReadonlyArray<CreationProjectOption> | undefined;
+  readonly selectedProjectKey?: string | undefined;
+  readonly onSelectProjectKey?: ((key: string) => void) | undefined;
   readonly providers: ReadonlyArray<SidebarProviderEntry>;
   readonly onLaunchRace: (input: ForkRaceLaunchInput) => Promise<void> | void;
 }) {
@@ -109,7 +123,13 @@ export function ForkRaceModelsDialog({
   const validSelectedKeys = selectedKeys.filter((key) =>
     options.some((option) => option.key === key),
   );
-  const effectiveSelected = validSelectedKeys;
+  const effectiveSelected =
+    validSelectedKeys.length > 0 ? validSelectedKeys : pickInitialSelectionKeys(options);
+  const showProjectPicker = Boolean(
+    projectOptions && projectOptions.length > 1 && onSelectProjectKey && selectedProjectKey,
+  );
+  const selectedProjectLabel =
+    projectOptions?.find((option) => option.key === selectedProjectKey)?.label ?? projectName;
 
   const toggleKey = (key: string) => {
     setSelectedKeys((current) => {
@@ -166,13 +186,40 @@ export function ForkRaceModelsDialog({
             </span>
           </DialogTitle>
           <DialogDescription>
-            {projectName}
-            <br />
+            {showProjectPicker ? null : (
+              <>
+                {projectName}
+                <br />
+              </>
+            )}
             Compare the same prompt across 2 to 4 models.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-3">
+            {showProjectPicker && projectOptions && onSelectProjectKey && selectedProjectKey ? (
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-muted-foreground">Project</span>
+                <Select
+                  value={selectedProjectKey}
+                  onValueChange={(next) => {
+                    if (next !== null) onSelectProjectKey(next);
+                  }}
+                >
+                  <SelectTrigger size="sm" aria-label="Project">
+                    <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <SelectValue>{selectedProjectLabel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {projectOptions.map((option) => (
+                      <SelectItem key={option.key} value={option.key}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <label
                 htmlFor="fork-race-prompt"
