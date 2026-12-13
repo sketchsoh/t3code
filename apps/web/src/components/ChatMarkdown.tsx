@@ -987,6 +987,9 @@ function useChatMarkdownState(
     });
   };
   const handleCopy = (event: ReactClipboardEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+      return;
+    }
     const selection = event.currentTarget.ownerDocument.getSelection();
     if (!selection || selection.isCollapsed || !event.clipboardData) return;
     const payload = chatMarkdownClipboardPayload(selection);

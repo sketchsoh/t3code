@@ -57,7 +57,6 @@ export interface TableColumnModel {
   readonly lowerIsBetter: boolean;
   readonly comparable: boolean;
   readonly unitFamily: UnitFamily | null;
-  readonly values: ReadonlyArray<number | null>;
   readonly min: number | null;
   readonly max: number | null;
   readonly bestRowIndex: number | null;
@@ -83,7 +82,6 @@ export interface TableModel {
   readonly headers: ReadonlyArray<string>;
   readonly columns: ReadonlyArray<TableColumnModel>;
   readonly rows: ReadonlyArray<ReadonlyArray<TableCellModel>>;
-  readonly rowNodes: ReadonlyArray<HastElement>;
   readonly rowCount: number;
   readonly colCount: number;
   readonly diff?: TableDiffMeta | undefined;
@@ -94,10 +92,7 @@ export interface TableModel {
 export interface TableViewProps {
   readonly model: TableModel;
   readonly children: ReactNode;
-  readonly node: HastElement;
   readonly tableProps?: ComponentPropsWithoutRef<"table"> | undefined;
-  readonly getMarkdownSource?: (() => string) | undefined;
-  readonly renderRow?: ((rowIndex: number) => ReactNode) | undefined;
 }
 
 export interface DiffTableViewProps extends TableViewProps {
@@ -108,9 +103,7 @@ export type HeatTableViewProps = TableViewProps;
 
 export interface CellDecorationProps {
   readonly cell: TableCellModel;
-  readonly column: TableColumnModel;
   readonly mode: TableMode;
-  readonly isBest?: boolean | undefined;
   readonly children: ReactNode;
 }
 
@@ -121,10 +114,8 @@ export interface TableColumnContextValue {
   readonly getCellForNode: (node: HastElement | undefined) => TableCellModel | undefined;
 }
 
-const LOWER_IS_BETTER_RE = /latency|time|ms|duration|size|cost|\$|bytes|kb|mb|error|fail/i;
-
 const LOWER_BETTER_LABEL_RE =
-  /\b(?:latency|time|duration|elapsed|wait|delay|size|bytes?|memory|ram|heap|cost|price|spend|errors?|failures?|fails?|timeouts?|retries|dropped|denied|p50|p95|p99)\b/i;
+  /\$|\b(?:latency|time|ms|duration|elapsed|wait|delay|size|bytes?|kb|mb|memory|ram|heap|cost|price|spend|errors?|failures?|fails?|timeouts?|retries|dropped|denied|p50|p95|p99)\b/i;
 
 const HIGHER_BETTER_LABEL_RE =
   /\b(?:throughput|speed|score|pass(?:ed|es|ing)?|success(?:es)?|coverage|bandwidth|qps|rps|fps|tps|hits?|uptime|accuracy|precision|recall|revenue|profit|savings|income|life|lifetime|remaining|left|budget|headroom|runway|available|free|capacity)\b/i;
@@ -465,7 +456,6 @@ function classifyCell(
 function extractTableRows(table: HastElement): {
   headerCells: Array<HastElement>;
   bodyRows: Array<Array<HastElement>>;
-  rowNodes: Array<HastElement>;
   rectangular: boolean;
 } {
   let headerCells: Array<HastElement> = [];
@@ -473,7 +463,6 @@ function extractTableRows(table: HastElement): {
   let tbodyCount = 0;
   let rectangular = true;
   const bodyRows: Array<Array<HastElement>> = [];
-  const rowNodes: Array<HastElement> = [];
 
   const collectRowCells = (tr: HastElement): Array<HastElement> => {
     const cells: Array<HastElement> = [];
@@ -506,7 +495,6 @@ function extractTableRows(table: HastElement): {
       for (const tr of section.children) {
         if (tr.type === "element" && tr.tagName === "tr") {
           bodyRows.push(collectRowCells(tr));
-          rowNodes.push(tr);
         }
       }
     } else if (section.tagName === "tfoot") {
@@ -514,7 +502,6 @@ function extractTableRows(table: HastElement): {
       for (const tr of section.children) {
         if (tr.type === "element" && tr.tagName === "tr") {
           bodyRows.push(collectRowCells(tr));
-          rowNodes.push(tr);
         }
       }
     } else if (section.tagName === "tr") {
@@ -524,7 +511,6 @@ function extractTableRows(table: HastElement): {
         headerCells = cells;
       } else {
         bodyRows.push(cells);
-        rowNodes.push(section);
       }
     }
   }
@@ -535,19 +521,25 @@ function extractTableRows(table: HastElement): {
     rectangular = false;
   }
 
-  return { headerCells, bodyRows, rowNodes, rectangular };
+  return { headerCells, bodyRows, rectangular };
 }
 
 function isNumericColumnKind(kind: TableColumnKind): boolean {
   return kind === "number" || kind === "percent";
 }
 
-function resolveRowLowerIsBetter(label: string, unitFamily: UnitFamily): boolean | null {
+function resolveLabelLowerIsBetter(label: string): boolean | null {
   const lowerWord = LOWER_BETTER_LABEL_RE.test(label);
   const higherWord = HIGHER_BETTER_LABEL_RE.test(label);
   if (lowerWord && higherWord) return null;
   if (lowerWord) return true;
   if (higherWord) return false;
+  return null;
+}
+
+function resolveRowLowerIsBetter(label: string, unitFamily: UnitFamily): boolean | null {
+  const byLabel = resolveLabelLowerIsBetter(label);
+  if (byLabel !== null) return byLabel;
   if (LOWER_BETTER_FAMILIES.has(unitFamily)) return true;
   if (HIGHER_BETTER_FAMILIES.has(unitFamily)) return false;
   return null;
@@ -650,7 +642,7 @@ function detectDiffMeta(
 }
 
 export function analyzeTable(table: HastElement): TableModel {
-  const { headerCells, bodyRows, rowNodes, rectangular } = extractTableRows(table);
+  const { headerCells, bodyRows, rectangular } = extractTableRows(table);
   const colCount = Math.max(
     headerCells.length,
     bodyRows.reduce((max, row) => Math.max(max, row.length), 0),
@@ -671,12 +663,11 @@ export function analyzeTable(table: HastElement): TableModel {
     { length: colCount },
     () => null,
   );
-  const colValues: Array<Array<number | null>> = Array.from({ length: colCount }, () =>
-    Array.from({ length: rowCount }, () => null),
-  );
   const colMin: Array<number | null> = Array.from({ length: colCount }, () => null);
   const colMax: Array<number | null> = Array.from({ length: colCount }, () => null);
-  const colLowerIsBetter: Array<boolean> = headers.map((header) => LOWER_IS_BETTER_RE.test(header));
+  const colLowerIsBetter: Array<boolean> = headers.map(
+    (header) => resolveLabelLowerIsBetter(header) === true,
+  );
   const colIdentifierHeader: Array<boolean> = headers.map((header) =>
     IDENTIFIER_HEADER_RE.test(header.trim()),
   );
@@ -738,7 +729,6 @@ export function analyzeTable(table: HastElement): TableModel {
           colUnitFamily[colIndex] = "mixed";
         }
 
-        colValues[colIndex]![rowIndex] = cell.comparableValue;
         const currentMin = colMin[colIndex];
         const currentMax = colMax[colIndex];
         if (currentMin == null || cell.comparableValue < currentMin) {
@@ -781,8 +771,6 @@ export function analyzeTable(table: HastElement): TableModel {
       resolvedKind = "null";
     } else if (rawKind === "mixed") {
       resolvedKind = "text";
-    } else if (rawKind === "number" && colIdentifierHeader[colIndex] && rawFamily === "scalar") {
-      resolvedKind = "text";
     } else {
       resolvedKind = rawKind;
     }
@@ -810,7 +798,6 @@ export function analyzeTable(table: HastElement): TableModel {
       lowerIsBetter: colLowerIsBetter[colIndex]!,
       comparable,
       unitFamily,
-      values: comparable ? colValues[colIndex]! : [],
       min: comparable ? colMin[colIndex]! : null,
       max: comparable ? colMax[colIndex]! : null,
       bestRowIndex: comparable ? colBestRow[colIndex]! : null,
@@ -843,7 +830,6 @@ export function analyzeTable(table: HastElement): TableModel {
     headers,
     columns,
     rows,
-    rowNodes,
     rowCount,
     colCount,
     diff,

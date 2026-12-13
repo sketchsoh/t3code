@@ -250,16 +250,6 @@ export function useSidebarOutlines(input: {
     input.settledThreads,
     input.loadedThreads,
   );
-  // Alt+click leaves only this group open. A saved key flips a group from how its section starts.
-  const focusGroup = (section: SidebarSection, groupId: string) => {
-    const targetKey = collapseKey(section, groupId);
-    const keys = new Set<string>();
-    for (const outline of outlines.values()) {
-      const key = collapseKey(outline.section, outline.group.id);
-      if ((key !== targetKey) !== startsCollapsed(outline.section)) keys.add(key);
-    }
-    setStored([...keys].slice(-MAX_COLLAPSED_GROUPS));
-  };
   return {
     /** By thread key. */
     outlines,
@@ -270,7 +260,6 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
-    focusGroup,
     // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
     orderedThreadKeys: threadKeys.filter(
       (key) => key === routeKey || !outlines.get(key)?.collapsed,
@@ -301,6 +290,7 @@ export function SidebarThreadGroup(props: {
   onNewThread: (projectRef: ScopedProjectRef) => void;
   tint: ProjectIconColor | undefined;
   onRaceModels: (projectRef: ScopedProjectRef) => void;
+  onKeepMember?: ((member: Thread) => void) | undefined;
   inProject: boolean;
   lastProjectGroup: boolean;
 }) {
@@ -692,7 +682,12 @@ export function SidebarThreadGroup(props: {
         </Menu>
       </div>
       {!collapsed && kind === "race" ? (
-        <ForkSidebarHookGroup groupId={group.id} kind={kind} members={members} />
+        <ForkSidebarHookGroup
+          groupId={group.id}
+          kind={kind}
+          members={members}
+          onKeepMember={props.onKeepMember}
+        />
       ) : null}
     </li>
   );

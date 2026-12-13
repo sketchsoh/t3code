@@ -5,6 +5,7 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
+  ArrowUpDownIcon,
   ChevronDownIcon,
   CircleHelpIcon,
   FolderIcon,
@@ -59,6 +60,14 @@ export function recentThreads(
   latest: boolean,
   collapsed: ReadonlySet<number>,
 ) {
+  if (roots.length === 0) {
+    return {
+      hidden: new Set<string>(),
+      threads: [] as EnvironmentThreadShell[],
+      headings: new Map<string, { index: number; count: number }>(),
+      waiting: [] as ScopedThreadRef[],
+    };
+  }
   const byId = new Map(threads.map((t) => [threadKey(refOf(t)), t]));
   const groups = new Map<
     string,
@@ -87,7 +96,8 @@ export function recentThreads(
     }
   }
   const ordered = [...groups.values()].sort(
-    (a, b) => (latest ? 0 : a.status - b.status) || b.time.localeCompare(a.time),
+    (a, b) =>
+      (latest ? 0 : a.status - b.status) || (b.time > a.time ? 1 : b.time < a.time ? -1 : 0),
   );
   const headings = new Map<string, { index: number; count: number }>();
   if (!latest) {
@@ -159,17 +169,18 @@ export function MeridianTabs({
 }) {
   return (
     <>
-      <div className="mt-2 grid grid-cols-3 gap-1">
+      <div role="tablist" aria-label="Sidebar views" className="mt-2 grid grid-cols-3 gap-1">
         {spaces.map((key) => {
           const Icon = tabs[key];
           return (
             <button
               key={key}
               type="button"
+              role="tab"
               data-sidebar-space={key}
-              aria-pressed={view === key}
+              aria-selected={view === key}
               onClick={() => change(key)}
-              className="flex h-8 items-center justify-center gap-1.5 rounded-md text-xs text-sidebar-muted-foreground capitalize hover:bg-sidebar-row-hover aria-pressed:bg-sidebar-row-selected aria-pressed:text-sidebar-foreground"
+              className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs text-sidebar-muted-foreground capitalize outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-sidebar-row-selected aria-selected:text-sidebar-foreground"
             >
               <Icon className="size-3.5" />
               {key}
@@ -183,18 +194,21 @@ export function MeridianTabs({
             type="button"
             onClick={next ?? undefined}
             disabled={!next}
-            className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-warning-foreground enabled:hover:bg-sidebar-row-hover disabled:text-sidebar-muted-foreground"
+            className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring enabled:hover:bg-sidebar-row-hover disabled:cursor-default disabled:text-sidebar-muted-foreground"
           >
             <CircleHelpIcon className="size-3.5" />
             Needs you <span className="tabular-nums">{waitingCount}</span>
           </button>
           <button
             type="button"
+            aria-label={
+              latest ? "Sort by latest, switch to by status" : "Sort by status, switch to latest"
+            }
             onClick={toggleLatest}
-            className="ml-auto flex min-w-0 items-center gap-1 rounded-md bg-sidebar-row-selected px-1.5 py-1 text-sidebar-muted-foreground hover:bg-sidebar-row-hover"
+            className="ml-auto flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <span className="truncate">{latest ? "Latest" : "By status"}</span>
-            <ChevronDownIcon className="size-3" />
+            <ArrowUpDownIcon aria-hidden="true" className="size-3 shrink-0" />
           </button>
         </div>
       )}

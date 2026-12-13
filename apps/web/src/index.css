@@ -4,6 +4,9 @@
 @import "./composer-multiline-morph.css";
 /* The terminal surface builds its DOM with utility classes from the shared package. */
 @source "../../../packages/terminal-ghostty/src";
+@import "./fork/forkRail.css";
+@import "./fork/forkWallpaper.css";
+@import "./fork/forkSurfaces.css";
 
 /* Resizing changes this value every frame. Only width consumers opt into inheriting it. */
 @property --resizable-width {
@@ -37,9 +40,6 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
-html[data-theme-id$="one-dark-glass"] [data-chat-composer-actions="right"] {
-  position: static;
-}
 
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
@@ -1687,78 +1687,80 @@ html[data-theme-token-probe] *::after {
 /* Workspace actions use a small, separate chrome hierarchy. Keeping these
    roles explicit prevents the thread toolbar from falling back to the default
    dark-mode whites while preserving the same theme file across clients. */
-html[data-theme-id] [data-chat-header] {
-  background-color: var(--toolbar-background);
-  color: var(--contrast-toolbar-foreground);
-}
+@layer components {
+  html[data-theme-id] [data-chat-header] {
+    background-color: var(--toolbar-background);
+    color: var(--contrast-toolbar-foreground);
+  }
 
-html[data-theme-id] [data-chat-header] [data-slot="button"],
-html[data-theme-id] [data-chat-header] [data-slot="menu-trigger"],
-html[data-theme-id] [data-chat-header] [data-toolbar-control] {
-  --control-icon-color: var(--contrast-toolbar-control-foreground);
-  background-color: var(--toolbar-control);
-  border-color: var(--contrast-toolbar-border);
-  color: var(--contrast-toolbar-control-foreground);
-}
+  html[data-theme-id] [data-chat-header] [data-slot="button"],
+  html[data-theme-id] [data-chat-header] [data-slot="menu-trigger"],
+  html[data-theme-id] [data-chat-header] [data-toolbar-control] {
+    --control-icon-color: var(--contrast-toolbar-control-foreground);
+    background-color: var(--toolbar-control);
+    border-color: var(--contrast-toolbar-border);
+    color: var(--contrast-toolbar-control-foreground);
+  }
 
-/* The panel layout toggles stay ghost: they render both inside the header and
-   in the titlebar strip, so filling them would make them change appearance as
-   the panel opens. They only take the themed foreground; hover and pressed
-   keep the base ghost accent. The tooltip trigger's data-slot wins over the
-   toggle's when the trigger renders the toggle, so match both. */
-html[data-theme-id] [data-panel-layout-controls] [data-slot="toggle"],
-html[data-theme-id] [data-panel-layout-controls] [data-slot="tooltip-trigger"],
-html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="toggle"],
-html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigger"] {
-  --control-icon-color: var(--contrast-toolbar-foreground);
-  color: var(--contrast-toolbar-foreground);
-}
+  /* The panel layout toggles stay ghost: they render both inside the header and
+     in the titlebar strip, so filling them would make them change appearance as
+     the panel opens. They only take the themed foreground; hover and pressed
+     keep the base ghost accent. The tooltip trigger's data-slot wins over the
+     toggle's when the trigger renders the toggle, so match both. */
+  html[data-theme-id] [data-panel-layout-controls] [data-slot="toggle"],
+  html[data-theme-id] [data-panel-layout-controls] [data-slot="tooltip-trigger"],
+  html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="toggle"],
+  html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigger"] {
+    --control-icon-color: var(--contrast-toolbar-foreground);
+    color: var(--contrast-toolbar-foreground);
+  }
 
-html[data-theme-id] [data-panel-layout-controls] [data-slot="toggle"]:disabled,
-html[data-theme-id] [data-panel-layout-controls] [data-slot="tooltip-trigger"]:disabled,
-html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="toggle"]:disabled,
-html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigger"]:disabled {
-  --control-icon-color: color-mix(
-    in oklab,
-    var(--contrast-toolbar-foreground) 55%,
-    var(--toolbar-background)
-  );
-  color: color-mix(in oklab, var(--contrast-toolbar-foreground) 55%, var(--toolbar-background));
-}
+  html[data-theme-id] [data-panel-layout-controls] [data-slot="toggle"]:disabled,
+  html[data-theme-id] [data-panel-layout-controls] [data-slot="tooltip-trigger"]:disabled,
+  html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="toggle"]:disabled,
+  html[data-theme-id] [data-workspace-titlebar-controls] [data-slot="tooltip-trigger"]:disabled {
+    --control-icon-color: color-mix(
+      in oklab,
+      var(--contrast-toolbar-foreground) 55%,
+      var(--toolbar-background)
+    );
+    color: color-mix(in oklab, var(--contrast-toolbar-foreground) 55%, var(--toolbar-background));
+  }
 
-html[data-theme-id] [data-chat-header] [data-slot="button"]:hover,
-html[data-theme-id] [data-chat-header] [data-slot="button"][data-pressed],
-html[data-theme-id] [data-chat-header] [data-slot="menu-trigger"]:hover,
-html[data-theme-id] [data-chat-header] [data-slot="menu-trigger"][data-pressed],
-html[data-theme-id] [data-chat-header] [data-toolbar-control]:hover,
-html[data-theme-id] [data-chat-header] [data-toolbar-control][data-pressed] {
-  background-color: var(--toolbar-control-hover);
-}
+  html[data-theme-id] [data-chat-header] [data-slot="button"]:hover,
+  html[data-theme-id] [data-chat-header] [data-slot="button"][data-pressed],
+  html[data-theme-id] [data-chat-header] [data-slot="menu-trigger"]:hover,
+  html[data-theme-id] [data-chat-header] [data-slot="menu-trigger"][data-pressed],
+  html[data-theme-id] [data-chat-header] [data-toolbar-control]:hover,
+  html[data-theme-id] [data-chat-header] [data-toolbar-control][data-pressed] {
+    background-color: var(--toolbar-control-hover);
+  }
 
-html[data-theme-id] [data-chat-header] [data-slot="separator"] {
-  background-color: var(--contrast-toolbar-border);
-}
+  html[data-theme-id] [data-chat-header] [data-slot="separator"] {
+    background-color: var(--contrast-toolbar-border);
+  }
 
-/* Chat code blocks join the other code surfaces on the code tokens. The
-   default look keeps its secondary/input tints; themed palettes tint those
-   surfaces with the accent, which fights syntax highlighting. */
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
-  background-color: var(--code-background);
-  border-color: var(--contrast-border);
-  color: var(--code-foreground);
-}
+  /* Chat code blocks join the other code surfaces on the code tokens. The
+     default look keeps its secondary/input tints; themed palettes tint those
+     surfaces with the accent, which fights syntax highlighting. */
+  html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
+    background-color: var(--code-background);
+    border-color: var(--contrast-border);
+    color: var(--code-foreground);
+  }
 
-html[data-theme-id] .chat-markdown pre {
-  background-color: var(--code-background);
-  color: var(--code-foreground);
-}
+  html[data-theme-id] .chat-markdown pre {
+    background-color: var(--code-background);
+    color: var(--code-foreground);
+  }
 
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock pre {
-  background-color: transparent;
-}
+  html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock pre {
+    background-color: transparent;
+  }
 
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock-header {
-  color: color-mix(in srgb, var(--code-foreground) 72%, transparent);
+  html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock-header {
+    color: color-mix(in srgb, var(--code-foreground) 72%, transparent);
+  }
 }
 
 /* T3 Chat renders inline code with its translucent
@@ -3026,20 +3028,14 @@ code {
 }
 
 /* fork: minimal hook sidebar rows */
-.fork-sidebar-host-dot {
-  background-color: var(--color-sky-500);
-}
-
-.fork-sidebar-host-dot[data-hue="mac"] {
-  background-color: var(--color-violet-500);
-}
-
-.fork-sidebar-host-dot[data-hue="desktop"] {
-  background-color: var(--color-emerald-500);
-}
-
 .fork-settled-shelf {
   container-type: scroll-state;
+}
+
+@supports not (container-type: scroll-state) {
+  .fork-settled-shelf {
+    background: var(--sidebar);
+  }
 }
 
 @container scroll-state(stuck: bottom) {
@@ -3055,6 +3051,13 @@ code {
 .fork-sidebar-row-actions {
   pointer-events: none;
   opacity: 0;
+}
+
+@media (pointer: coarse) {
+  .fork-sidebar-row-actions {
+    pointer-events: auto;
+    opacity: 1;
+  }
 }
 
 @media (any-hover: hover) {

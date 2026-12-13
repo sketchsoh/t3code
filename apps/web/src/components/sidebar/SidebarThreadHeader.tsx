@@ -118,7 +118,7 @@ export function SidebarThreadHeader({
           trigger={
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               disabled={newThreadDisabled}
               aria-label="New"
               size="sm"

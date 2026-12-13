@@ -149,14 +149,23 @@ describe("Magpie Command Code limits", () => {
     expect(result?.credits).toBe("90 credits");
   });
 
-  it("does not guess when the cache is malformed or accounts are ambiguous", () => {
+  it("picks the newest valid commandcode-plan entry and returns null for malformed or missing data", () => {
     expect(commandCodeQuota("{", now)).toBeNull();
-    expect(
-      commandCodeQuota(
-        JSON.stringify({ "commandcode-plan/a": entry, "commandcode-plan/b": entry }),
-        now,
-      ),
-    ).toBeNull();
+    expect(commandCodeQuota(JSON.stringify({ "other-provider/a": entry }), now)).toBeNull();
+    const newerAt = "2026-10-30T11:59:30.000Z";
+    const newer = {
+      at: newerAt,
+      quota: {
+        provider: "commandcode-plan",
+        windows: [{ name: "5 hours", used: 42, resetsAt: "2026-10-30T13:00:00Z" }],
+      },
+    };
+    const result = commandCodeQuota(
+      JSON.stringify({ "commandcode-plan/a": entry, "commandcode-plan/b": newer }),
+      now,
+    );
+    expect(result?.at).toBe(newerAt);
+    expect(result?.windows.map((item) => [item.kind, item.usedPercent])).toEqual([["session", 42]]);
   });
 });
 

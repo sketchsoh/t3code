@@ -270,6 +270,7 @@ function paintOps(
 }
 
 function needsExportClone(table: HTMLTableElement): boolean {
+  if (table.closest('[data-table-mode="grid"]') !== null) return true;
   if (table.querySelector("[data-copy-skip]") !== null) return true;
   for (const row of table.querySelectorAll("tr")) {
     if (getComputedStyle(row).display === "none") return true;
@@ -293,10 +294,14 @@ function mountExportClone(table: HTMLTableElement): HTMLTableElement {
   }
   table.after(clone);
   try {
+    const hiddenRows: HTMLTableRowElement[] = [];
     for (const row of clone.querySelectorAll("tr")) {
       if (getComputedStyle(row).display === "none") {
-        row.style.setProperty("display", "table-row", "important");
+        hiddenRows.push(row);
       }
+    }
+    for (const row of hiddenRows) {
+      row.style.setProperty("display", "table-row", "important");
     }
     // Sticky cells would pin to the viewport edge and paint over the clone's last column.
     for (const cell of clone.querySelectorAll<HTMLElement>("th, td")) {

@@ -4,7 +4,7 @@ import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { page } from "vite-plus/test/browser";
 
 // The draft route loads ChatView lazily; importing it here keeps its first transform out of the test's timeout.
 import "~/components/ChatView";
@@ -48,10 +48,8 @@ it("starting without a project moves focus to the newly mounted No project trigg
 
   await using _app = await openApp(`/draft/${emptyDraft}`);
 
-  const startScratchButton = page.getByRole("button", { name: "or start without a project" });
-  await expect.element(startScratchButton).toBeVisible();
-  startScratchButton.element().focus();
-  await userEvent.keyboard("{Enter}");
+  await page.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "No project" }).click();
 
   await expect.element(page.getByRole("combobox", { name: "No project" })).toBeVisible();
   await vi.waitFor(() => {

@@ -221,6 +221,7 @@ function PiLimits({
   showUsed: boolean;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
   const local = useAtomValue(localEnvironmentIdAtom) === environmentId;
   const file = useProjectFileQuery(
     environmentId,
@@ -228,11 +229,18 @@ function PiLimits({
     "~/.config/magpie/quotas.json",
     local,
   );
+  const missingFile =
+    file.isNotFile ||
+    (file.error != null &&
+      /enoent|not found|no such file|does not exist/i.test(String(file.error)));
   const refresh = useEffectEvent(() => {
-    if (!document.hidden && !file.isPending) file.refresh();
+    if (!document.hidden && !file.isPending && !missingFile) file.refresh();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Magpie refreshes its local quota cache outside T3.
-  useEffect(() => (local ? minuteTick.subscribe(() => refresh()) : undefined), [local]);
+  useEffect(
+    () => (local && !missingFile ? minuteTick.subscribe(() => refresh()) : undefined),
+    [local, missingFile],
+  );
   const quota =
     local && file.data && !file.error ? commandCodeQuota(file.data.contents, now) : null;
   if (!quota)
@@ -253,7 +261,7 @@ function PiLimits({
           accountLabel={[
             gt`Command Code · Magpie`,
             window.id === "Credits" ? quota.credits : null,
-            new Date(quota.at).toLocaleString(),
+            new Date(quota.at).toLocaleString(locale),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -325,7 +333,6 @@ export function ContextWindowTooltip({ usage }: { readonly usage: ContextWindowS
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
   return (
     <div className="flex flex-col gap-0.5">
-      {" "}
       <span className="text-foreground">
         {used !== null
           ? gt`Context: ${{ used }}% used`
@@ -612,11 +619,7 @@ export function UsageRow({
         </span>
         {reset !== undefined && (
           <span className="col-span-2 flex min-w-0 justify-end gap-1 text-muted-foreground">
-            {family && (
-              <span className="mr-auto truncate">
-                {family.replace(/ models$/i, "").replace("Claude and GPT", "Claude/GPT")}
-              </span>
-            )}
+            {family && <span className="mr-auto truncate">{family}</span>}
             <span className="shrink-0">{reset ?? " "}</span>
           </span>
         )}

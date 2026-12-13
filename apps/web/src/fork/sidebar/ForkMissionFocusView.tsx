@@ -2,20 +2,19 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { formatModelSlugName } from "@t3tools/shared/model";
-import {
-  ArrowLeftIcon,
-  CheckIcon,
-  FileTextIcon,
-  FolderIcon,
-  PlusIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, FileTextIcon, FolderIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { cn } from "~/lib/utils";
 
-import { resolveEnvHue, summarizeGroupDiff } from "./sidebarFork";
+import {
+  isThreadWorking,
+  resolveEnvHue,
+  resolveThreadAttention,
+  summarizeGroupDiff,
+} from "./sidebarFork";
 import {
   buildMissionBriefPrompt,
   exitMissionFocus,
@@ -52,7 +51,7 @@ function shortMachineLabel(label: string): string {
 }
 
 const ACTION_BUTTON_CLASS =
-  "inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sidebar-border/70 bg-sidebar-accent/40 px-2.5 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sidebar-border/70 bg-sidebar-row-hover/60 px-2.5 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 export function ForkMissionFocusView({
   groupName,
@@ -72,14 +71,20 @@ export function ForkMissionFocusView({
   const machineIds = [...new Set(members.map((member) => member.environmentId))];
   const rowsRef = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
-  const [broadcastCount, setBroadcastCount] = useState(0);
+  const [broadcastNotice, setBroadcastNotice] = useState<{
+    readonly count: number;
+    readonly seq: number;
+  } | null>(null);
 
   const broadcast = () => {
     const text = message.trim();
     if (text.length === 0 || activeMembers.length === 0) return;
     if (onBroadcast(activeMembers, text) === false) return;
     setMessage("");
-    setBroadcastCount(activeMembers.length);
+    setBroadcastNotice((current) => ({
+      count: activeMembers.length,
+      seq: (current?.seq ?? 0) + 1,
+    }));
 
     const rows = rowsRef.current;
     if (
@@ -117,7 +122,7 @@ export function ForkMissionFocusView({
 
         <div className="space-y-1.5 px-(--sidebar-row-content-inset)">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-5 shrink-0 place-items-center rounded-md bg-sidebar-accent/70 text-sidebar-foreground/80">
+            <span className="grid size-5 shrink-0 place-items-center rounded-md bg-sidebar-row-hover text-sidebar-foreground/80">
               <FolderIcon aria-hidden="true" className="size-3.5" />
             </span>
             <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground">
@@ -174,21 +179,14 @@ export function ForkMissionFocusView({
           {members.length > 1 && (
             <div className="flex gap-1 pt-0.5" aria-hidden="true">
               {members.slice(0, 12).map((member) => {
-                const isDone = completed.includes(member);
-                const isRunning = running.includes(member);
-                const isBlocked = blocked.includes(member);
+                const isBlocked = resolveThreadAttention(member) !== null;
+                const isRunning = !isBlocked && isThreadWorking(member);
                 return (
                   <span
                     key={memberKey(member)}
                     className={cn(
                       "h-1 flex-1 rounded-full",
-                      isBlocked
-                        ? "bg-warning/80"
-                        : isRunning
-                          ? "bg-info"
-                          : isDone
-                            ? "bg-success/75"
-                            : "bg-sidebar-border",
+                      isBlocked ? "bg-warning/80" : isRunning ? "bg-info" : "bg-success/75",
                     )}
                   />
                 );
@@ -235,12 +233,12 @@ export function ForkMissionFocusView({
             threads.length > 0 && (
               <section key={label} className="space-y-1">
                 <div className="flex items-center gap-1.5 px-(--sidebar-row-content-inset)">
-                  <h3 className="text-[10.5px] font-semibold tracking-wider text-sidebar-muted-foreground/80 uppercase">
+                  <h3 className="text-3xs font-semibold tracking-wider text-sidebar-muted-foreground/80 uppercase">
                     {label}
                   </h3>
                   <span
                     aria-hidden="true"
-                    className="font-mono text-[10.5px] text-sidebar-muted-foreground/65 tabular-nums"
+                    className="font-mono text-3xs text-sidebar-muted-foreground/65 tabular-nums"
                   >
                     {threads.length}
                   </span>
@@ -254,7 +252,6 @@ export function ForkMissionFocusView({
                       <li key={key}>
                         <button
                           type="button"
-                          aria-label={member.title}
                           aria-current={selectedThreadKey === key ? "page" : undefined}
                           onClick={() => onOpenThread(member)}
                           className="relative flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-(--sidebar-row-content-inset) py-1.5 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-sidebar-row-hover"
@@ -305,8 +302,8 @@ export function ForkMissionFocusView({
       </div>
 
       <span role="status" className="sr-only">
-        {broadcastCount > 0 &&
-          `Broadcast submitted to ${broadcastCount} ${broadcastCount === 1 ? "thread" : "threads"}.`}
+        {broadcastNotice !== null &&
+          `Broadcast submitted to ${broadcastNotice.count} ${broadcastNotice.count === 1 ? "thread" : "threads"}.${broadcastNotice.seq % 2 === 1 ? "\u200B" : ""}`}
       </span>
       {activeMembers.length > 0 && (
         <form

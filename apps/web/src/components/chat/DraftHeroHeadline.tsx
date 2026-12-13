@@ -2,26 +2,33 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
-import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  resolveEnvironmentMachineKind,
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type ResolvedKeybindingsConfig,
+  type ScopedProjectRef,
+} from "@t3tools/contracts";
+import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { T, useGT, Var } from "gt-react";
-import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  PencilIcon,
+  ListTreeIcon,
+} from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useDraftProjectSelection } from "~/hooks/useDraftProjectSelection";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
-import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { readNewThreadProject } from "~/lib/newThreadProject";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
-import { useScratchProject } from "~/hooks/useScratchProject";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "~/hooks/useSettings";
 import { isTriagePrompt } from "@t3tools/shared/triagePrompt";
@@ -57,12 +64,12 @@ import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
-import { MeridianHeader } from "../../fork/ForkNewThreadLaunchpad";
 import { useForkSettings } from "../../fork/forkSettings";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
 
 const ADD_PROJECT_VALUE = "add-project";
+const SCRATCH_VALUE = "no-project";
 
 const EMPTY_STRING_LIST: readonly string[] = [];
 const EMPTY_PICKER_ENTRY_MAP: ReadonlyMap<string, SidebarProjectPickerEntry> = new Map();
@@ -100,8 +107,6 @@ export function DraftHeroHeadline({
     environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
       ?.serverConfig?.settings.threadGroupsEnabled === true;
   const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
-  const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
-  const openProjectDraft = useNewThreadHandler();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
   const environmentLabelById = new Map(
@@ -144,52 +149,44 @@ export function DraftHeroHeadline({
   const resolvedProjectTitle = activeProject
     ? resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
     : activeProjectTitle;
-  const scratchTargetEnvironmentId = scratchEnvironmentId(activeProjectRef?.environmentId ?? null);
-  const scratchWorkspaceRoot = scratchWorkspaceRootFor(scratchTargetEnvironmentId);
-  const isScratchDraft =
-    activeProject !== null &&
-    isScratchProject(activeProject, scratchWorkspaceRootFor(activeProject.environmentId));
-
-  // The picker can change the draft's target while the no-project home is
-  // still being opened; a stale continuation must not retarget it again. Picking
-  // a project clears the pending request, and the draft session is compared
-  // against the store when the scratch project arrives.
-  const pendingScratchRef = useRef<symbol | null>(null);
-  const draftTargetKey = () => {
-    const session = draftId ? useComposerDraftStore.getState().getDraftSession(draftId) : null;
-    return session
-      ? `${session.environmentId}:${session.projectId}:${session.logicalProjectKey}`
-      : null;
+  const {
+    scratchWorkspaceRoot,
+    scratchWorkspaceRootFor,
+    isScratchDraft,
+    selectProject,
+    startScratch,
+  } = useDraftProjectSelection(draftId, activeProjectRef, activeProject);
+  const noProjectShortcut = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");
+  const canStartScratch =
+    scratchWorkspaceRoot !== null && !isScratchDraft && (hasResolvedProject || canChooseProject);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const moveToScratch = () => {
+    const doc = triggerRef.current?.ownerDocument ?? document;
+    void startScratch().then((started) => {
+      if (!started) return;
+      (
+        triggerRef.current ?? doc.querySelector<HTMLElement>("[data-draft-project-trigger]")
+      )?.focus();
+    });
   };
-  const selectProject = (project: (typeof projects)[number]) => {
-    if (!draftId) {
-      return;
-    }
-    pendingScratchRef.current = null;
-    if (!moveDraftToProject(draftId, project)) {
-      const projectRef = scopeProjectRef(project.environmentId, project.id);
-      const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
-      return group ? openProjectDraft(projectRef, { group }) : openProjectDraft(projectRef);
-    }
-  };
-  const startScratch = async (): Promise<boolean> => {
-    if (scratchTargetEnvironmentId === null || isScratchDraft) {
-      return false;
-    }
-    const request = Symbol("scratch");
-    pendingScratchRef.current = request;
-    const requestedTarget = draftTargetKey();
-    const project = await openScratchProject(scratchTargetEnvironmentId);
-    if (!project || pendingScratchRef.current !== request || draftTargetKey() !== requestedTarget) {
-      return false;
-    }
-    pendingScratchRef.current = null;
-    await selectProject(project);
-    return true;
-  };
+  const orStartWithoutProject = canStartScratch ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <InlineButton tone="muted" className="pointer-events-auto" onClick={moveToScratch} />
+        }
+      >
+        <T>or start without a project</T>
+      </TooltipTrigger>
+      {noProjectShortcut ? <TooltipPopup side="bottom">{noProjectShortcut}</TooltipPopup> : null}
+    </Tooltip>
+  ) : null;
 
   const projectSelector = shouldShowProjectMenu ? (
     <DraftHeroProjectPicker
+      launchpad={showNewThreadLaunchpad}
+      triggerRef={triggerRef}
+      onStartScratch={showNewThreadLaunchpad && canStartScratch ? moveToScratch : null}
       pickableGroups={pickableGroups}
       activeProjectRef={activeProjectRef}
       activeProjectKey={activeProjectKey}
@@ -213,32 +210,7 @@ export function DraftHeroHeadline({
     </button>
   );
 
-  const noProjectShortcut = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");
-  const orStartWithoutProject =
-    scratchWorkspaceRoot !== null && !isScratchDraft && (hasResolvedProject || canChooseProject) ? (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <InlineButton
-              tone="muted"
-              className="pointer-events-auto"
-              onClick={() =>
-                void startScratch().then((started) => {
-                  if (started) {
-                    document.querySelector<HTMLElement>("[data-draft-project-trigger]")?.focus();
-                  }
-                })
-              }
-            />
-          }
-        >
-          <T>or start without a project</T>
-        </TooltipTrigger>
-        {noProjectShortcut ? <TooltipPopup side="bottom">{noProjectShortcut}</TooltipPopup> : null}
-      </Tooltip>
-    ) : null;
-
-  if (isScratchDraft && isTriageDraftPrompt) {
+  if (activeProject && isScratchDraft && isTriageDraftPrompt) {
     const environment = environments.find(
       (entry) => entry.environmentId === activeProject.environmentId,
     );
@@ -253,10 +225,10 @@ export function DraftHeroHeadline({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {showNewThreadLaunchpad ? (
-        <MeridianHeader>
+        <div className="flex max-w-full items-center justify-center gap-2 text-sm">
           {projectSelector}
-          {orStartWithoutProject}
-        </MeridianHeader>
+          {!shouldShowProjectMenu ? orStartWithoutProject : null}
+        </div>
       ) : (
         <>
           {hasResolvedProject && !isScratchDraft ? (
@@ -294,6 +266,9 @@ export function DraftHeroHeadline({
 }
 
 function DraftHeroProjectPicker({
+  launchpad,
+  triggerRef,
+  onStartScratch,
   pickableGroups,
   activeProjectRef,
   activeProjectKey,
@@ -307,6 +282,9 @@ function DraftHeroProjectPicker({
   onSelectProject,
   onOpenAddProject,
 }: {
+  readonly launchpad: boolean;
+  readonly triggerRef: RefObject<HTMLButtonElement | null>;
+  readonly onStartScratch: (() => void) | null;
   readonly pickableGroups: readonly SidebarProjectSnapshot[];
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectKey: string;
@@ -350,7 +328,11 @@ function DraftHeroProjectPicker({
   // The active project always leads buildSidebarProjectPickerEntries, so seeding it while closed
   // lets Base UI resolve selectedIndex = 0 before open without building every picker entry.
   const baseKeys: readonly string[] = hasPopupContent
-    ? [...menuEntries.map(({ group }) => group.projectKey), ADD_PROJECT_VALUE]
+    ? [
+        ...menuEntries.map(({ group }) => group.projectKey),
+        ...(onStartScratch ? [SCRATCH_VALUE] : []),
+        ADD_PROJECT_VALUE,
+      ]
     : activeProjectKey.length > 0
       ? [activeProjectKey]
       : EMPTY_STRING_LIST;
@@ -373,7 +355,9 @@ function DraftHeroProjectPicker({
   const labelForKey = (key: string) =>
     key === ADD_PROJECT_VALUE
       ? gt`Add project`
-      : (projectEntryByKey.get(key)?.group.displayName ?? key);
+      : key === SCRATCH_VALUE
+        ? gt`No project`
+        : (projectEntryByKey.get(key)?.group.displayName ?? key);
   const selectedKey =
     activeProjectKey.length > 0 && orderedKeys.includes(activeProjectKey) ? activeProjectKey : null;
   const initialSelectedIndex =
@@ -386,6 +370,10 @@ function DraftHeroProjectPicker({
     setPickerOpen(false);
     setPickerQuery("");
     combobox.clearHighlight();
+    if (key === SCRATCH_VALUE) {
+      onStartScratch?.();
+      return;
+    }
     if (key === ADD_PROJECT_VALUE) {
       onOpenAddProject();
       return;
@@ -433,6 +421,7 @@ function DraftHeroProjectPicker({
     >
       <Tooltip>
         <TooltipTrigger
+          ref={triggerRef}
           render={
             <ComboboxTrigger
               render={<InlineButton tone="picker" />}
@@ -443,7 +432,9 @@ function DraftHeroProjectPicker({
             />
           }
         >
+          {launchpad ? <FolderIcon aria-hidden className="me-2 size-3.5 shrink-0" /> : null}
           <DraftProjectName value={triggerLabel} singleLine />
+          {launchpad ? <ChevronDownIcon aria-hidden className="ms-1 size-3.5 shrink-0" /> : null}
         </TooltipTrigger>
         {resolvedProjectTitle && !isScratchDraft ? (
           <TooltipPopup side="top" dir={textDirection(resolvedProjectTitle)}>
@@ -495,6 +486,8 @@ function DraftHeroProjectPicker({
               >
                 {key === ADD_PROJECT_VALUE ? (
                   <FolderPlusIcon className="size-4 shrink-0" />
+                ) : key === SCRATCH_VALUE ? (
+                  <PencilIcon className="size-4 shrink-0" />
                 ) : entry ? (
                   <ProjectFavicon
                     project={entry.group}

@@ -70,7 +70,7 @@ export function MarkdownHeatTable(props: HeatTableViewProps) {
         {sections.headerRow ? <thead>{sections.headerRow}</thead> : null}
         <tbody>{sections.bodyRows.map((_, rowIndex) => renderRow(rowIndex))}</tbody>
       </table>
-      <div data-heat-legend="" data-copy-skip="" aria-hidden="true">
+      <div data-heat-legend="" data-copy-skip="">
         <span data-heat-ramp="">
           {HEAT_STEPS.map((step) => (
             <span key={step} data-heat-swatch="" data-heat-step={String(step)} />

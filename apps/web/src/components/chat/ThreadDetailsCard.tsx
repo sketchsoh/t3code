@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   useLayoutEffect,
+  useRef,
   useState,
   type MouseEventHandler,
   type ReactNode,
@@ -185,23 +186,25 @@ export function ThreadDetailsCard({
   // dock (toggle or right panel), never on mount, so switching threads does not replay it.
   // Closing keeps it mounted until the slide ends.
   const [closingRail, setClosingRail] = useState(false);
-  const [previousShowDockedRail, setPreviousShowDockedRail] = useState(showDockedRail);
+  const previousShowDockedRailRef = useRef(showDockedRail);
   const [railTransition, setRailTransition] = useState<{ id: number; opening: boolean } | null>(
     null,
   );
-  if (previousShowDockedRail !== showDockedRail) {
-    setPreviousShowDockedRail(showDockedRail);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads DOM panel animation flag and reduced-motion preference when docked rail visibility changes
+  useLayoutEffect(() => {
+    if (previousShowDockedRailRef.current === showDockedRail) return;
+    previousShowDockedRailRef.current = showDockedRail;
     const animated =
       typeof window !== "undefined" &&
       ownerDocument
         .querySelector("[data-panel-animations]")
         ?.getAttribute("data-panel-animations") === "true" &&
       !ownerWindow.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setRailTransition(
-      animated ? { id: (railTransition?.id ?? 0) + 1, opening: showDockedRail } : null,
+    setRailTransition((current) =>
+      animated ? { id: (current?.id ?? 0) + 1, opening: showDockedRail } : null,
     );
     setClosingRail(animated && !showDockedRail);
-  }
+  }, [ownerDocument, ownerWindow, showDockedRail]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flags the root so CSS runs the enter or exit slide on T3's panel animation clock, then ends the exit
   useLayoutEffect(() => {
     if (!railTransition) return;
@@ -242,9 +245,22 @@ export function ThreadDetailsCard({
     };
   }, [ownerDocument, renderDockedRail, detailsRailWidth]);
 
+  const resizeAbortControllerRef = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cleans up active rail resize listeners and root attribute on unmount
+  useLayoutEffect(() => {
+    return () => {
+      resizeAbortControllerRef.current?.abort();
+      resizeAbortControllerRef.current = null;
+      ownerDocument.documentElement.removeAttribute("data-fork-rail-resizing");
+    };
+  }, [ownerDocument]);
+
   const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    resizeAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    resizeAbortControllerRef.current = controller;
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
     const startX = event.clientX;
@@ -263,17 +279,18 @@ export function ThreadDetailsCard({
       }
     };
     const onUp = () => {
+      controller.abort();
+      if (resizeAbortControllerRef.current === controller) {
+        resizeAbortControllerRef.current = null;
+      }
       ownerDocument.documentElement.removeAttribute("data-fork-rail-resizing");
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
       if (latestWidth !== detailsRailWidth) {
         updateForkSettings({ detailsRailWidth: latestWidth });
       }
     };
-    target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
+    target.addEventListener("pointermove", onMove, { signal: controller.signal });
+    target.addEventListener("pointerup", onUp, { signal: controller.signal });
+    target.addEventListener("pointercancel", onUp, { signal: controller.signal });
   };
 
   const card = (
@@ -283,19 +300,19 @@ export function ThreadDetailsCard({
         mode === "popover" &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
+      style={!renderDockedRail && placement ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
       <ScrollArea scrollFade className="min-h-0">
-        <div ref={setContentElement}>{children(density)}</div>
+        <div ref={setContentElement}>{children(renderDockedRail ? "full" : density)}</div>
       </ScrollArea>
     </div>
   );
   return (
     <Popover
       handle={handle}
-      open={mode === "popover" && popoverOpen}
+      open={mode === "popover" && !railDockable && popoverOpen}
       onOpenChange={(open, details) => {
         // Escape during a block drag cancels the drag, which listens on the document.
         if (
@@ -327,8 +344,10 @@ export function ThreadDetailsCard({
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
-            "absolute z-20",
-            topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
+            renderDockedRail ? "fixed inset-y-0 right-0 z-25" : "absolute z-20",
+            !renderDockedRail &&
+              topInset > 0 &&
+              "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
           style={
             renderDockedRail
