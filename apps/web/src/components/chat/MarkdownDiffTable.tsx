@@ -44,17 +44,11 @@ export function MarkdownDiffTable(props: DiffTableViewProps) {
       rowIndex,
       attributes: {
         "data-diff-state": state,
-        ...(folded ? { "data-diff-folded": "true" } : {}),
+        ...(folded ? { "data-folded-row": "" } : {}),
       },
       prepend: <td key="diff-gutter" data-diff-gutter="" data-copy-skip="" aria-hidden="true" />,
       append: hasDeltaColumn ? undefined : (
-        <td
-          key="diff-delta"
-          data-diff-delta=""
-          data-diff-tone={state}
-          data-copy-skip=""
-          aria-hidden="true"
-        >
+        <td key="diff-delta" data-diff-delta="" data-diff-tone={state} data-copy-skip="">
           {changed && deltaPct !== null ? (
             <span data-diff-chip="" data-diff-tone={state}>
               {formatDeltaPct(deltaPct)}
@@ -117,7 +111,7 @@ export function MarkdownDiffTable(props: DiffTableViewProps) {
               <th key="diff-gutter" data-diff-gutter="" data-copy-skip="" aria-hidden="true" />
             ),
             append: hasDeltaColumn ? undefined : (
-              <th key="diff-delta" data-diff-delta-head="" data-copy-skip="" aria-hidden="true">
+              <th key="diff-delta" data-diff-delta-head="" data-copy-skip="">
                 Δ
               </th>
             ),

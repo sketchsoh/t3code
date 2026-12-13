@@ -68,8 +68,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.chat-markdown-table-container[data-table-mode="diff"] td[data-diff-delta],
-.chat-markdown-table-container[data-table-mode="diff"] th[data-diff-delta] {
+.chat-markdown-table-container[data-table-mode="diff"] td[data-diff-delta] {
   text-align: end;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
@@ -124,11 +123,6 @@
     color-mix(in srgb, var(--diff-deletion, var(--destructive)) 28%, transparent);
 }
 
-/* Folded rows stay in the DOM so copy still carries them. */
-.chat-markdown-table-container[data-table-mode="diff"] tr[data-diff-folded="true"] {
-  display: none;
-}
-
 .chat-markdown-table-container[data-table-mode="diff"] tr[data-diff-fold] > td {
   padding-block: 0.28rem;
   border-bottom: 0;
@@ -171,7 +165,12 @@
   height: 0.8rem;
   flex: none;
   color: var(--info);
-  transition: transform 140ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-markdown-table-container[data-table-mode="diff"] [data-diff-fold-chevron] {
+    transition: transform 140ms ease;
+  }
 }
 
 .chat-markdown-table-container[data-table-mode="diff"]

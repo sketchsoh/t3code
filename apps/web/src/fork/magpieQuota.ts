@@ -29,7 +29,8 @@ export function commandCodeQuota(contents: string, now: number) {
     const plan = parsePlan(entry);
     return plan._tag === "Some" && Number.isFinite(Date.parse(plan.value.at)) ? [plan.value] : [];
   });
-  if (plans.length !== 1) return null;
+  if (plans.length === 0) return null;
+  plans.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const plan = plans[0]!;
   const windows: ServerProviderUsageWindow[] = [];
   for (const [name, kind, minutes] of [

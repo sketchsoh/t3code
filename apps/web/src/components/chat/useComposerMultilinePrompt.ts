@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { observeResize } from "../../lib/observeResize";
 
-function contentWidth(element: HTMLElement): number {
-  const style = getComputedStyle(element);
+function contentWidth(view: Window, element: HTMLElement): number {
+  const style = view.getComputedStyle(element);
   return (
     element.clientWidth -
     Number.parseFloat(style.paddingLeft) -
@@ -10,13 +10,18 @@ function contentWidth(element: HTMLElement): number {
   );
 }
 
-/** The prompt's width laid out on one line: each wrapped line's width, summed. */
-function unwrappedPromptWidth(editor: HTMLElement): number {
-  const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight) || 1;
+/** Measures wrapped line count and total unwrapped text width inside the editor. */
+function measurePromptLayout(
+  doc: Document,
+  view: Window,
+  editor: HTMLElement,
+): { readonly lineCount: number; readonly unwrappedWidth: number } {
+  const lineHeight = Number.parseFloat(view.getComputedStyle(editor).lineHeight) || 1;
   const editorTop = editor.getBoundingClientRect().top;
   let total = 0;
+  let lineCount = 0;
   for (const block of editor.children) {
-    const range = document.createRange();
+    const range = doc.createRange();
     range.selectNodeContents(block);
     const lines = new Map<number, { left: number; right: number }>();
     for (const rect of range.getClientRects()) {
@@ -30,9 +35,10 @@ function unwrappedPromptWidth(editor: HTMLElement): number {
         lines.set(line, { left: rect.left, right: rect.right });
       }
     }
+    lineCount += lines.size;
     for (const { left, right } of lines.values()) total += right - left;
   }
-  return total;
+  return { lineCount, unwrappedWidth: total };
 }
 
 /** Whether the prompt wraps, and the ref callback that measures it on the composer body. */
@@ -44,6 +50,8 @@ export function useComposerMultilinePrompt(): readonly [
   const measuredMultiline = useRef(false);
   const observeBody = (body: HTMLElement | null) => {
     if (!body) return;
+    const doc = body.ownerDocument;
+    const view = doc.defaultView ?? window;
     const surface = body.closest<HTMLElement>('[data-chat-composer-surface="true"]') ?? body;
     // A layout may widen the editor once multiline, so the prompt is compared with the width it
     // had while single-line, kept as a gap to the surface so resizing still moves it.
@@ -53,16 +61,22 @@ export function useComposerMultilinePrompt(): readonly [
     let frame: number | null = null;
     const measure = () => {
       if (frame !== null) return;
-      frame = requestAnimationFrame(() => {
+      frame = view.requestAnimationFrame(() => {
         frame = null;
         const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
-        const editorWidth = editor ? contentWidth(editor) : 0;
+        const editorWidth = editor ? contentWidth(view, editor) : 0;
         if (!editor || editorWidth <= 0) return;
-        if (!measuredMultiline.current || singleLineGap === null) {
+        if (surface.dataset.composerMultiline !== "true" && !measuredMultiline.current) {
           singleLineGap = surface.clientWidth - editorWidth;
         }
-        const singleLineWidth = surface.clientWidth - singleLineGap;
-        const next = unwrappedPromptWidth(editor) > singleLineWidth + 1;
+        const singleLineWidth =
+          singleLineGap === null ? editorWidth : surface.clientWidth - singleLineGap;
+        const { lineCount, unwrappedWidth } = measurePromptLayout(doc, view, editor);
+        // Trigger multiline immediately as soon as the browser wraps onto 2+ lines, even if a
+        // long word wrapped early leaving trailing whitespace on line 1.
+        const next = measuredMultiline.current
+          ? lineCount > 1 || unwrappedWidth > singleLineWidth - 8
+          : lineCount > 1 || unwrappedWidth > singleLineWidth + 1;
         if (next === measuredMultiline.current) return;
         measuredMultiline.current = next;
         setIsMultiline(next);
@@ -74,7 +88,7 @@ export function useComposerMultilinePrompt(): readonly [
     const mutationObserver = new MutationObserver(measure);
     mutationObserver.observe(body, { childList: true, characterData: true, subtree: true });
     return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
+      if (frame !== null) view.cancelAnimationFrame(frame);
       stopObserving();
       mutationObserver.disconnect();
     };

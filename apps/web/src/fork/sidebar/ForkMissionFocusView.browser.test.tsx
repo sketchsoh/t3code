@@ -51,7 +51,7 @@ it("groups members by state and opens a member on click", async () => {
   for (const name of ["Blocked", "Running", "Completed"]) {
     await expect.element(screen.getByRole("heading", { name })).toBeVisible();
   }
-  await screen.getByRole("button", { name: blocked.title }).click();
+  await screen.getByRole("button", { name: new RegExp(blocked.title) }).click();
   expect(props.onOpenThread).toHaveBeenCalledExactlyOnceWith(blocked);
 });
 
