@@ -35,8 +35,30 @@ async function pending() {
 }
 
 function notify(name, heading, text) {
-  return step(name, { returns: Schema.String }, Effect.tryPromise(() =>
-    run("/usr/bin/notify-send", ["--app-name=T3 Code", "--", heading, text.slice(0,350)])));
+  return step(name, { returns: Schema.String }, Effect.promise(async () => {
+    // The desktop bundles an older libnotify than the system notify-send expects.
+    const env = { ...process.env };
+    delete env.LD_LIBRARY_PATH;
+    delete env.LD_PRELOAD;
+    const options = { env, timeout: 10000 };
+    const body = text.slice(0, 350);
+    try {
+      const { stdout } = await exec("/usr/bin/notify-send",
+        ["--print-id", "--app-name=T3 Code", "--", heading, body], options);
+      return stdout.trim();
+    } catch {
+      try {
+        const { stdout } = await exec("/usr/bin/busctl", [
+          "--user", "--", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+          "org.freedesktop.Notifications", "Notify", "susssasa{sv}i",
+          "T3 Code", "0", "", heading, body, "0", "0", "-1",
+        ], options);
+        return stdout.trim();
+      } catch (error) {
+        return "Desktop notification unavailable: " + String(error);
+      }
+    }
+  }));
 }
 
 const Report = Schema.Struct({
