@@ -1182,6 +1182,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [lostSearchHighlightKey, setLostSearchHighlightKey] = useState<string | null>(null);
   const clearSearchHighlight = () => searchHighlight.setState({ key: null, scrollIntoView: true });
   const [raceTargetProjectRef, setRaceTargetProjectRef] = useState<ScopedProjectRef | null>(null);
+  const [raceProjectPickerEnabled, setRaceProjectPickerEnabled] = useState(false);
   const missionFocusGroupId = useMissionFocusGroupId();
   const connectedEnvironmentIds = useConnectedEnvironmentIds().filter(
     (id) => !excludedEnvironmentIds.has(id),
@@ -1478,6 +1479,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const target = entry?.targetProject ?? group;
       const ref = readNewThreadProjectRef(scopeProjectRef(target.environmentId, target.id));
       if (kind === "race") {
+        setRaceProjectPickerEnabled(false);
         setRaceTargetProjectRef(ref);
         return;
       }
@@ -3774,30 +3776,52 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
     : null;
 
-  const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
-  const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
-  const canReuseCurrentProject = shouldCreateNewThreadInCurrentProject(
-    hasEnvironmentFilter,
-    scopeGroups.length,
-    projectGroups.length,
-  );
+  const scopedCreationProjectRef = resolveScopedNewThreadProjectRef({
+    shiftKey: false,
+    // The folder sidebar's header button always opens the picker.
+    scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
+    viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
+  });
+
+  const activeCreationProjects = [
+    ...projects.filter((project) => project.archivedAt == null && !project.isScratch),
+    ...projects.filter((project) => project.archivedAt == null && project.isScratch),
+  ];
+  const creationBaseLabelCounts = new Map<string, number>();
+  const creationProjectRefByKey = new Map<string, ScopedProjectRef>();
+  for (const project of activeCreationProjects) {
+    const key = `${project.environmentId}:${project.id}` as const;
+    creationProjectRefByKey.set(key, scopeProjectRef(project.environmentId, project.id));
+    const baseLabel = project.isScratch
+      ? gt`No project`
+      : (projectDisplayNameByKey.get(key) ?? project.title);
+    creationBaseLabelCounts.set(baseLabel, (creationBaseLabelCounts.get(baseLabel) ?? 0) + 1);
+  }
+  const creationProjectOptions = activeCreationProjects.map((project) => {
+    const key = `${project.environmentId}:${project.id}` as const;
+    const baseLabel = project.isScratch
+      ? gt`No project`
+      : (projectDisplayNameByKey.get(key) ?? project.title);
+    const envLabel = environmentLabelById.get(project.environmentId);
+    const label =
+      (creationBaseLabelCounts.get(baseLabel) ?? 0) > 1 && envLabel
+        ? `${baseLabel} · ${envLabel}`
+        : baseLabel;
+    return { key, label };
+  });
+
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
-    const scopedProjectRef = resolveScopedNewThreadProjectRef({
-      shiftKey: event?.shiftKey ?? false,
-      scopedProjectGroups:
-        hasEnvironmentFilter && scopeGroups.length === 1
-          ? scopeGroups
-          : boringSidebarEnabled
-            ? []
-            : scopedProjectGroups,
-      viewed,
-    });
+    const scopedProjectRef = event?.shiftKey ? null : scopedCreationProjectRef;
     if (scopedProjectRef) {
       if (isMobile) setOpenMobile(false);
       void handleNewThread(readNewThreadProjectRef(scopedProjectRef));
       return;
     }
-    if (event?.shiftKey || canReuseCurrentProject) {
+    if (
+      event?.shiftKey ||
+      (creationProjectOptions.length <= 1 &&
+        shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length))
+    ) {
       if (isMobile) setOpenMobile(false);
       // With no current or open project, such as when every project is archived, pick one.
       void startNewThreadFromContext({
@@ -3815,12 +3839,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const resolveForkCreationProjectRef = () => {
-    const scoped = resolveScopedNewThreadProjectRef({
-      shiftKey: false,
-      scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
-      viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
-    });
-    if (scoped) return scoped;
+    if (scopedCreationProjectRef) return scopedCreationProjectRef;
     return (
       resolveThreadActionProjectRef({
         ...newThreadContext,
@@ -3843,8 +3862,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     void handleNewThread(scopeProjectRef(scratchProject.environmentId, scratchProject.id));
   });
 
-  const handleNewMissionClick = useStableCallback((name: string) => {
-    const projectRef = resolveForkCreationProjectRef();
+  const handleNewMissionClick = useStableCallback((name: string, projectKey?: string) => {
+    const projectRef =
+      (projectKey ? creationProjectRefByKey.get(projectKey) : undefined) ??
+      resolveForkCreationProjectRef();
     if (!projectRef) return;
     if (isMobile) setOpenMobile(false);
     const group = { id: buildTypedGroupId("mission"), name };
@@ -3855,14 +3876,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
     if (isMobile) setOpenMobile(false);
+    setRaceProjectPickerEnabled(scopedCreationProjectRef === null);
     setRaceTargetProjectRef(projectRef);
   });
 
   const creationTarget = resolveForkCreationProjectRef();
+  const raceTargetProjectKey = raceTargetProjectRef
+    ? `${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`
+    : undefined;
   const raceTargetProjectName = raceTargetProjectRef
     ? (projectDisplayNameByKey.get(
         `${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`,
-      ) ?? "current project")
+      ) ??
+      (projectByKey.get(`${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`)
+        ?.isScratch
+        ? gt`No project`
+        : "current project"))
     : "current project";
   const raceTargetProviders = raceTargetProjectRef
     ? [...(providerEntriesByEnvironment.get(raceTargetProjectRef.environmentId)?.values() ?? [])]
@@ -4059,10 +4088,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           >
             <SidebarThreadHeader
               projectName={
-                creationTarget
+                scopedCreationProjectRef
                   ? projectDisplayNameByKey.get(
-                      `${creationTarget.environmentId}:${creationTarget.projectId}`,
+                      `${scopedCreationProjectRef.environmentId}:${scopedCreationProjectRef.projectId}`,
                     )
+                  : undefined
+              }
+              missionProjectOptions={scopedCreationProjectRef ? undefined : creationProjectOptions}
+              defaultMissionProjectKey={
+                creationTarget
+                  ? `${creationTarget.environmentId}:${creationTarget.projectId}`
                   : undefined
               }
               onNewThread={handleNewThreadClick}
@@ -4516,7 +4551,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             view === "projects" &&
                             (outline.section === "active" || outline.section === "pinned")
                           }
-                          onRaceModels={setRaceTargetProjectRef}
+                          onRaceModels={(ref) => {
+                            setRaceProjectPickerEnabled(false);
+                            setRaceTargetProjectRef(ref);
+                          }}
                           canEdit={canOperateThreads(outline.members)}
                           canSettle={canOperateThreads(outline.members, true)}
                           canPin={
@@ -4872,7 +4910,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         <ForkRaceModelsDialog
           open
           onOpenChange={(open) => {
-            if (!open) setRaceTargetProjectRef(null);
+            if (!open) {
+              setRaceTargetProjectRef(null);
+              setRaceProjectPickerEnabled(false);
+            }
           }}
           projectName={[
             raceTargetProjectName,
@@ -4880,6 +4921,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ]
             .filter(Boolean)
             .join(" · ")}
+          projectOptions={raceProjectPickerEnabled ? creationProjectOptions : undefined}
+          selectedProjectKey={raceTargetProjectKey}
+          onSelectProjectKey={
+            raceProjectPickerEnabled
+              ? (nextKey) => {
+                  const pickedRef = creationProjectRefByKey.get(nextKey);
+                  if (pickedRef) setRaceTargetProjectRef(pickedRef);
+                }
+              : undefined
+          }
           providers={raceTargetProviders}
           onLaunchRace={handleLaunchRace}
         />
