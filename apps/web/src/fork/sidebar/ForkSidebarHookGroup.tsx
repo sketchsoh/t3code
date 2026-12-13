@@ -18,7 +18,7 @@ import { InlineButton } from "../../components/ui/button";
 import { useSidebarMobile } from "../../components/ui/sidebar";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
-import { isThreadWorking, resolveThreadAttention, summarizeGroupDiff } from "./sidebarFork";
+import { isThreadWorking, summarizeGroupDiff } from "./sidebarFork";
 import {
   enterMissionFocus,
   partitionMissionMembers,
@@ -164,10 +164,12 @@ export function ForkSidebarHookGroup({
   groupId,
   kind,
   members,
+  onKeepMember,
 }: {
   groupId: string;
   kind: SidebarGroupKind;
   members: readonly EnvironmentThreadShell[];
+  onKeepMember?: ((member: EnvironmentThreadShell) => void) | undefined;
 }) {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -196,66 +198,37 @@ export function ForkSidebarHookGroup({
             data-fork-sidebar-hook=""
             className="flex items-center gap-2"
           >
-            {kind === "race" ? (
-              <>
-                <Link
-                  to={threadRoute}
-                  params={params}
-                  activeProps={{ "aria-current": "page" }}
-                  className={hookLinkClass}
-                  onClick={onOpenThread}
-                >
-                  <ChildProviderIcon child={member} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {formatModelSlugName(member.modelSelection.model)}
-                    <span className="sr-only">: {member.title}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
-                    <ChildStatus child={member} />
-                    <RaceElapsed member={member} />
-                    <ForkSidebarHookDiff diff={summarizeGroupDiff([member])} />
-                  </span>
-                </Link>
-                {members.length > 1 && (
-                  <InlineButton
-                    tone="muted"
-                    touchTarget="padded"
-                    aria-label={`Keep ${member.title}`}
-                    onClick={() => {
-                      prepareThreadNavigation();
-                      void navigate({ to: threadRoute, params });
-                    }}
-                  >
-                    Keep
-                  </InlineButton>
-                )}
-              </>
-            ) : (
-              <Link
-                to={threadRoute}
-                params={params}
-                activeProps={{ "aria-current": "page" }}
-                className={hookLinkClass}
-                onClick={onOpenThread}
+            <Link
+              to={threadRoute}
+              params={params}
+              activeProps={{ "aria-current": "page" }}
+              className={hookLinkClass}
+              onClick={onOpenThread}
+            >
+              <ChildProviderIcon child={member} />
+              <span className="min-w-0 flex-1 truncate">
+                {formatModelSlugName(member.modelSelection.model)}
+                <span className="sr-only">: {member.title}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
+                <ChildStatus child={member} />
+                <RaceElapsed member={member} />
+                <ForkSidebarHookDiff diff={summarizeGroupDiff([member])} />
+              </span>
+            </Link>
+            {members.length > 1 && (
+              <InlineButton
+                tone="muted"
+                touchTarget="padded"
+                aria-label={`Keep ${member.title}`}
+                onClick={() => {
+                  onKeepMember?.(member);
+                  prepareThreadNavigation();
+                  void navigate({ to: threadRoute, params });
+                }}
               >
-                <span className="min-w-0 flex-1 truncate">{member.title}</span>
-                {resolveThreadAttention(member) !== null ? (
-                  <>
-                    <span className="shrink-0 text-2xs text-warning-foreground">Needs you</span>
-                    <span className="shrink-0 font-medium group-hover/hook-link:underline">
-                      Review
-                    </span>
-                  </>
-                ) : (
-                  <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
-                    <span aria-hidden="true" className="flex items-center gap-0.5 text-info">
-                      <span className="size-1 rounded-full bg-current" />
-                      <span className="size-1 rounded-full bg-current" />
-                    </span>
-                    Running
-                  </span>
-                )}
-              </Link>
+                Keep
+              </InlineButton>
             )}
           </li>
         );

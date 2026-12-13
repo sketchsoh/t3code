@@ -1,17 +1,16 @@
-[data-fork-sidebar-thread-group] {
+[data-fork-sidebar-thread-group],
+[data-fork-child-tree] {
   --fork-hook-inset: var(--sidebar-row-content-inset, 10px);
   --fork-hook-icon-width: 20px;
   --fork-hook-axis: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) / 2 - 0.5px);
 }
 
 [data-fork-child-tree] {
-  --fork-hook-inset: var(--sidebar-row-content-inset, 10px);
-  --fork-hook-icon-width: 14px;
-  --fork-hook-axis: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) / 2 - 0.5px);
+  --fork-child-rail: color-mix(in srgb, currentColor 32%, transparent);
 }
 
 [data-fork-child-tree] > [data-fork-sidebar-hook] {
-  padding-inline-start: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) + 6px);
+  padding-inline-start: calc(var(--fork-hook-inset) + var(--fork-hook-icon-width) + 1px);
 }
 
 [data-fork-sidebar-hook] {
@@ -30,15 +29,15 @@
 
 [data-fork-sidebar-hook]::before {
   inset-block: 0;
-  border-inline-start: 1px solid var(--contrast-sidebar-border);
+  border-inline-start: 1px solid var(--fork-child-rail, var(--contrast-sidebar-border));
 }
 
 [data-fork-sidebar-hook]::after {
   inset-block-end: 50%;
   inline-size: calc(var(--spacing) * 3);
   block-size: var(--fork-hook-curve);
-  border-inline-start: 1px solid var(--contrast-sidebar-border);
-  border-block-end: 1px solid var(--contrast-sidebar-border);
+  border-inline-start: 1px solid var(--fork-child-rail, var(--contrast-sidebar-border));
+  border-block-end: 1px solid var(--fork-child-rail, var(--contrast-sidebar-border));
   border-end-start-radius: var(--fork-hook-curve);
 }
 
@@ -49,6 +48,7 @@
 @media (prefers-reduced-motion: reduce) {
   [data-fork-sidebar-thread-group],
   [data-fork-sidebar-thread-group] button {
-    transition: none !important;
+    transition-duration: 0ms;
+    animation-duration: 0ms;
   }
 }

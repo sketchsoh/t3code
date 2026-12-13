@@ -8,7 +8,8 @@ function scrollTarget(path: EventTarget[], axis: Axis) {
     const vertical = axis === "y";
     if (vertical ? node.scrollHeight <= node.clientHeight : node.scrollWidth <= node.clientWidth)
       continue;
-    const style = getComputedStyle(node);
+    const style = node.ownerDocument.defaultView?.getComputedStyle(node);
+    if (!style) continue;
     const overflow = vertical ? style.overflowY : style.overflowX;
     if (
       overflow === "auto" ||
@@ -96,6 +97,7 @@ function scrollPane(node: Element, axis: Axis) {
     if (!node.isConnected) return false;
     // Virtual panes can consume the wheel themselves. The timeline also uses it to release follow.
     const wheel = new WheelEvent("wheel", {
+      bubbles: true,
       cancelable: true,
       deltaY: axis === "y" ? pixels : 0,
       deltaX: axis === "x" ? pixels : 0,
@@ -115,7 +117,9 @@ export function installMiddleScroll(view: Window) {
       path.some(
         (node) =>
           isElementOfAnyWindow(node) &&
-          node.matches('a[href], [role="link"], input, select, [role="tab"]'),
+          node.matches(
+            'a[href], [role="link"], input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="tab"]',
+          ),
       )
     )
       return;

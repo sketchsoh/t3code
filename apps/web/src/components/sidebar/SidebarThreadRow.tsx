@@ -1,9 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { formatModelSlugName } from "@t3tools/shared/model";
-import { threadKey as entityThreadKey } from "@t3tools/client-runtime/state/entities";
-import { forkChildThreadRefsAtom } from "../../fork/sidebar/forkChildThreads";
 import { isDefaultGitBranch } from "../../fork/sidebar/sidebarMissionState";
-import { resolveEnvHue, resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
+import { resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
 import { ForkChildTreeToggle, ForkSidebarChildTree } from "../../fork/sidebar/ForkSidebarChildTree";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -107,7 +105,6 @@ import {
 } from "@t3tools/client-runtime/state/captain";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import * as Atom from "effect/reactivity/Atom";
-import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -646,7 +643,7 @@ type SortableThreadRowBag = Pick<
 
 export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
 export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
-export const SIDEBAR_ACTIVE_ROW_CLASS_NAME = "bg-black/[0.06] dark:bg-white/[0.09]";
+export const SIDEBAR_ACTIVE_ROW_CLASS_NAME = "bg-sidebar-row-active";
 
 /** A card's height in rem, from the lines it shows; summed in px at the 16px default. */
 function sidebarCardHeightRem(input: {
@@ -1046,14 +1043,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const layout = isCaptainCard ? CAPTAIN_CARD_LAYOUT : props.layout;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
-  const hasChildren = useAtomValue(forkChildThreadRefsAtom(entityThreadKey(threadRef))).length > 0;
   const forkAttention = resolveThreadAttention(thread);
-  const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
   const usesDefaultLayout = useClientSettings(
     (settings) => Object.keys(settings.sidebarRowLayout).length === 0,
   );
-  void localEnvironmentId;
-  const forkEnvHue = resolveEnvHue(props.environmentLabel);
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const canTriageThread = !useEnvironmentScopeDenied(
     thread.environmentId,
@@ -1855,7 +1848,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return hasChildren ? <ForkChildTreeToggle parentRef={threadRef} /> : subagentsBadge;
+        return <ForkChildTreeToggle parentRef={threadRef} fallback={subagentsBadge} />;
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -2130,6 +2123,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
+    const indentRow = props.dragInGroup ?? inFolder;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -2164,6 +2158,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.followsGroupDrag && "z-20 bg-sidebar",
           props.nestedGroup && "ps-6",
           inFolder && "relative",
+          indentRow && "[&>[data-fork-child-tree]]:ms-7.5",
         )}
       >
         {props.nestedGroup && props.continueProject && (
@@ -2201,8 +2196,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               role="button"
               tabIndex={0}
               data-sidebar-row={threadKey}
-              data-attention={forkAttention ?? undefined}
-              data-env-hue={forkEnvHue}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
@@ -2221,7 +2214,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                (props.dragInGroup ?? inFolder) && "ms-7.5 w-auto",
+                indentRow && "ms-7.5 w-auto",
               )}
               onClick={handleClick}
               onFocusCapture={prepareSnooze}
@@ -2363,8 +2356,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             role="button"
             tabIndex={0}
             data-sidebar-row={threadKey}
-            data-attention={forkAttention ?? undefined}
-            data-env-hue={forkEnvHue}
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}

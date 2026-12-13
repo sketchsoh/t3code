@@ -33,12 +33,14 @@ export interface PreviewMiniPlayerState {
   readonly source: PreviewMiniPlayerSource;
   readonly position: PreviewMiniPlayerPosition | null;
   readonly width: number | null;
+  readonly minimized?: boolean;
 }
 
 interface PreviewMiniPlayerStoreState {
   readonly byThreadKey: Record<string, PreviewMiniPlayerState>;
   readonly open: (ref: ScopedThreadRef, source: PreviewMiniPlayerSource) => void;
   readonly close: (ref: ScopedThreadRef) => void;
+  readonly setMinimized: (ref: ScopedThreadRef, minimized: boolean) => void;
   /** `sourceKey` guards against a drag that outlives the source it started on. */
   readonly move: (
     ref: ScopedThreadRef,
@@ -89,7 +91,13 @@ export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((
         current &&
         previewMiniPlayerSourceKey(current.source) === previewMiniPlayerSourceKey(source)
       ) {
-        return state;
+        if (!current.minimized) return state;
+        return {
+          byThreadKey: {
+            ...state.byThreadKey,
+            [threadKey]: { ...current, minimized: false },
+          },
+        };
       }
       return {
         byThreadKey: {
@@ -98,6 +106,7 @@ export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((
             source,
             position: current?.position ?? null,
             width: current?.width ?? null,
+            minimized: false,
           },
         },
       };
@@ -108,6 +117,18 @@ export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((
       if (!(threadKey in state.byThreadKey)) return state;
       const { [threadKey]: _closed, ...byThreadKey } = state.byThreadKey;
       return { byThreadKey };
+    }),
+  setMinimized: (ref, minimized) =>
+    set((state) => {
+      const threadKey = scopedThreadKey(ref);
+      const current = state.byThreadKey[threadKey];
+      if (!current || Boolean(current.minimized) === minimized) return state;
+      return {
+        byThreadKey: {
+          ...state.byThreadKey,
+          [threadKey]: { ...current, minimized },
+        },
+      };
     }),
   move: (ref, sourceKey, position) =>
     set((state) => {

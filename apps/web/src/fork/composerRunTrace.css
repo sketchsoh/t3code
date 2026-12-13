@@ -1,41 +1,59 @@
 /* fork: the running-turn light that loops the composer border. */
 [data-fork-run-trace] {
   position: absolute;
-  overflow: visible;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
   pointer-events: none;
   z-index: 30;
+  overflow: hidden;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 
-[data-fork-run-trace] rect {
-  fill: none;
-  stroke: color-mix(in oklab, #61afef var(--fork-trace-mix), #c678dd);
-  stroke-width: 1.5px;
-  stroke-opacity: 0.16;
-  stroke-linecap: round;
-  stroke-dasharray: var(--fork-trace-length)
-    calc(var(--fork-trace-perimeter) - var(--fork-trace-length));
-  animation: fork-run-trace 4.8s linear infinite;
+[data-fork-run-trace-comet] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 170px;
+  height: 24px;
+  offset-path: border-box;
+  offset-rotate: auto;
+  offset-anchor: center;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklab, #c678dd 48%, transparent) 38%,
+    #61afef 84%,
+    #d8eeff 97%,
+    transparent 100%
+  );
+  animation: fork-run-trace-orbit 4.8s linear infinite;
+  animation-play-state: var(--visible-animation-state, running);
+  will-change: offset-distance;
 }
 
-[data-fork-run-trace] rect[data-fork-run-trace-head] {
-  stroke: #b8dcfa;
-  stroke-width: 2px;
-  stroke-opacity: 1;
-  filter: drop-shadow(0 0 3px #61afef);
-}
-
-/* The dash period equals the perimeter, so the loop's end and start are the same frame. */
-@keyframes fork-run-trace {
+@keyframes fork-run-trace-orbit {
   from {
-    stroke-dashoffset: var(--fork-trace-length);
+    offset-distance: 0%;
   }
   to {
-    stroke-dashoffset: calc(var(--fork-trace-length) - var(--fork-trace-perimeter));
+    offset-distance: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-fork-run-trace] {
+  [data-fork-run-trace-comet] {
     display: none;
+  }
+
+  [data-fork-run-trace] {
+    background: color-mix(in oklab, #61afef 35%, transparent);
   }
 }

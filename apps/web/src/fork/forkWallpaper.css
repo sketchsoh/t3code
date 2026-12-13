@@ -1,0 +1,112 @@
+@layer components {
+  html[data-fork-wallpaper] [data-slot="sidebar-wrapper"] {
+    background: var(--background);
+    isolation: isolate;
+  }
+
+  html[data-fork-wallpaper] [data-slot="sidebar-wrapper"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -2;
+    background-image: var(--fork-wall, var(--theme-background-image));
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
+    contain: strict;
+  }
+
+  html[data-fork-wallpaper] [data-slot="sidebar-wrapper"]::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background: radial-gradient(
+      ellipse 90% 80% at 50% 45%,
+      rgb(12 15 21 / 0.04),
+      rgb(12 15 21 / 0.22) 100%
+    );
+    contain: strict;
+  }
+
+  html[data-fork-wallpaper]
+    :is(
+      [data-slot="sidebar-inset"],
+      [data-slot="sidebar-inset"] > div,
+      [data-chat-canvas],
+      [data-chat-canvas] [data-timeline-loading]
+    ) {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+  }
+
+  html[data-fork-wallpaper] [data-slot="sidebar-inset"]:has(.messages-timeline-scroll) {
+    background: linear-gradient(
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 100%), transparent),
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 100%), transparent)
+        calc(100% - 320px),
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 87.5%), transparent)
+        calc(100% - 260px),
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 72.5%), transparent)
+        calc(100% - 200px),
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 52.5%), transparent)
+        calc(100% - 140px),
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 37.5%), transparent)
+        calc(100% - 80px),
+      color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 31%), transparent)
+    );
+  }
+
+  html[data-fork-wallpaper] [data-chat-canvas]:has(.messages-timeline-scroll) {
+    background: transparent;
+  }
+
+  html[data-fork-wallpaper] [data-chat-column]:has(.messages-timeline-scroll) [data-chat-header],
+  html[data-fork-wallpaper][data-fork-rail-active="true"] [data-chat-header],
+  html[data-fork-wallpaper][data-fork-rail-active="true"]
+    [data-chat-column]:has(.messages-timeline-scroll)
+    [data-chat-header] {
+    background: transparent;
+  }
+
+  html[data-fork-wallpaper] [data-workspace-area="panel"] {
+    contain: layout style;
+    background: transparent;
+    border-inline-start: 1px solid
+      var(--gline, color-mix(in srgb, var(--foreground) 12%, transparent));
+    box-shadow: none;
+  }
+
+  html[data-fork-wallpaper] [data-workspace-area="pull-requests"],
+  html[data-fork-wallpaper] [class~="@container/issue-list"],
+  html[data-fork-wallpaper]
+    [data-workspace-area="workflows"]
+    > div
+    > div:has(> header > nav[aria-label="Workflows breadcrumb"]),
+  html[data-fork-wallpaper]
+    [data-slot="sidebar-inset"]
+    > div:has(> header > nav[aria-label="Workflows breadcrumb"]) {
+    background: color-mix(
+      in srgb,
+      var(--background) calc(var(--fork-veil-a, 0.8) * 100%),
+      transparent
+    );
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  html[data-fork-wallpaper] [data-workspace-area="panel"] :is(.bg-background, .bg-card),
+  html[data-fork-wallpaper]
+    [data-side-chat-pane]
+    :is(.bg-background, .bg-card, [data-chat-header], [data-chat-canvas]),
+  html[data-fork-wallpaper] [data-workspace-area="pull-requests"] header,
+  html[data-fork-wallpaper]
+    [class~="@container/issue-list"]
+    :is([class~="bg-background"], [class~="bg-card"], header) {
+    background-color: transparent;
+    background-image: none;
+  }
+}

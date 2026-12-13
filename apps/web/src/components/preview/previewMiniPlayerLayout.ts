@@ -12,6 +12,7 @@ import type { DeviceScreenSize } from "@t3tools/client-runtime/device/stream";
 
 export const PREVIEW_MINI_PLAYER_EDGE_GAP = 12;
 export const PREVIEW_MINI_PLAYER_CORNER_RADIUS = 12;
+export const PREVIEW_MINI_PLAYER_HEADER_HEIGHT = 26;
 // The mini-player shell straddles this webview at 47 and 49: above --z-sheet, under dialogs (50).
 export const PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX = 48;
 const PREVIEW_MINI_PLAYER_DEFAULT_BOX = { width: 320, height: 320 } as const;
@@ -126,12 +127,13 @@ function fitPreviewMiniPlayerWidth(
   max: PreviewMiniPlayerSize,
   minimumWidth = minimumPreviewMiniPlayerWidth(source),
 ): PreviewMiniPlayerSize {
+  const surfaceHeight = Math.max(1, max.height - PREVIEW_MINI_PLAYER_HEADER_HEIGHT);
   const barHeight = source.barHeight ?? 0;
   // Short of height, the bar narrows the player only while its controls still fit. Below that the
   // picture gives up height instead, with space beside it.
   const maxWidthForHeight = Math.max(
-    widthForPictureHeight(max.height - barHeight, source),
-    Math.min(widthForPictureHeight(max.height, source), PREVIEW_MINI_PLAYER_MIN_SIZE.width),
+    widthForPictureHeight(surfaceHeight - barHeight, source),
+    Math.min(widthForPictureHeight(surfaceHeight, source), PREVIEW_MINI_PLAYER_MIN_SIZE.width),
   );
   const width = Math.min(
     Math.max(desiredWidth, minimumWidth),
@@ -141,7 +143,7 @@ function fitPreviewMiniPlayerWidth(
   const pictureHeight = (width * source.height) / source.width;
   return {
     width: Math.round(width),
-    height: Math.round(Math.min(pictureHeight + barHeight, Math.max(pictureHeight, max.height))),
+    height: PREVIEW_MINI_PLAYER_HEADER_HEIGHT + Math.round(Math.min(pictureHeight + barHeight, Math.max(pictureHeight, surfaceHeight))),
   };
 }
 
@@ -285,7 +287,7 @@ export function resolvePreviewMiniPlayerFrame(input: {
   if (width !== null || !overlapsObstacle(frame, size, container, obstacles)) return frame;
   // A stored width keeps its size on purpose.
   const area = availableArea(container, obstacles, spanOf(frame.x, size.width));
-  return area.height < PREVIEW_MINI_PLAYER_MIN_SIZE.height
+  return area.height < PREVIEW_MINI_PLAYER_MIN_SIZE.height + PREVIEW_MINI_PLAYER_HEADER_HEIGHT
     ? frame
     : place(fitPreviewMiniPlayerWidth(size.width, source, area));
 }
@@ -328,10 +330,11 @@ export function resizePreviewMiniPlayer(input: {
         : floor - ceiling - PREVIEW_MINI_PLAYER_EDGE_GAP * 2,
   };
   const desiredWidth = start.width + (east ? delta.x : west ? -delta.x : 0);
+  const startSurfaceHeight = Math.max(1, start.height - PREVIEW_MINI_PLAYER_HEADER_HEIGHT);
   // The second width is that of a frame too short to hold the whole picture above its bar.
   const startHeightWidth = Math.max(
-    widthForPictureHeight(start.height - (source.barHeight ?? 0), source),
-    Math.min(start.width, widthForPictureHeight(start.height, source)),
+    widthForPictureHeight(startSurfaceHeight - (source.barHeight ?? 0), source),
+    Math.min(start.width, widthForPictureHeight(startSurfaceHeight, source)),
   );
   const desiredHeightWidth =
     startHeightWidth + widthForPictureHeight(south ? delta.y : north ? -delta.y : 0, source);

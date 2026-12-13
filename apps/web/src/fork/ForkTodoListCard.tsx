@@ -94,10 +94,12 @@ export function ForkTodoListCard({
       </div>
 
       <div
+        aria-hidden={!open}
         className="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
         style={{
           gridTemplateRows: open ? "1fr" : "0fr",
           opacity: open ? 1 : 0,
+          visibility: open ? "visible" : "hidden",
         }}
       >
         <div className="min-h-0 overflow-hidden">
@@ -111,13 +113,13 @@ export function ForkTodoListCard({
                 pinned ? "flex max-h-44 flex-col gap-1 overflow-y-auto" : "flex flex-col gap-1"
               }
             >
-              {steps.map((step) => {
+              {steps.map((step, idx) => {
                 const isDone = step.status === "completed";
                 const isRunning = step.status === "running" || step.status === "in_progress";
                 const state = isDone ? "completed" : isRunning ? "running" : "pending";
                 return (
                   <li
-                    key={step.id ?? step.text}
+                    key={step.id ?? `${idx}-${step.text}`}
                     data-fork-todo-step={state}
                     className="flex items-start gap-2 rounded-md px-2 py-1.5 transition-colors"
                   >
@@ -127,7 +129,7 @@ export function ForkTodoListCard({
                       ) : isRunning ? (
                         <LoaderCircleIcon
                           data-fork-todo-icon="running"
-                          className="size-3.5 animate-spin"
+                          className="size-3.5 animate-spin motion-reduce:animate-none"
                         />
                       ) : step.status === "skipped" ? (
                         <CircleDashedIcon data-fork-todo-icon="pending" className="size-3.5" />

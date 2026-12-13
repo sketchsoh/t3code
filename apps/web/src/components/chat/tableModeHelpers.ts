@@ -162,6 +162,8 @@ export function resolveHeatScale(model: TableModel): HeatScale {
   return { domains, legend };
 }
 
+const HEAT_BOUND_FORMATTER = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
 export function formatHeatBound(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+  return HEAT_BOUND_FORMATTER.format(value);
 }
