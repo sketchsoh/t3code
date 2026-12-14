@@ -10705,9 +10705,7 @@
   "0424f7ef1bbd30f8": "Gränser",
   "4dd4656ecbf1e048": "Konfigurera",
   "f70dcd91536eb023": "Kontextfönster",
-  "000eb0d8ff801e9b": "Kontext",
   "0f31682a17c49180": [["used"], " % använt"],
-  "dd447f5d45485234": [["usedTokens"], " token använda"],
   "a082cfba804653ff": ["Kontext: ", ["used"], " % använt"],
   "c881c77ced4aa81e": ["Kontext: ", ["usedTokens"], " token använda"],
   "e284d76bb8a2f715": [["used"], " av ", ["max"], " token"],
@@ -20632,9 +20630,7 @@
   "c8d5543577ecec87": "Återställ instruktioner för trådtitlar till standard",
   "4a1a459e284d0d3e": "Håll titlarna till några ord. Börja med huvudämnet.",
   "66029954dc3532cb": "MCP-servrar",
-  "1ed037385c0ab77b": "Det här projektets servrar",
-  "c05d6d0dace18dc4": "Bara agenter som arbetar i det här projektet får dem.",
-  "a9a28873cfcc18bd": "De här servrarna gäller hela miljön. Välj Alla projekt för att ändra dem.",
+  "c5f83d20a9dc96d6": "MCP-servrar gäller hela miljön. Välj Alla projekt för att ändra dem.",
   "87fb3f6be3f8e816": ["Återkalla godkännandet för ", ["tool"]],
   "f0636125267e255b": ["Kunde inte logga ut från ", ["server"]],
   "7f29049c25857579": ["Utloggad från ", ["server"]],
@@ -20671,10 +20667,8 @@
   "56f2dbd498ad43c7": "Kunde inte nå den för att kontrollera inloggning.",
   "6e26e63dc5feafca": "Använder rubriker",
   "f32721eb9465ffc3": "Använder rubrikerna som anges här. Alla agenter får den.",
-  "2c61b7165fa9c4bb": "Använder rubrikerna som anges här. Alla agenter i det här projektet får den.",
   "599789f783e8fee1": "Ingen inloggning",
   "9eac33b5dfe37339": "Behöver ingen inloggning. Alla agenter får den.",
-  "c81395b5770debd2": "Behöver ingen inloggning. Alla agenter i det här projektet får den.",
   "df44fd2648fe2216": "Körs på den här datorn; agenter startar den själva.",
   "9707bea3eb79cb1a": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit.",
   "87f474254f5564fe": "Avstängd i inställningarna.",
@@ -20801,7 +20795,6 @@
   "635dac88b4f0e978": ["Avbryt nedladdningen av ", ["name"]],
   "0387aace40c65bee": ["Sluta använda din ", ["name"], "-fil; filen ligger kvar på disken"],
   "d810ec7c6078968a": ["Ta bort ", ["name"]],
-  "929573e3cfc82ae9": "Endast en modell kan laddas ned eller ändras åt gången. Vänta tills den pågående åtgärden är klar och försök igen.",
   "07eef13e9bd59a25": "Lägg till ord, avgränsade med kommatecken",
   "79bd76f73cb78738": ["Lägg till ett ord eller en fras i ", ["label"]],
   "77c7740b0f77268b": ["Alias för ", ["term"]],
@@ -21440,14 +21433,10 @@
   "1a6b9a352e22522d": "Väck grupp",
   "4f6d4b853f5e7adc": "Pausa grupp",
   "67f766e89d72d0c8": "Dela upp gruppen",
-  "fff4e0dabbb7668d": "Ny tråd i gruppen",
   "3054a3b9fe618eeb": ["I gruppen ", ["name"]],
-  "689aaab6a2ebc383": ["Ny tråd (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Senaste sökningar",
   "864ca44018ff0359": "Rensa sökhistorik",
   "fb3e47fd490abb12": "Rensa trådsökningen",
-  "dc86c8aff6df73a3": ["Ny tråd i aktuellt projekt: Shift+klick (", ["shortcut"], ")"],
-  "632c589328065f7f": "Ny tråd i aktuellt projekt: Shift+klick",
   "0470729a34dd357e": [
     "Använder ",
     ["usage"],
@@ -21525,8 +21514,6 @@
   "b0b811c800c8af57": "Lossa tråd",
   "4851fe12e61ec84b": "Stäng aviseringen Väckt",
   "4fca00950ff1db87": "Genererar om titeln",
-  "467c8192b9726ba6": "Markera tråden som ej klar",
-  "9e8470dfcf1004d6": "Markera tråden som klar",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -22053,7 +22040,7 @@
   "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Kvar",
   "d842db45f35ec58e": "Återställs",
-  "e686e0ac1986b577": "Jämn takt",
+  "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": [["timeLeft"], " % kvar vid det här laget"],
   "1c882890d60a10ff": "Återställer",
   "978ddc74c8ebe025": ["+", ["percent"], " % av poolen"],
@@ -23613,5 +23600,132 @@
   "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
   "1c62629150f90c20": "Alla repon som ägaren har",
   "d474542c17ada902": "Lägg till åsidosättning",
-  "8077d6efcae6cf94": "Läser in ärenden"
+  "8077d6efcae6cf94": "Läser in ärenden",
+  "ce1c91994281ac47": "Table",
+  "801c93fc9ebe3009": "Spara en instruktion och fäst den under skrivfältet.",
+  "59841a3900eb9fe1": "JSON",
+  "06f99e4e3d9cf026": "Oavslutad tråd",
+  "a9555ba3872db196": "Nytt uppdrag",
+  "f23c8db8429365b6": "Sparade instruktioner",
+  "a257424c14cbf8f3": "Resize thread details rail",
+  "04a458f56981d61e": "Jämför modeller",
+  "f1e1dc74eb233c16": "Planera",
+  "55512a91b0e3beab": "Förklara kod",
+  "89e6c716172d55c8": "Spara och fäst",
+  "c94580ffab8b01db": "Table source",
+  "c88e416e195a76ea": "Undersök",
+  "79555c9e0db68774": "No projects found.",
+  "8566079a9b29c819": "Remaining",
+  "dd2a8eb78ed4db73": "Filter table rows",
+  "c61f219027f06384": "Åtgärda misslyckade kontroller",
+  "a5e1e47e66d26397": "Skapa mall",
+  "5972f0e9c46a7acb": "Stad",
+  "3dd57f2fd3d6ff47": "Restore floating preview",
+  "7ced64907ccbf028": "Liveväder saknas. Din valda vy visas.",
+  "0ead6a40c758e45f": "Förslag för dig",
+  "b3f11f03195b5d6b": "Weekly",
+  "59239d2c27bace2a": "Ange ett namn och en instruktion.",
+  "058f5faeacc18cb8": "Inga städer hittades.",
+  "b6e0d1e02fafeb57": "Välj ett annat namn på genvägen.",
+  "fa04092959942443": "Väder saknas. Välj en vy manuellt.",
+  "8db8213c87158855": "Resets in",
+  "32f47ed89434ad8f": "Design",
+  "54c9a1400f84cf92": "Command Code · Magpie",
+  "04fa596d5c7181e2": "Alla instruktioner och fästa genvägar",
+  "1ec130a298028d90": "Snö",
+  "f4759c2fc6c832b3": "Molnigt",
+  "06d824749013e56a": "New thread in group",
+  "ccdd68ae7b56cf13": [
+    [
+      "matched"
+    ],
+    " of ",
+    [
+      "total"
+    ]
+  ],
+  "23010467b6ed0fb1": [
+    "Remove ",
+    [
+      "title"
+    ]
+  ],
+  "054a649fbda92c16": "Förklara koden steg för steg…",
+  "b29f123c54cebb95": "CSV",
+  "3ec5fb24a1d31358": "Klart",
+  "620a514ea663b7b4": "Active provider",
+  "260f1ef4eb1ead6f": "Tillfällig tråd",
+  "201d23b39a70d0df": "Återuppta",
+  "b705b91bd96bec88": "Genvägens namn",
+  "9efb535c625ac663": "Stäng av liveväder",
+  "60a67cd2302072ed": "Restore floating preview",
+  "2e049bb5d03606fa": "Minimize floating preview",
+  "d492043e89dc14ac": "Väder",
+  "d026e4c5624bd14c": [
+    "Pin ",
+    [
+      "title"
+    ]
+  ],
+  "ce7dbebcc00bdbdf": "Filtered projects",
+  "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
+  "82b337d1d19285d0": "Minimize floating preview",
+  "860dc9689c5bce0d": "Copy as JSON",
+  "dce9c1a0caea6ba4": "aktuellt projekt",
+  "c58fdc688a7a8b13": "Ångra infogning",
+  "1667ae45bc4c002c": "Regn",
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "shown"
+          ],
+          " thread with a pull request"
+        ],
+        "other": [
+          [
+            "shown"
+          ],
+          " threads with a pull request"
+        ]
+      }
+    ]
+  ],
+  "385cb09bcc58db71": "No pinned threads",
+  "3b4b7b3a42fdd919": [
+    "Unpin ",
+    [
+      "title"
+    ]
+  ],
+  "33f6d9f0600c2eb5": "Välj en instruktion att infoga. Fäst dina favoriter under skrivfältet.",
+  "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
+  "39c08793b965bc17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " unchanged row"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " unchanged rows"
+        ]
+      }
+    ]
+  ],
+  "a0bb99f1ccf944fd": "column best",
+  "80eea8bf570080ab": "Granska",
+  "c7544b1b91c150cf": "Used",
+  "4f46e7ff1e98cfd0": "Senaste trådar",
+  "8b91914f78c56c40": "Markdown"
 }

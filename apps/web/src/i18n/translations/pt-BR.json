@@ -10780,9 +10780,7 @@
   "0424f7ef1bbd30f8": "Limites",
   "4dd4656ecbf1e048": "Configurar",
   "f70dcd91536eb023": "Janela de contexto",
-  "000eb0d8ff801e9b": "Contexto",
   "0f31682a17c49180": [["used"], "% usado"],
-  "dd447f5d45485234": [["usedTokens"], " tokens usados"],
   "a082cfba804653ff": ["Contexto: ", ["used"], "% usado"],
   "c881c77ced4aa81e": ["Contexto: ", ["usedTokens"], " tokens usados"],
   "e284d76bb8a2f715": [["used"], " de ", ["max"], " tokens"],
@@ -20761,9 +20759,7 @@
   "c8d5543577ecec87": "Redefinir as instruções de título da thread para o padrão",
   "4a1a459e284d0d3e": "Mantenha os títulos com poucas palavras. Comece pelo assunto principal.",
   "66029954dc3532cb": "Servidores MCP",
-  "1ed037385c0ab77b": "Servidores deste projeto",
-  "c05d6d0dace18dc4": "Só os agentes que trabalham neste projeto os recebem.",
-  "a9a28873cfcc18bd": "Estes servidores se aplicam a todo o ambiente. Selecione Todos os projetos para alterá-los.",
+  "c5f83d20a9dc96d6": "Servidores MCP se aplicam a todo o ambiente. Selecione Todos os projetos para alterá-los.",
   "87fb3f6be3f8e816": ["Revogar a aprovação de ", ["tool"]],
   "f0636125267e255b": ["Não foi possível sair de ", ["server"]],
   "7f29049c25857579": ["Você saiu de ", ["server"]],
@@ -20800,10 +20796,8 @@
   "56f2dbd498ad43c7": "Não foi possível acessá-lo para verificar se pede login.",
   "6e26e63dc5feafca": "Usa cabeçalhos",
   "f32721eb9465ffc3": "Usa os cabeçalhos definidos aqui. Todo agente o recebe.",
-  "2c61b7165fa9c4bb": "Usa os cabeçalhos definidos aqui. Todo agente deste projeto o recebe.",
   "599789f783e8fee1": "Sem login",
   "9eac33b5dfe37339": "Não precisa de login. Todo agente o recebe.",
-  "c81395b5770debd2": "Não precisa de login. Todo agente deste projeto o recebe.",
   "df44fd2648fe2216": "Roda nesta máquina; os agentes o iniciam por conta própria.",
   "9707bea3eb79cb1a": "HTTP sem criptografia para outra máquina; o T3 Code não envia login para ele.",
   "87f474254f5564fe": "Desativado nas configurações.",
@@ -20930,7 +20924,6 @@
   "635dac88b4f0e978": ["Cancelar o download de ", ["name"]],
   "0387aace40c65bee": ["Parar de usar seu arquivo ", ["name"], "; o arquivo continua no disco"],
   "d810ec7c6078968a": ["Excluir ", ["name"]],
-  "929573e3cfc82ae9": "Só é possível baixar ou alterar um modelo por vez. Aguarde a conclusão do atual e tente novamente.",
   "07eef13e9bd59a25": "Adicione palavras separadas por vírgulas",
   "79bd76f73cb78738": ["Adicionar uma palavra ou frase ao ", ["label"]],
   "77c7740b0f77268b": ["Alias de ", ["term"]],
@@ -21577,14 +21570,10 @@
   "1a6b9a352e22522d": "Reativar grupo",
   "4f6d4b853f5e7adc": "Adiar grupo",
   "67f766e89d72d0c8": "Desagrupar threads",
-  "fff4e0dabbb7668d": "Nova thread no grupo",
   "3054a3b9fe618eeb": ["No grupo ", ["name"]],
-  "689aaab6a2ebc383": ["Nova thread (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Pesquisas recentes",
   "864ca44018ff0359": "Limpar histórico de pesquisa",
   "fb3e47fd490abb12": "Limpar pesquisa de threads",
-  "dc86c8aff6df73a3": ["Nova thread no projeto atual: Shift+clique (", ["shortcut"], ")"],
-  "632c589328065f7f": "Nova thread no projeto atual: Shift+clique",
   "0470729a34dd357e": [
     "Usando ",
     ["usage"],
@@ -21662,8 +21651,6 @@
   "b0b811c800c8af57": "Desafixar thread",
   "4851fe12e61ec84b": "Dispensar notificação de despertar",
   "4fca00950ff1db87": "Regenerando título",
-  "467c8192b9726ba6": "Reabrir thread",
-  "9e8470dfcf1004d6": "Concluir thread",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -22197,7 +22184,7 @@
   "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Restante",
   "d842db45f35ec58e": "Redefine",
-  "e686e0ac1986b577": "Ritmo uniforme",
+  "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": [["timeLeft"], "% restante até agora"],
   "1c882890d60a10ff": "Restaura",
   "978ddc74c8ebe025": ["+", ["percent"], "% do total"],
@@ -23789,5 +23776,132 @@
   "4b0d04596075e4c8": "Todos os repositórios usam a conta padrão. Adicione uma substituição para usar outro login em um proprietário ou repositório.",
   "1c62629150f90c20": "Todos os repositórios deste proprietário",
   "d474542c17ada902": "Adicionar substituição",
-  "8077d6efcae6cf94": "Carregando issues"
+  "8077d6efcae6cf94": "Carregando issues",
+  "ce1c91994281ac47": "Table",
+  "801c93fc9ebe3009": "Salve um prompt e fixe-o abaixo do editor.",
+  "59841a3900eb9fe1": "JSON",
+  "06f99e4e3d9cf026": "Conversa inacabada",
+  "a9555ba3872db196": "Nova missão",
+  "f23c8db8429365b6": "Prompts salvos",
+  "a257424c14cbf8f3": "Resize thread details rail",
+  "04a458f56981d61e": "Comparar modelos",
+  "f1e1dc74eb233c16": "Planejar",
+  "55512a91b0e3beab": "Explicar código",
+  "89e6c716172d55c8": "Salvar e fixar",
+  "c94580ffab8b01db": "Table source",
+  "c88e416e195a76ea": "Pesquisar",
+  "79555c9e0db68774": "No projects found.",
+  "8566079a9b29c819": "Remaining",
+  "dd2a8eb78ed4db73": "Filter table rows",
+  "c61f219027f06384": "Corrigir verificações com falha",
+  "a5e1e47e66d26397": "Criar modelo",
+  "5972f0e9c46a7acb": "Cidade",
+  "3dd57f2fd3d6ff47": "Restore floating preview",
+  "7ced64907ccbf028": "Clima em tempo real indisponível. Exibindo a cena escolhida.",
+  "0ead6a40c758e45f": "Sugestões para você",
+  "b3f11f03195b5d6b": "Weekly",
+  "59239d2c27bace2a": "Insira um nome e um prompt.",
+  "058f5faeacc18cb8": "Nenhuma cidade encontrada.",
+  "b6e0d1e02fafeb57": "Escolha outro nome para o atalho.",
+  "fa04092959942443": "Clima indisponível. Escolha uma cena manualmente.",
+  "8db8213c87158855": "Resets in",
+  "32f47ed89434ad8f": "Design",
+  "54c9a1400f84cf92": "Command Code · Magpie",
+  "04fa596d5c7181e2": "Todos os prompts e atalhos fixados",
+  "1ec130a298028d90": "Neve",
+  "f4759c2fc6c832b3": "Nublado",
+  "06d824749013e56a": "New thread in group",
+  "ccdd68ae7b56cf13": [
+    [
+      "matched"
+    ],
+    " of ",
+    [
+      "total"
+    ]
+  ],
+  "23010467b6ed0fb1": [
+    "Remove ",
+    [
+      "title"
+    ]
+  ],
+  "054a649fbda92c16": "Explique este código passo a passo…",
+  "b29f123c54cebb95": "CSV",
+  "3ec5fb24a1d31358": "Céu limpo",
+  "620a514ea663b7b4": "Active provider",
+  "260f1ef4eb1ead6f": "Conversa temporária",
+  "201d23b39a70d0df": "Retomar",
+  "b705b91bd96bec88": "Nome do atalho",
+  "9efb535c625ac663": "Desativar clima em tempo real",
+  "60a67cd2302072ed": "Restore floating preview",
+  "2e049bb5d03606fa": "Minimize floating preview",
+  "d492043e89dc14ac": "Clima",
+  "d026e4c5624bd14c": [
+    "Pin ",
+    [
+      "title"
+    ]
+  ],
+  "ce7dbebcc00bdbdf": "Filtered projects",
+  "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
+  "82b337d1d19285d0": "Minimize floating preview",
+  "860dc9689c5bce0d": "Copy as JSON",
+  "dce9c1a0caea6ba4": "projeto atual",
+  "c58fdc688a7a8b13": "Desfazer inserção",
+  "1667ae45bc4c002c": "Chuva",
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "shown"
+          ],
+          " thread with a pull request"
+        ],
+        "other": [
+          [
+            "shown"
+          ],
+          " threads with a pull request"
+        ]
+      }
+    ]
+  ],
+  "385cb09bcc58db71": "No pinned threads",
+  "3b4b7b3a42fdd919": [
+    "Unpin ",
+    [
+      "title"
+    ]
+  ],
+  "33f6d9f0600c2eb5": "Escolha um prompt para inserir. Fixe seus favoritos abaixo do editor.",
+  "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
+  "39c08793b965bc17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " unchanged row"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " unchanged rows"
+        ]
+      }
+    ]
+  ],
+  "a0bb99f1ccf944fd": "column best",
+  "80eea8bf570080ab": "Revisar",
+  "c7544b1b91c150cf": "Used",
+  "4f46e7ff1e98cfd0": "Conversas recentes",
+  "8b91914f78c56c40": "Markdown"
 }

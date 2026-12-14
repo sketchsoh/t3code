@@ -10583,9 +10583,7 @@
   "0424f7ef1bbd30f8": "Limits",
   "4dd4656ecbf1e048": "Set up",
   "f70dcd91536eb023": "Context window",
-  "000eb0d8ff801e9b": "Context",
   "0f31682a17c49180": [["used"], "% used"],
-  "dd447f5d45485234": [["usedTokens"], " tokens used"],
   "a082cfba804653ff": ["Context: ", ["used"], "% used"],
   "c881c77ced4aa81e": ["Context: ", ["usedTokens"], " tokens used"],
   "e284d76bb8a2f715": [["used"], " of ", ["max"], " tokens"],
@@ -20494,9 +20492,7 @@
   "c8d5543577ecec87": "Reset thread title instructions to default",
   "4a1a459e284d0d3e": "Keep titles to a few words. Lead with the main subject.",
   "66029954dc3532cb": "MCP servers",
-  "1ed037385c0ab77b": "This project's servers",
-  "c05d6d0dace18dc4": "Only agents working in this project get these.",
-  "a9a28873cfcc18bd": "These servers apply to the whole environment. Select All projects to change them.",
+  "c5f83d20a9dc96d6": "MCP servers apply to the whole environment. Select All projects to change them.",
   "87fb3f6be3f8e816": ["Revoke approval for ", ["tool"]],
   "f0636125267e255b": ["Couldn't sign out of ", ["server"]],
   "7f29049c25857579": ["Signed out of ", ["server"]],
@@ -20533,10 +20529,8 @@
   "56f2dbd498ad43c7": "Couldn't reach it to check for a sign-in.",
   "6e26e63dc5feafca": "Uses headers",
   "f32721eb9465ffc3": "Uses the headers set here. Every agent gets it.",
-  "2c61b7165fa9c4bb": "Uses the headers set here. Every agent in this project gets it.",
   "599789f783e8fee1": "No sign-in",
   "9eac33b5dfe37339": "Needs no sign-in. Every agent gets it.",
-  "c81395b5770debd2": "Needs no sign-in. Every agent in this project gets it.",
   "df44fd2648fe2216": "Runs on this machine; agents start it themselves.",
   "9707bea3eb79cb1a": "Plain HTTP to another machine; T3 Code won't send it a sign-in.",
   "87f474254f5564fe": "Turned off in settings.",
@@ -20657,7 +20651,6 @@
   "635dac88b4f0e978": ["Cancel ", ["name"], " download"],
   "0387aace40c65bee": ["Stop using your ", ["name"], " file; the file stays on disk"],
   "d810ec7c6078968a": ["Delete ", ["name"]],
-  "929573e3cfc82ae9": "Only one model can be downloaded or changed at a time. Wait for the current one to finish, then try again.",
   "07eef13e9bd59a25": "Add words, separated by commas",
   "79bd76f73cb78738": ["Add a word or phrase to the ", ["label"]],
   "77c7740b0f77268b": ["Alias for ", ["term"]],
@@ -21284,14 +21277,10 @@
   "1a6b9a352e22522d": "Wake group",
   "4f6d4b853f5e7adc": "Snooze group",
   "67f766e89d72d0c8": "Ungroup threads",
-  "fff4e0dabbb7668d": "New thread in group",
   "3054a3b9fe618eeb": ["In group ", ["name"]],
-  "689aaab6a2ebc383": ["New thread (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Recent searches",
   "864ca44018ff0359": "Clear search history",
   "fb3e47fd490abb12": "Clear thread search",
-  "dc86c8aff6df73a3": ["New thread in current project: Shift+click (", ["shortcut"], ")"],
-  "632c589328065f7f": "New thread in current project: Shift+click",
   "0470729a34dd357e": [
     "Using ",
     ["usage"],
@@ -21369,8 +21358,6 @@
   "b0b811c800c8af57": "Unpin thread",
   "4851fe12e61ec84b": "Dismiss Woke notification",
   "4fca00950ff1db87": "Regenerating title",
-  "467c8192b9726ba6": "Un-settle thread",
-  "9e8470dfcf1004d6": "Settle thread",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -23472,5 +23459,132 @@
   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
   "1c62629150f90c20": "All of this owner's repositories",
   "d474542c17ada902": "Add override",
-  "8077d6efcae6cf94": "Loading issues"
+  "8077d6efcae6cf94": "Loading issues",
+  "ce1c91994281ac47": "Table",
+  "801c93fc9ebe3009": "Save a shortcut prompt and pin it below the composer.",
+  "59841a3900eb9fe1": "JSON",
+  "06f99e4e3d9cf026": "Unfinished thread",
+  "a9555ba3872db196": "New mission",
+  "f23c8db8429365b6": "Prompt presets",
+  "a257424c14cbf8f3": "Resize thread details rail",
+  "04a458f56981d61e": "Race models",
+  "f1e1dc74eb233c16": "Plan",
+  "55512a91b0e3beab": "Explain code",
+  "89e6c716172d55c8": "Save and pin",
+  "c94580ffab8b01db": "Table source",
+  "c88e416e195a76ea": "Research",
+  "79555c9e0db68774": "No projects found.",
+  "8566079a9b29c819": "Remaining",
+  "dd2a8eb78ed4db73": "Filter table rows",
+  "c61f219027f06384": "Fix failing checks",
+  "a5e1e47e66d26397": "Create preset",
+  "5972f0e9c46a7acb": "City",
+  "3dd57f2fd3d6ff47": "Restore floating preview",
+  "7ced64907ccbf028": "Live weather unavailable. Showing your manual scene.",
+  "0ead6a40c758e45f": "Suggested for you",
+  "b3f11f03195b5d6b": "Weekly",
+  "59239d2c27bace2a": "Enter a name and a prompt.",
+  "058f5faeacc18cb8": "No cities found.",
+  "b6e0d1e02fafeb57": "Choose a different shortcut name.",
+  "fa04092959942443": "Weather unavailable. Choose a scene manually.",
+  "8db8213c87158855": "Resets in",
+  "32f47ed89434ad8f": "Design",
+  "54c9a1400f84cf92": "Command Code · Magpie",
+  "04fa596d5c7181e2": "All prompts and pinned shortcuts",
+  "1ec130a298028d90": "Snow",
+  "f4759c2fc6c832b3": "Cloudy",
+  "06d824749013e56a": "New thread in group",
+  "ccdd68ae7b56cf13": [
+    [
+      "matched"
+    ],
+    " of ",
+    [
+      "total"
+    ]
+  ],
+  "23010467b6ed0fb1": [
+    "Remove ",
+    [
+      "title"
+    ]
+  ],
+  "054a649fbda92c16": "Explain this code step by step…",
+  "b29f123c54cebb95": "CSV",
+  "3ec5fb24a1d31358": "Clear",
+  "620a514ea663b7b4": "Active provider",
+  "260f1ef4eb1ead6f": "Scratch thread",
+  "201d23b39a70d0df": "Resume",
+  "b705b91bd96bec88": "Shortcut name",
+  "9efb535c625ac663": "Turn off live weather",
+  "60a67cd2302072ed": "Restore floating preview",
+  "2e049bb5d03606fa": "Minimize floating preview",
+  "d492043e89dc14ac": "Weather",
+  "d026e4c5624bd14c": [
+    "Pin ",
+    [
+      "title"
+    ]
+  ],
+  "ce7dbebcc00bdbdf": "Filtered projects",
+  "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
+  "82b337d1d19285d0": "Minimize floating preview",
+  "860dc9689c5bce0d": "Copy as JSON",
+  "dce9c1a0caea6ba4": "current project",
+  "c58fdc688a7a8b13": "Undo prompt insertion",
+  "1667ae45bc4c002c": "Rain",
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "shown"
+          ],
+          " thread with a pull request"
+        ],
+        "other": [
+          [
+            "shown"
+          ],
+          " threads with a pull request"
+        ]
+      }
+    ]
+  ],
+  "385cb09bcc58db71": "No pinned threads",
+  "3b4b7b3a42fdd919": [
+    "Unpin ",
+    [
+      "title"
+    ]
+  ],
+  "33f6d9f0600c2eb5": "Choose a prompt to insert it. Pin your favorites below the composer.",
+  "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
+  "39c08793b965bc17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " unchanged row"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " unchanged rows"
+        ]
+      }
+    ]
+  ],
+  "a0bb99f1ccf944fd": "column best",
+  "80eea8bf570080ab": "Review",
+  "c7544b1b91c150cf": "Used",
+  "4f46e7ff1e98cfd0": "Recent threads",
+  "8b91914f78c56c40": "Markdown"
 }

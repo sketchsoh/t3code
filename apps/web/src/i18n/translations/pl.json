@@ -11760,9 +11760,7 @@
   "0424f7ef1bbd30f8": "Limity",
   "4dd4656ecbf1e048": "Skonfiguruj",
   "f70dcd91536eb023": "Okno kontekstu",
-  "000eb0d8ff801e9b": "Kontekst",
   "0f31682a17c49180": [["used"], "% w użyciu"],
-  "dd447f5d45485234": [["usedTokens"], " tokenów w użyciu"],
   "a082cfba804653ff": ["Kontekst: ", ["used"], "% w użyciu"],
   "c881c77ced4aa81e": ["Kontekst: ", ["usedTokens"], " tokenów w użyciu"],
   "e284d76bb8a2f715": [["used"], " z ", ["max"], " tokenów"],
@@ -22277,9 +22275,7 @@
   "c8d5543577ecec87": "Zresetuj instrukcje tytułów wątków do domyślnych",
   "4a1a459e284d0d3e": "Ograniczaj tytuły do kilku słów. Zaczynaj od głównego tematu.",
   "66029954dc3532cb": "Serwery MCP",
-  "1ed037385c0ab77b": "Serwery tego projektu",
-  "c05d6d0dace18dc4": "Dostają je tylko agenci pracujący w tym projekcie.",
-  "a9a28873cfcc18bd": "Te serwery dotyczą całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
+  "c5f83d20a9dc96d6": "Serwery MCP dotyczą całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
   "87fb3f6be3f8e816": ["Cofnij zgodę na użycie ", ["tool"]],
   "f0636125267e255b": ["Nie udało się wylogować z ", ["server"]],
   "7f29049c25857579": ["Wylogowano z ", ["server"]],
@@ -22318,10 +22314,8 @@
   "56f2dbd498ad43c7": "Nie udało się z nim połączyć, aby sprawdzić logowanie.",
   "6e26e63dc5feafca": "Używa nagłówków",
   "f32721eb9465ffc3": "Używa ustawionych tu nagłówków. Każdy agent go dostaje.",
-  "2c61b7165fa9c4bb": "Używa ustawionych tu nagłówków. Każdy agent w tym projekcie go dostaje.",
   "599789f783e8fee1": "Bez logowania",
   "9eac33b5dfe37339": "Nie wymaga logowania. Każdy agent go dostaje.",
-  "c81395b5770debd2": "Nie wymaga logowania. Każdy agent w tym projekcie go dostaje.",
   "df44fd2648fe2216": "Działa na tym komputerze; agenci uruchamiają go sami.",
   "9707bea3eb79cb1a": "Nieszyfrowane HTTP do innego komputera; T3 Code nie wyśle tam logowania.",
   "87f474254f5564fe": "Wyłączony w ustawieniach.",
@@ -22450,7 +22444,6 @@
   "635dac88b4f0e978": ["Anuluj pobieranie ", ["name"]],
   "0387aace40c65bee": ["Przestań używać swojego pliku ", ["name"], "; plik zostaje na dysku"],
   "d810ec7c6078968a": ["Usuń ", ["name"]],
-  "929573e3cfc82ae9": "Jednocześnie można pobierać lub zmieniać tylko jeden model. Poczekaj na zakończenie bieżącej operacji i spróbuj ponownie.",
   "07eef13e9bd59a25": "Dodaj słowa oddzielone przecinkami",
   "79bd76f73cb78738": ["Dodaj słowo lub frazę do ", ["label"]],
   "77c7740b0f77268b": ["Alias dla ", ["term"]],
@@ -23167,14 +23160,10 @@
   "1a6b9a352e22522d": "Wybudź grupę",
   "4f6d4b853f5e7adc": "Odłóż grupę",
   "67f766e89d72d0c8": "Rozgrupuj wątki",
-  "fff4e0dabbb7668d": "Nowy wątek w grupie",
   "3054a3b9fe618eeb": ["W grupie ", ["name"]],
-  "689aaab6a2ebc383": ["Nowy wątek (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Ostatnie wyszukiwania",
   "864ca44018ff0359": "Wyczyść historię wyszukiwania",
   "fb3e47fd490abb12": "Wyczyść wyszukiwanie wątków",
-  "dc86c8aff6df73a3": ["Nowy wątek w bieżącym projekcie: Shift+klik (", ["shortcut"], ")"],
-  "632c589328065f7f": "Nowy wątek w bieżącym projekcie: Shift+klik",
   "0470729a34dd357e": [
     "Zajmuje ",
     ["usage"],
@@ -23258,8 +23247,6 @@
   "b0b811c800c8af57": "Odepnij wątek",
   "4851fe12e61ec84b": "Ukryj powiadomienie o obudzeniu",
   "4fca00950ff1db87": "Ponowne generowanie tytułu",
-  "467c8192b9726ba6": "Cofnij dokończenie wątku",
-  "9e8470dfcf1004d6": "Dokończ wątek",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -23860,7 +23847,7 @@
   "542b6cc324265cb6": "Przez",
   "b542cf2e60ab1a0a": "Zostało",
   "d842db45f35ec58e": "Resetuje się",
-  "e686e0ac1986b577": "Równe tempo",
+  "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": ["Do tej pory zostało ", ["timeLeft"], "%"],
   "1c882890d60a10ff": "Przywraca",
   "978ddc74c8ebe025": ["+", ["percent"], "% puli"],
@@ -25483,5 +25470,132 @@
   "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
   "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
   "d474542c17ada902": "Dodaj nadpisanie",
-  "8077d6efcae6cf94": "Wczytywanie zgłoszeń"
+  "8077d6efcae6cf94": "Wczytywanie zgłoszeń",
+  "ce1c91994281ac47": "Table",
+  "801c93fc9ebe3009": "Zapisz polecenie i przypnij je pod edytorem.",
+  "59841a3900eb9fe1": "JSON",
+  "06f99e4e3d9cf026": "Niedokończony wątek",
+  "a9555ba3872db196": "Nowa misja",
+  "f23c8db8429365b6": "Szablony poleceń",
+  "a257424c14cbf8f3": "Resize thread details rail",
+  "04a458f56981d61e": "Wyścig modeli",
+  "f1e1dc74eb233c16": "Planuj",
+  "55512a91b0e3beab": "Wyjaśnij kod",
+  "89e6c716172d55c8": "Zapisz i przypnij",
+  "c94580ffab8b01db": "Table source",
+  "c88e416e195a76ea": "Zbadaj",
+  "79555c9e0db68774": "No projects found.",
+  "8566079a9b29c819": "Remaining",
+  "dd2a8eb78ed4db73": "Filter table rows",
+  "c61f219027f06384": "Napraw błędy kontroli",
+  "a5e1e47e66d26397": "Utwórz szablon",
+  "5972f0e9c46a7acb": "Miasto",
+  "3dd57f2fd3d6ff47": "Restore floating preview",
+  "7ced64907ccbf028": "Pogoda na żywo jest niedostępna. Wyświetlamy wybraną scenerię.",
+  "0ead6a40c758e45f": "Propozycje dla Ciebie",
+  "b3f11f03195b5d6b": "Weekly",
+  "59239d2c27bace2a": "Podaj nazwę i polecenie.",
+  "058f5faeacc18cb8": "Nie znaleziono miast.",
+  "b6e0d1e02fafeb57": "Wybierz inną nazwę skrótu.",
+  "fa04092959942443": "Pogoda niedostępna. Wybierz scenerię ręcznie.",
+  "8db8213c87158855": "Resets in",
+  "32f47ed89434ad8f": "Projektuj",
+  "54c9a1400f84cf92": "Command Code · Magpie",
+  "04fa596d5c7181e2": "Wszystkie polecenia i przypięte skróty",
+  "1ec130a298028d90": "Śnieg",
+  "f4759c2fc6c832b3": "Pochmurno",
+  "06d824749013e56a": "New thread in group",
+  "ccdd68ae7b56cf13": [
+    [
+      "matched"
+    ],
+    " of ",
+    [
+      "total"
+    ]
+  ],
+  "23010467b6ed0fb1": [
+    "Remove ",
+    [
+      "title"
+    ]
+  ],
+  "054a649fbda92c16": "Wyjaśnij ten kod krok po kroku…",
+  "b29f123c54cebb95": "CSV",
+  "3ec5fb24a1d31358": "Bezchmurnie",
+  "620a514ea663b7b4": "Active provider",
+  "260f1ef4eb1ead6f": "Wątek roboczy",
+  "201d23b39a70d0df": "Wznów",
+  "b705b91bd96bec88": "Nazwa skrótu",
+  "9efb535c625ac663": "Wyłącz pogodę na żywo",
+  "60a67cd2302072ed": "Restore floating preview",
+  "2e049bb5d03606fa": "Minimize floating preview",
+  "d492043e89dc14ac": "Pogoda",
+  "d026e4c5624bd14c": [
+    "Pin ",
+    [
+      "title"
+    ]
+  ],
+  "ce7dbebcc00bdbdf": "Filtered projects",
+  "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
+  "82b337d1d19285d0": "Minimize floating preview",
+  "860dc9689c5bce0d": "Copy as JSON",
+  "dce9c1a0caea6ba4": "bieżący projekt",
+  "c58fdc688a7a8b13": "Cofnij wstawienie",
+  "1667ae45bc4c002c": "Deszcz",
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "shown"
+          ],
+          " thread with a pull request"
+        ],
+        "other": [
+          [
+            "shown"
+          ],
+          " threads with a pull request"
+        ]
+      }
+    ]
+  ],
+  "385cb09bcc58db71": "No pinned threads",
+  "3b4b7b3a42fdd919": [
+    "Unpin ",
+    [
+      "title"
+    ]
+  ],
+  "33f6d9f0600c2eb5": "Wybierz polecenie do wstawienia. Przypnij ulubione pod edytorem.",
+  "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
+  "39c08793b965bc17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " unchanged row"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " unchanged rows"
+        ]
+      }
+    ]
+  ],
+  "a0bb99f1ccf944fd": "column best",
+  "80eea8bf570080ab": "Sprawdź",
+  "c7544b1b91c150cf": "Used",
+  "4f46e7ff1e98cfd0": "Ostatnie wątki",
+  "8b91914f78c56c40": "Markdown"
 }

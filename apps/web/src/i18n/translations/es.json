@@ -10740,9 +10740,7 @@
   "0424f7ef1bbd30f8": "Límites",
   "4dd4656ecbf1e048": "Configurar",
   "f70dcd91536eb023": "Ventana de contexto",
-  "000eb0d8ff801e9b": "Contexto",
   "0f31682a17c49180": [["used"], " % usado"],
-  "dd447f5d45485234": [["usedTokens"], " tokens usados"],
   "a082cfba804653ff": ["Contexto: ", ["used"], " % usado"],
   "c881c77ced4aa81e": ["Contexto: ", ["usedTokens"], " tokens usados"],
   "e284d76bb8a2f715": [["used"], " de ", ["max"], " tokens"],
@@ -20727,9 +20725,7 @@
   "c8d5543577ecec87": "Restablecer las instrucciones de títulos de hilos al valor predeterminado",
   "4a1a459e284d0d3e": "Limita los títulos a unas pocas palabras. Empieza por el tema principal.",
   "66029954dc3532cb": "Servidores MCP",
-  "1ed037385c0ab77b": "Servidores de este proyecto",
-  "c05d6d0dace18dc4": "Solo los agentes que trabajan en este proyecto los reciben.",
-  "a9a28873cfcc18bd": "Estos servidores se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
+  "c5f83d20a9dc96d6": "Los servidores MCP se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
   "87fb3f6be3f8e816": ["Revocar la aprobación de ", ["tool"]],
   "f0636125267e255b": ["No se pudo cerrar la sesión en ", ["server"]],
   "7f29049c25857579": ["Sesión cerrada en ", ["server"]],
@@ -20766,10 +20762,8 @@
   "56f2dbd498ad43c7": "No se pudo contactar con él para comprobar si requiere inicio de sesión.",
   "6e26e63dc5feafca": "Usa encabezados",
   "f32721eb9465ffc3": "Usa los encabezados definidos aquí. Todos los agentes lo reciben.",
-  "2c61b7165fa9c4bb": "Usa los encabezados definidos aquí. Todos los agentes de este proyecto lo reciben.",
   "599789f783e8fee1": "Sin inicio de sesión",
   "9eac33b5dfe37339": "No necesita iniciar sesión. Todos los agentes lo reciben.",
-  "c81395b5770debd2": "No necesita iniciar sesión. Todos los agentes de este proyecto lo reciben.",
   "df44fd2648fe2216": "Se ejecuta en esta máquina; los agentes lo inician ellos mismos.",
   "9707bea3eb79cb1a": "HTTP sin cifrar a otra máquina; T3 Code no le enviará un inicio de sesión.",
   "87f474254f5564fe": "Desactivado en la configuración.",
@@ -20900,7 +20894,6 @@
     "; el archivo se queda en el disco"
   ],
   "d810ec7c6078968a": ["Eliminar ", ["name"]],
-  "929573e3cfc82ae9": "Solo se puede descargar o cambiar un modelo a la vez. Espera a que termine el actual y vuelve a intentarlo.",
   "07eef13e9bd59a25": "Añade palabras separadas por comas",
   "79bd76f73cb78738": ["Añadir una palabra o frase a ", ["label"]],
   "77c7740b0f77268b": ["Alias de ", ["term"]],
@@ -21548,14 +21541,10 @@
   "1a6b9a352e22522d": "Reactivar grupo",
   "4f6d4b853f5e7adc": "Posponer grupo",
   "67f766e89d72d0c8": "Desagrupar hilos",
-  "fff4e0dabbb7668d": "Nuevo hilo en el grupo",
   "3054a3b9fe618eeb": ["En el grupo ", ["name"]],
-  "689aaab6a2ebc383": ["Nuevo hilo (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Búsquedas recientes",
   "864ca44018ff0359": "Borrar historial de búsqueda",
   "fb3e47fd490abb12": "Borrar búsqueda de hilos",
-  "dc86c8aff6df73a3": ["Nuevo hilo en el proyecto actual: Shift+clic (", ["shortcut"], ")"],
-  "632c589328065f7f": "Nuevo hilo en el proyecto actual: Shift+clic",
   "0470729a34dd357e": [
     "Usa ",
     ["usage"],
@@ -21633,8 +21622,6 @@
   "b0b811c800c8af57": "Desfijar hilo",
   "4851fe12e61ec84b": "Descartar notificación de reactivación",
   "4fca00950ff1db87": "Regenerando título",
-  "467c8192b9726ba6": "Quitar hilo de resueltos",
-  "9e8470dfcf1004d6": "Resolver hilo",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -22172,7 +22159,7 @@
   "542b6cc324265cb6": "Vía",
   "b542cf2e60ab1a0a": "Restante",
   "d842db45f35ec58e": "Se restablece",
-  "e686e0ac1986b577": "Ritmo uniforme",
+  "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": ["Debería quedar un ", ["timeLeft"], "% a estas alturas"],
   "1c882890d60a10ff": "Restaura",
   "978ddc74c8ebe025": ["+", ["percent"], "% del total"],
@@ -23780,5 +23767,132 @@
   "4b0d04596075e4c8": "Todos los repositorios usan la cuenta predeterminada. Añade una anulación para usar otro inicio de sesión en un propietario o repositorio.",
   "1c62629150f90c20": "Todos los repositorios de este propietario",
   "d474542c17ada902": "Añadir anulación",
-  "8077d6efcae6cf94": "Cargando issues"
+  "8077d6efcae6cf94": "Cargando issues",
+  "ce1c91994281ac47": "Table",
+  "801c93fc9ebe3009": "Guarda una instrucción y fíjala debajo del editor.",
+  "59841a3900eb9fe1": "JSON",
+  "06f99e4e3d9cf026": "Hilo sin terminar",
+  "a9555ba3872db196": "Nueva misión",
+  "f23c8db8429365b6": "Instrucciones guardadas",
+  "a257424c14cbf8f3": "Resize thread details rail",
+  "04a458f56981d61e": "Comparar modelos",
+  "f1e1dc74eb233c16": "Planificar",
+  "55512a91b0e3beab": "Explicar código",
+  "89e6c716172d55c8": "Guardar y fijar",
+  "c94580ffab8b01db": "Table source",
+  "c88e416e195a76ea": "Investigar",
+  "79555c9e0db68774": "No projects found.",
+  "8566079a9b29c819": "Remaining",
+  "dd2a8eb78ed4db73": "Filter table rows",
+  "c61f219027f06384": "Corregir comprobaciones fallidas",
+  "a5e1e47e66d26397": "Crear plantilla",
+  "5972f0e9c46a7acb": "Ciudad",
+  "3dd57f2fd3d6ff47": "Restore floating preview",
+  "7ced64907ccbf028": "Tiempo en directo no disponible. Se muestra la escena elegida.",
+  "0ead6a40c758e45f": "Sugerencias para ti",
+  "b3f11f03195b5d6b": "Weekly",
+  "59239d2c27bace2a": "Introduce un nombre y una instrucción.",
+  "058f5faeacc18cb8": "No se encontraron ciudades.",
+  "b6e0d1e02fafeb57": "Elige otro nombre para el acceso directo.",
+  "fa04092959942443": "Tiempo no disponible. Elige una escena manualmente.",
+  "8db8213c87158855": "Resets in",
+  "32f47ed89434ad8f": "Diseñar",
+  "54c9a1400f84cf92": "Command Code · Magpie",
+  "04fa596d5c7181e2": "Todas las instrucciones y accesos fijados",
+  "1ec130a298028d90": "Nieve",
+  "f4759c2fc6c832b3": "Nublado",
+  "06d824749013e56a": "New thread in group",
+  "ccdd68ae7b56cf13": [
+    [
+      "matched"
+    ],
+    " of ",
+    [
+      "total"
+    ]
+  ],
+  "23010467b6ed0fb1": [
+    "Remove ",
+    [
+      "title"
+    ]
+  ],
+  "054a649fbda92c16": "Explica este código paso a paso…",
+  "b29f123c54cebb95": "CSV",
+  "3ec5fb24a1d31358": "Despejado",
+  "620a514ea663b7b4": "Active provider",
+  "260f1ef4eb1ead6f": "Hilo temporal",
+  "201d23b39a70d0df": "Reanudar",
+  "b705b91bd96bec88": "Nombre del acceso directo",
+  "9efb535c625ac663": "Desactivar el tiempo en directo",
+  "60a67cd2302072ed": "Restore floating preview",
+  "2e049bb5d03606fa": "Minimize floating preview",
+  "d492043e89dc14ac": "Tiempo",
+  "d026e4c5624bd14c": [
+    "Pin ",
+    [
+      "title"
+    ]
+  ],
+  "ce7dbebcc00bdbdf": "Filtered projects",
+  "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
+  "82b337d1d19285d0": "Minimize floating preview",
+  "860dc9689c5bce0d": "Copy as JSON",
+  "dce9c1a0caea6ba4": "proyecto actual",
+  "c58fdc688a7a8b13": "Deshacer inserción",
+  "1667ae45bc4c002c": "Lluvia",
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "shown"
+          ],
+          " thread with a pull request"
+        ],
+        "other": [
+          [
+            "shown"
+          ],
+          " threads with a pull request"
+        ]
+      }
+    ]
+  ],
+  "385cb09bcc58db71": "No pinned threads",
+  "3b4b7b3a42fdd919": [
+    "Unpin ",
+    [
+      "title"
+    ]
+  ],
+  "33f6d9f0600c2eb5": "Elige una instrucción para insertarla. Fija tus favoritas debajo del editor.",
+  "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
+  "39c08793b965bc17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " unchanged row"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " unchanged rows"
+        ]
+      }
+    ]
+  ],
+  "a0bb99f1ccf944fd": "column best",
+  "80eea8bf570080ab": "Revisar",
+  "c7544b1b91c150cf": "Used",
+  "4f46e7ff1e98cfd0": "Hilos recientes",
+  "8b91914f78c56c40": "Markdown"
 }

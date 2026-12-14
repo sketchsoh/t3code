@@ -10817,9 +10817,7 @@
   "0424f7ef1bbd30f8": "Limites",
   "4dd4656ecbf1e048": "Configurer",
   "f70dcd91536eb023": "Fenêtre de contexte",
-  "000eb0d8ff801e9b": "Contexte",
   "0f31682a17c49180": [["used"], " % utilisé"],
-  "dd447f5d45485234": [["usedTokens"], " tokens utilisés"],
   "a082cfba804653ff": ["Contexte : ", ["used"], " % utilisé"],
   "c881c77ced4aa81e": ["Contexte : ", ["usedTokens"], " tokens utilisés"],
   "e284d76bb8a2f715": [["used"], " tokens sur ", ["max"]],
@@ -20851,9 +20849,7 @@
   "c8d5543577ecec87": "Réinitialiser les instructions de titre des fils à la valeur par défaut",
   "4a1a459e284d0d3e": "Limiter les titres à quelques mots. Commencer par le sujet principal.",
   "66029954dc3532cb": "Serveurs MCP",
-  "1ed037385c0ab77b": "Serveurs de ce projet",
-  "c05d6d0dace18dc4": "Seuls les agents qui travaillent dans ce projet les reçoivent.",
-  "a9a28873cfcc18bd": "Ces serveurs s'appliquent à tout l'environnement. Sélectionnez Tous les projets pour les modifier.",
+  "c5f83d20a9dc96d6": "Les serveurs MCP s'appliquent à tout l'environnement. Sélectionnez Tous les projets pour les modifier.",
   "87fb3f6be3f8e816": ["Révoquer l’autorisation de ", ["tool"]],
   "f0636125267e255b": ["Impossible de se déconnecter de ", ["server"]],
   "7f29049c25857579": ["Déconnecté de ", ["server"]],
@@ -20890,10 +20886,8 @@
   "56f2dbd498ad43c7": "Impossible de le joindre pour vérifier s’il demande une connexion.",
   "6e26e63dc5feafca": "Utilise des en-têtes",
   "f32721eb9465ffc3": "Utilise les en-têtes définis ici. Chaque agent le reçoit.",
-  "2c61b7165fa9c4bb": "Utilise les en-têtes définis ici. Chaque agent de ce projet le reçoit.",
   "599789f783e8fee1": "Sans connexion",
   "9eac33b5dfe37339": "Aucune connexion requise. Chaque agent le reçoit.",
-  "c81395b5770debd2": "Aucune connexion requise. Chaque agent de ce projet le reçoit.",
   "df44fd2648fe2216": "S'exécute sur cette machine ; les agents le lancent eux-mêmes.",
   "9707bea3eb79cb1a": "HTTP non chiffré vers une autre machine ; T3 Code n'y enverra pas de connexion.",
   "87f474254f5564fe": "Désactivé dans les paramètres.",
@@ -21024,7 +21018,6 @@
     " ; le fichier reste sur le disque"
   ],
   "d810ec7c6078968a": ["Supprimer ", ["name"]],
-  "929573e3cfc82ae9": "Un seul modèle peut être téléchargé ou modifié à la fois. Attendez la fin de l’opération en cours, puis réessayez.",
   "07eef13e9bd59a25": "Ajoutez des mots, séparés par des virgules",
   "79bd76f73cb78738": ["Ajouter un mot ou une expression au ", ["label"]],
   "77c7740b0f77268b": ["Alias de ", ["term"]],
@@ -21669,14 +21662,10 @@
   "1a6b9a352e22522d": "Réactiver le groupe",
   "4f6d4b853f5e7adc": "Mettre le groupe en veille",
   "67f766e89d72d0c8": "Dissocier les fils",
-  "fff4e0dabbb7668d": "Nouveau fil dans le groupe",
   "3054a3b9fe618eeb": ["Dans le groupe ", ["name"]],
-  "689aaab6a2ebc383": ["Nouveau fil (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Recherches récentes",
   "864ca44018ff0359": "Effacer l'historique de recherche",
   "fb3e47fd490abb12": "Effacer la recherche de fils",
-  "dc86c8aff6df73a3": ["Nouveau fil dans le projet actuel : Shift+clic (", ["shortcut"], ")"],
-  "632c589328065f7f": "Nouveau fil dans le projet actuel : Shift+clic",
   "0470729a34dd357e": [
     "Utilise ",
     ["usage"],
@@ -21754,8 +21743,6 @@
   "b0b811c800c8af57": "Désépingler le fil",
   "4851fe12e61ec84b": "Ignorer la notification Réveillé",
   "4fca00950ff1db87": "Régénération du titre",
-  "467c8192b9726ba6": "Rouvrir le fil",
-  "9e8470dfcf1004d6": "Clore le fil",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -22288,7 +22275,7 @@
   "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Restant",
   "d842db45f35ec58e": "Réinitialisation",
-  "e686e0ac1986b577": "Rythme régulier",
+  "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": [["timeLeft"], " % restant à ce stade"],
   "1c882890d60a10ff": "Restaure",
   "978ddc74c8ebe025": ["+", ["percent"], " % du quota"],
@@ -23888,5 +23875,132 @@
   "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
   "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
   "d474542c17ada902": "Ajouter un remplacement",
-  "8077d6efcae6cf94": "Chargement des tickets"
+  "8077d6efcae6cf94": "Chargement des tickets",
+  "ce1c91994281ac47": "Table",
+  "801c93fc9ebe3009": "Enregistrez une consigne et épinglez-la sous la zone de saisie.",
+  "59841a3900eb9fe1": "JSON",
+  "06f99e4e3d9cf026": "Fil inachevé",
+  "a9555ba3872db196": "Nouvelle mission",
+  "f23c8db8429365b6": "Consignes enregistrées",
+  "a257424c14cbf8f3": "Resize thread details rail",
+  "04a458f56981d61e": "Comparer les modèles",
+  "f1e1dc74eb233c16": "Planifier",
+  "55512a91b0e3beab": "Expliquer le code",
+  "89e6c716172d55c8": "Enregistrer et épingler",
+  "c94580ffab8b01db": "Table source",
+  "c88e416e195a76ea": "Rechercher",
+  "79555c9e0db68774": "No projects found.",
+  "8566079a9b29c819": "Remaining",
+  "dd2a8eb78ed4db73": "Filter table rows",
+  "c61f219027f06384": "Corriger les vérifications en échec",
+  "a5e1e47e66d26397": "Créer un modèle",
+  "5972f0e9c46a7acb": "Ville",
+  "3dd57f2fd3d6ff47": "Restore floating preview",
+  "7ced64907ccbf028": "Météo en direct indisponible. Le paysage choisi est affiché.",
+  "0ead6a40c758e45f": "Suggestions pour vous",
+  "b3f11f03195b5d6b": "Weekly",
+  "59239d2c27bace2a": "Saisissez un nom et une consigne.",
+  "058f5faeacc18cb8": "Aucune ville trouvée.",
+  "b6e0d1e02fafeb57": "Choisissez un autre nom de raccourci.",
+  "fa04092959942443": "Météo indisponible. Choisissez un paysage manuellement.",
+  "8db8213c87158855": "Resets in",
+  "32f47ed89434ad8f": "Concevoir",
+  "54c9a1400f84cf92": "Command Code · Magpie",
+  "04fa596d5c7181e2": "Toutes les consignes et raccourcis épinglés",
+  "1ec130a298028d90": "Neige",
+  "f4759c2fc6c832b3": "Nuageux",
+  "06d824749013e56a": "New thread in group",
+  "ccdd68ae7b56cf13": [
+    [
+      "matched"
+    ],
+    " of ",
+    [
+      "total"
+    ]
+  ],
+  "23010467b6ed0fb1": [
+    "Remove ",
+    [
+      "title"
+    ]
+  ],
+  "054a649fbda92c16": "Explique ce code étape par étape…",
+  "b29f123c54cebb95": "CSV",
+  "3ec5fb24a1d31358": "Dégagé",
+  "620a514ea663b7b4": "Active provider",
+  "260f1ef4eb1ead6f": "Fil temporaire",
+  "201d23b39a70d0df": "Reprendre",
+  "b705b91bd96bec88": "Nom du raccourci",
+  "9efb535c625ac663": "Désactiver la météo en direct",
+  "60a67cd2302072ed": "Restore floating preview",
+  "2e049bb5d03606fa": "Minimize floating preview",
+  "d492043e89dc14ac": "Météo",
+  "d026e4c5624bd14c": [
+    "Pin ",
+    [
+      "title"
+    ]
+  ],
+  "ce7dbebcc00bdbdf": "Filtered projects",
+  "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
+  "82b337d1d19285d0": "Minimize floating preview",
+  "860dc9689c5bce0d": "Copy as JSON",
+  "dce9c1a0caea6ba4": "projet actuel",
+  "c58fdc688a7a8b13": "Annuler l’insertion",
+  "1667ae45bc4c002c": "Pluie",
+  "079c938b15263152": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "shown"
+          ],
+          " thread with a pull request"
+        ],
+        "other": [
+          [
+            "shown"
+          ],
+          " threads with a pull request"
+        ]
+      }
+    ]
+  ],
+  "385cb09bcc58db71": "No pinned threads",
+  "3b4b7b3a42fdd919": [
+    "Unpin ",
+    [
+      "title"
+    ]
+  ],
+  "33f6d9f0600c2eb5": "Sélectionnez une consigne à insérer. Épinglez vos favoris sous la zone de saisie.",
+  "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
+  "39c08793b965bc17": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " unchanged row"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " unchanged rows"
+        ]
+      }
+    ]
+  ],
+  "a0bb99f1ccf944fd": "column best",
+  "80eea8bf570080ab": "Vérifier",
+  "c7544b1b91c150cf": "Used",
+  "4f46e7ff1e98cfd0": "Fils récents",
+  "8b91914f78c56c40": "Markdown"
 }
