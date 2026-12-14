@@ -64,7 +64,7 @@
     background: transparent;
   }
 
-  html[data-fork-wallpaper] [data-chat-column]:has(.messages-timeline-scroll) [data-chat-header],
+  html[data-fork-wallpaper] [data-chat-column] [data-chat-header],
   html[data-fork-wallpaper][data-fork-rail-active="true"] [data-chat-header],
   html[data-fork-wallpaper][data-fork-rail-active="true"]
     [data-chat-column]:has(.messages-timeline-scroll)
