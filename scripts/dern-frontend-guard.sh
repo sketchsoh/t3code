@@ -27,7 +27,19 @@ notify() {
   fi
 }
 
+# A running Mac app can rewrite its CLI wrapper with the backup bundle path during an update.
+MAC_CONTENTS="/Applications/T3 Code (Nightly).app/Contents"
+MAC_APP="$MAC_CONTENTS/MacOS/T3 Code (Nightly)"
+MAC_BIN="$MAC_CONTENTS/Resources/app.asar/apps/server/dist/bin.mjs"
+
 wrapper_field() {
+  if [[ -z "${T3_BIN:-}" && -x "$MAC_APP" ]]; then
+    case "$1" in
+      app) echo "$MAC_APP" ;;
+      bin) echo "$MAC_BIN" ;;
+    esac
+    return
+  fi
   [[ -r "$T3_WRAPPER" ]] || { echo "error: t3 CLI wrapper not found at $T3_WRAPPER" >&2; return 1; }
   case "$1" in
     app) sed -n "s/^app='\(.*\)'$/\1/p" "$T3_WRAPPER" | head -n 1 ;;
@@ -37,7 +49,11 @@ wrapper_field() {
 
 installed_tag() {
   local raw
-  raw="$("$T3_WRAPPER" --version 2>/dev/null | head -n 1 | awk '{print $NF}')"
+  local cli=("$T3_WRAPPER")
+  if [[ -z "${T3_BIN:-}" && -x "$MAC_APP" ]]; then
+    cli=(env ELECTRON_RUN_AS_NODE=1 "$MAC_APP" "$MAC_BIN")
+  fi
+  raw="$("${cli[@]}" --version 2>/dev/null | head -n 1 | awk '{print $NF}')"
   [[ -n "$raw" ]] || { echo "error: could not detect installed t3 version" >&2; return 1; }
   echo "v${raw#v}"
 }

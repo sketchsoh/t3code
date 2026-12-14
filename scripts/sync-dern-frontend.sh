@@ -88,9 +88,12 @@ sync_mac() {
     return 0
   fi
   # Update the Mac checkout first so its copy of the guard is current.
-  ssh -o ConnectTimeout=10 "$MAC_HOST" "cd '$MAC_REPO_DIR' && git fetch -q origin '+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH' && git checkout -q -B '$BRANCH' 'origin/$BRANCH'" \
+  ssh -o ConnectTimeout=10 "$MAC_HOST" "cd '$MAC_REPO_DIR' && git fetch -q origin '+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH' && git switch -q '$BRANCH' && git merge -q --ff-only 'origin/$BRANCH'" \
     || echo "warning: could not update the Mac checkout" >&2
-  mac_tag="$(ssh -o ConnectTimeout=10 "$MAC_HOST" "bash '$MAC_REPO_DIR/scripts/dern-frontend-guard.sh' --installed-tag" 2>/dev/null || true)"
+  if ! mac_tag="$(ssh -o ConnectTimeout=10 "$MAC_HOST" "bash '$MAC_REPO_DIR/scripts/dern-frontend-guard.sh' --installed-tag")" || [[ -z "$mac_tag" ]]; then
+    echo "Could not read the MacBook Pro nightly version; frontend sync failed." >&2
+    return 1
+  fi
   kind="$(stamp_field kind)"
   if [[ "$FORCE" -eq 0 && "$mac_tag" == "$TAG" && -f "$DIST_DIR/$STAMP_NAME" ]] \
     && ssh -o ConnectTimeout=10 "$MAC_HOST" "cat '$MAC_REPO_DIR/apps/web/dist/$STAMP_NAME'" 2>/dev/null | cmp -s - "$DIST_DIR/$STAMP_NAME"; then
