@@ -19,13 +19,13 @@ import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Link } from "@tanstack/react-router";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { commandCodeQuota } from "../../fork/magpieQuota";
 import { useProjectFileQuery } from "../files/projectFilesQueryState";
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -39,6 +39,7 @@ import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { AccountChip } from "../usage/UsageLimitsPooled";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
@@ -436,7 +437,17 @@ function PoolRow({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const left = window.remainingPercent;
   const displayed = usageLimitDisplayPercent(left, showUsed);
-  const accounts = window.members.length;
+  const accounts = window.columns.length;
+  const reporting =
+    window.kind === "weekly" && accounts > 1
+      ? window.columns.filter((column) => column.window !== null)
+      : [];
+  const average = reporting.length
+    ? Math.round(
+        100 -
+          reporting.reduce((sum, member) => sum + member.window.usedPercent, 0) / reporting.length,
+      )
+    : null;
   const from = poolSources(window);
   const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
   const next = nextPoolReset(window, now);
@@ -458,40 +469,69 @@ function PoolRow({
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);
   return (
-    <UsageRow
-      reset={reset?.duration ?? null}
-      label={window.label}
-      windowKind={window.kind}
-      fill={displayed}
-      tone={limitTone(left)}
-      tick={
-        window.paceRemainingPercent === null
-          ? null
-          : usageLimitDisplayPercent(window.paceRemainingPercent, showUsed)
-      }
-      value={`${displayed}%`}
-      ariaValue={showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`}
-      description={details}
-      opensUsage
-      tooltip={
-        <>
-          <span className="text-foreground">
-            {showUsed
-              ? accounts > 1
-                ? gt`${{ label: window.label }}: ${{ used: displayed }}% used across ${{ accounts }} accounts`
-                : gt`${{ label: window.label }}: ${{ used: displayed }}% used`
-              : accounts > 1
-                ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
-                : gt`${{ label: window.label }}: ${{ left }}% left`}
-          </span>
-          {details.map((detail) => (
-            <span key={detail} className="text-muted-foreground">
-              {detail}
+    <>
+      <UsageRow
+        reset={reset?.duration ?? null}
+        label={window.label}
+        windowKind={window.kind}
+        fill={displayed}
+        tone={limitTone(left)}
+        tick={
+          window.paceRemainingPercent === null
+            ? null
+            : usageLimitDisplayPercent(window.paceRemainingPercent, showUsed)
+        }
+        value={`${displayed}%`}
+        ariaValue={showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`}
+        description={details}
+        opensUsage
+        tooltip={
+          <>
+            <span className="text-foreground">
+              {showUsed
+                ? accounts > 1
+                  ? gt`${{ label: window.label }}: ${{ used: displayed }}% used across ${{ accounts }} accounts`
+                  : gt`${{ label: window.label }}: ${{ used: displayed }}% used`
+                : accounts > 1
+                  ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
+                  : gt`${{ label: window.label }}: ${{ left }}% left`}
             </span>
-          ))}
-        </>
-      }
-    />
+            {details.map((detail) => (
+              <span key={detail} className="text-muted-foreground">
+                {detail}
+              </span>
+            ))}
+          </>
+        }
+      />
+      {average !== null ? (
+        <details className="col-span-2 min-w-0">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+            {gt`${plural({ count: accounts }, { one: part`${{ count: accounts }} account`, other: part`${{ count: accounts }} accounts` })}`}
+          </summary>
+          <div className="mt-1 grid grid-cols-2 items-center gap-2">
+            <span>{gt`Average`}</span>
+            <span className="text-end">{usageLimitDisplayPercent(average, showUsed)}%</span>
+            {reporting.map(({ account, window: reading }) => (
+              <div key={account.key} className="col-span-2 grid grid-cols-subgrid items-center">
+                <span className="flex min-w-0 items-center gap-1">
+                  {account.email ? <AccountChip email={account.email} /> : null}
+                  <span className="truncate">
+                    {account.displayName ?? account.sourceLabel ?? account.driver}
+                  </span>
+                </span>
+                <LimitRow
+                  window={reading}
+                  now={now}
+                  showUsed={showUsed}
+                  accountLabel={account.displayName ?? account.sourceLabel ?? account.driver}
+                />
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
+    </>
   );
 }
 
@@ -518,7 +558,7 @@ export function UsageRow({
   readonly tick?: number | null;
   readonly value: string;
   readonly ariaValue?: string;
-  /** Tooltip details a screen reader announces after the row's name. */
+  /** Tooltip details a screen reader reads after the value, as part of the row's name. */
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
@@ -527,12 +567,10 @@ export function UsageRow({
   readonly windowKind?: ServerProviderUsageWindow["kind"];
 }) {
   const gt = useGT();
-  const descriptionId = useId();
   const paired = windowKind === "weekly" || windowKind === "session";
   const family = !paired ? label : label.includes(" · ") ? label.split(" · ")[0] : null;
   const rowProps = {
-    "aria-label": gt`${{ label }}: ${{ value: ariaValue }}`,
-    "aria-describedby": description.length > 0 ? descriptionId : undefined,
+    "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       reset !== undefined
         ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-0.5 rounded hover:bg-foreground/5"
@@ -623,11 +661,6 @@ export function UsageRow({
             <span className="shrink-0">{reset ?? " "}</span>
           </span>
         )}
-        {description.length > 0 ? (
-          <span id={descriptionId} hidden>
-            {description.join(". ")}
-          </span>
-        ) : null}
       </TooltipTrigger>
       {/* Rows sit 8px inside the card; clear its edge instead of overlapping it. */}
       <TooltipPopup side="left" sideOffset={16} describesTrigger={description.length === 0}>

@@ -29,10 +29,8 @@ import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import type { ProjectIconColor } from "@t3tools/contracts/project";
-import { T, useGT, useMessages } from "gt-react";
+import type { ProjectIconColor, ScopedProjectRef, ThreadGroup } from "@t3tools/contracts";
+import { T, part, plural, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
   ClockIcon,
@@ -358,6 +356,15 @@ export function SidebarThreadGroup(props: {
   const diffRollup = summarizeGroupDiff(members);
   const pullRequestThreadCount = members.filter(hasVisiblePullRequest).length;
   const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
+  const shown = `${pullRequestThreadCount}${props.outline.partial ? "+" : ""}`;
+  const threadLabel = gt`${plural(
+    { count: pullRequestThreadCount },
+    {
+      one: part`${{ shown }} thread with a pull request`,
+      other: part`${{ shown }} threads with a pull request`,
+    },
+  )}`;
+  const badgeLabel = [gt`Pull requests: ${{ count: pullRequestLabel }}`, threadLabel].join(" · ");
   const kind = classifyThreadGroupKind(group.id);
   const remoteIds = new Set(members.map((member) => member.environmentId));
   if (localEnvironmentId !== null) remoteIds.delete(localEnvironmentId);
@@ -402,12 +409,6 @@ export function SidebarThreadGroup(props: {
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "relative shrink-0 list-none pt-1",
-        props.tint &&
-          cn(
-            "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
-            collapsed && "before:rounded-b-md",
-            projectIconTintClassName(props.tint),
-          ),
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
         props.inProject &&
           "relative ms-6 before:absolute before:start-[calc(19.5px-1.5rem)] before:-top-px before:h-[21px] before:w-2.5 before:rounded-es before:border-s before:border-b before:border-sidebar-foreground/20",
@@ -422,7 +423,15 @@ export function SidebarThreadGroup(props: {
       }}
     >
       <div
-        className="group/hook-heading flex min-h-8 items-center gap-1 rounded-md hover:bg-sidebar-row-hover pointer-coarse:min-h-11"
+        className={cn(
+          "relative group/hook-heading flex min-h-8 items-center gap-1 rounded-md hover:bg-sidebar-row-hover pointer-coarse:min-h-11",
+          props.tint &&
+            cn(
+              "isolate before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:rounded-t-md",
+              collapsed && "before:rounded-b-md",
+              projectIconTintClassName(props.tint),
+            ),
+        )}
         onPointerDown={(event) => {
           if (event.currentTarget.contains(event.target as Node)) listeners?.onPointerDown?.(event);
         }}
@@ -465,6 +474,8 @@ export function SidebarThreadGroup(props: {
           <span className="relative mt-0.5 grid size-(--fork-hook-icon-width) shrink-0 place-items-center text-icon-muted">
             {kind === "race" ? (
               <ZapIcon aria-hidden="true" className="size-4 text-info" />
+            ) : group.icon ? (
+              <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" />
             ) : (
               <FolderIcon aria-hidden="true" className="size-full" />
             )}
@@ -485,24 +496,22 @@ export function SidebarThreadGroup(props: {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate" dir={textDirection(group.name)}>
+              {kind === "race" && group.icon ? (
+                <ThreadGroupIcon icon={group.icon} className="me-1 inline-block size-4" />
+              ) : null}
               {group.name}
             </span>
             {hasMetadata && kind !== "race" ? (
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs font-normal text-muted-foreground">
                 <ForkSidebarGroupPullRequest diff={diffRollup} />
-                {diffRollup.prNumber === null && pullRequestCount > 0 ? (
-                  <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
+                {pullRequestCount > 0 ? (
+                  <span
+                    title={badgeLabel}
+                    className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
+                  >
                     <PullRequestGlyph.pullRequest aria-hidden className="size-3" />
                     <span aria-hidden>{pullRequestLabel}</span>
-                    <span className="sr-only">
-                      {gt`${plural(
-                        { count: pullRequestCount },
-                        {
-                          one: part`${{ shown: pullRequestLabel }} thread with a pull request`,
-                          other: part`${{ shown: pullRequestLabel }} threads with a pull request`,
-                        },
-                      )}`}
-                    </span>
+                    <span className="sr-only">{badgeLabel}</span>
                   </span>
                 ) : null}
                 <ForkSidebarHookDiff diff={diffRollup} />
