@@ -54,6 +54,7 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
   FolderGit2Icon,
@@ -721,6 +722,7 @@ const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
 
 const TOP_STATUS_ICONS = {
   connection: UnplugIcon,
+  working: CircleDashedIcon,
   waiting: CircleDotDashedIcon,
   input: CircleHelpFilledIcon,
   action: UserAlertFilledIcon,
@@ -2043,7 +2045,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               projectIconTintClassName(props.groupTint),
             ),
           props.nestedGroup && "ps-6",
-          inFolder && "relative",
+          (outline || inFolder) && "relative",
           indentRow && "[&>[data-fork-child-tree]]:ms-7.5",
         )}
       >
