@@ -4711,7 +4711,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             const unsettled = losers.filter(
                               (candidate) => candidate.settledOverride !== "settled",
                             );
-                            if (unsettled.length > 0 && checkThreadOperations(unsettled, true)) {
+                            if (unsettled.length > 0 && checkThreadOperations(unsettled, true, messages)) {
                               settleThreads(unsettled.map(threadShellKey));
                             }
                           }}
