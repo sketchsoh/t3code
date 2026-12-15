@@ -117,12 +117,15 @@ sync_mac() {
 }
 
 # Puts the installed app's stock frontend in dist and remembers that this tag failed, so the timer does not
-# retry (and re-notify) every 30 minutes; --force retries. It also opens a fix thread, once per tag.
+# retry (and re-notify) every 30 minutes; --force retries. Where the dern-frontend workflow is installed,
+# its single run for the newest nightly does the repair; otherwise this opens a fix thread, once per tag.
 fall_back() {
   local reason="$1" fixer="Fix, then run sync-dern-frontend.sh --force."
   "$GUARD" --install-stock "$reason"
   printf '%s\n' "$TAG" > "$STATE_DIR/failed-tag"
-  if [[ "${2:-}" != "--no-fix-thread" ]] && "$REPO_DIR/scripts/dern-frontend-fix-thread.sh" "$TAG" "$reason"; then
+  if [[ -f "${T3CODE_WORKFLOWS:-$HOME/.t3/workflows}/dern-frontend.ts" ]]; then
+    fixer="The dern-frontend workflow prepares the newest nightly; answer it under Open workflows > Needs you, then run t3up."
+  elif [[ "${2:-}" != "--no-fix-thread" ]] && "$REPO_DIR/scripts/dern-frontend-fix-thread.sh" "$TAG" "$reason"; then
     fixer="A T3 Code thread in the Frontend updates group is preparing a fix for your approval."
   fi
   notify "Custom frontend for $TAG failed ($reason); using the stock frontend. $fixer"
