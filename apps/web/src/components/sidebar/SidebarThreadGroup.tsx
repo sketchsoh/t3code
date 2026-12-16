@@ -495,12 +495,28 @@ export function SidebarThreadGroup(props: {
             ) : null}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate" dir={textDirection(group.name)}>
+            <SharedTooltipTrigger
+              render={
+                <span
+                  ref={(name) => {
+                    if (name === null) return;
+                    return observeResize(name, () =>
+                      setCutOffName(name.scrollWidth > name.clientWidth ? group.name : null),
+                    );
+                  }}
+                  className="block truncate"
+                  dir={textDirection(group.name)}
+                />
+              }
+              label={group.name}
+              align="start"
+              disabled={cutOffName !== group.name || isDragging || menuOpen}
+            >
               {kind === "race" && group.icon ? (
                 <ThreadGroupIcon icon={group.icon} className="me-1 inline-block size-4" />
               ) : null}
               {group.name}
-            </span>
+            </SharedTooltipTrigger>
             {hasMetadata && kind !== "race" ? (
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs font-normal text-muted-foreground">
                 <ForkSidebarGroupPullRequest diff={diffRollup} />
