@@ -9301,7 +9301,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9310,7 +9314,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9319,7 +9327,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9328,7 +9340,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -14773,7 +14789,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16626,7 +16652,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17405,7 +17438,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -23844,6 +23882,8 @@
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Przez",
+  "84614c6f809fe9fa": "Najnowsze",
+  "4c4729d230ae14c3": "Zsynchronizowano",
   "b542cf2e60ab1a0a": "Zostało",
   "d842db45f35ec58e": "Resetuje się",
   "e686e0ac1986b577": "Even pace",
@@ -25424,8 +25464,21 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " przez ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
@@ -25504,21 +25557,8 @@
   "1ec130a298028d90": "Śnieg",
   "f4759c2fc6c832b3": "Pochmurno",
   "06d824749013e56a": "New thread in group",
-  "ccdd68ae7b56cf13": [
-    [
-      "matched"
-    ],
-    " of ",
-    [
-      "total"
-    ]
-  ],
-  "23010467b6ed0fb1": [
-    "Remove ",
-    [
-      "title"
-    ]
-  ],
+  "ccdd68ae7b56cf13": [["matched"], " of ", ["total"]],
+  "23010467b6ed0fb1": ["Remove ", ["title"]],
   "054a649fbda92c16": "Wyjaśnij ten kod krok po kroku…",
   "b29f123c54cebb95": "CSV",
   "3ec5fb24a1d31358": "Bezchmurnie",
@@ -25530,12 +25570,7 @@
   "60a67cd2302072ed": "Restore floating preview",
   "2e049bb5d03606fa": "Minimize floating preview",
   "d492043e89dc14ac": "Pogoda",
-  "d026e4c5624bd14c": [
-    "Pin ",
-    [
-      "title"
-    ]
-  ],
+  "d026e4c5624bd14c": ["Pin ", ["title"]],
   "ce7dbebcc00bdbdf": "Filtered projects",
   "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
   "82b337d1d19285d0": "Minimize floating preview",
@@ -25548,28 +25583,13 @@
       "count",
       "plural",
       {
-        "one": [
-          [
-            "shown"
-          ],
-          " thread with a pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " threads with a pull request"
-        ]
+        "one": [["shown"], " thread with a pull request"],
+        "other": [["shown"], " threads with a pull request"]
       }
     ]
   ],
   "385cb09bcc58db71": "No pinned threads",
-  "3b4b7b3a42fdd919": [
-    "Unpin ",
-    [
-      "title"
-    ]
-  ],
+  "3b4b7b3a42fdd919": ["Unpin ", ["title"]],
   "33f6d9f0600c2eb5": "Wybierz polecenie do wstawienia. Przypnij ulubione pod edytorem.",
   "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
   "39c08793b965bc17": [
@@ -25577,18 +25597,8 @@
       "count",
       "plural",
       {
-        "one": [
-          [
-            "count"
-          ],
-          " unchanged row"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " unchanged rows"
-        ]
+        "one": [["count"], " unchanged row"],
+        "other": [["count"], " unchanged rows"]
       }
     ]
   ],

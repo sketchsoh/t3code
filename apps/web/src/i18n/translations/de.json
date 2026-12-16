@@ -13778,7 +13778,17 @@
   "ec4bf0bce12d6b9c": "Wird verknüpft...",
   "3e42814d5a07cf27": "Verknüpfen",
   "2fa87a620c5db1e0": "Pull Request verknüpfen",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " möchte mergen in ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " möchte mergen in ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Maintainer-Zugriff konnte nicht gespeichert werden",
   "0132728080519974": [
     [
@@ -15357,7 +15367,14 @@
   "90084d8fffa782d8": "Von dir verknüpft",
   "d7ed527e069220cf": "Aus diesem Thread erstellt",
   "8f6d43742110dd63": "Vom Agenten verknüpft",
-  "a3d03da7c8b9912e": ["verknüpft", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "verknüpft",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Im Stack gefunden",
   "edd5611a96a67013": "Verworfen",
   "3d6039f3e56f6448": "Warte auf Status des Hosts",
@@ -15386,10 +15403,24 @@
   "5f029a6440de2840": "Verknüpfte Elemente nicht verfügbar",
   "f4c3f09d10b451b3": "Die Umgebung des Threads ist nicht verfügbar.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " verknüpft"], "other": [["count"], " verknüpft"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpft"],
+        "other": [["count"], " verknüpft"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " offen"], "other": [["count"], " offen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offen"],
+        "other": [["count"], " offen"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Beobachtet: Der Agent wird geweckt, wenn Checks fertig sind, jemand kommentiert oder der Branch Konflikte hat",
   "15a560968264b0ed": "Öffnen",
@@ -16089,7 +16120,16 @@
   "e05df18a60c4310e": "Gemeinsame Richtlinie",
   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Sekunde",
+        "other": "Sekunden"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall für Anbieterzustand",
   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
   "4105164e21ea3baf": "Energiemonitor des Hosts",
@@ -22249,6 +22289,8 @@
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Tarif",
   "542b6cc324265cb6": "Über",
+  "84614c6f809fe9fa": "Aktuell",
+  "4c4729d230ae14c3": "Synchronisiert",
   "b542cf2e60ab1a0a": "Übrig",
   "d842db45f35ec58e": "Zurücksetzung",
   "e686e0ac1986b577": "Even pace",
@@ -23792,8 +23834,21 @@
   "a0a40e4f3b7652dd": [["label"], ": Einträge"],
   "6bfbb7478e35f0f6": "Wörterbuch",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "c626556267b04869": "Das Diktat wurde nicht gesendet. Sichere oder entferne die Schlüssel im ursprünglichen Entwurf und sende ihn erneut.",
@@ -23872,21 +23927,8 @@
   "1ec130a298028d90": "Schnee",
   "f4759c2fc6c832b3": "Bewölkt",
   "06d824749013e56a": "New thread in group",
-  "ccdd68ae7b56cf13": [
-    [
-      "matched"
-    ],
-    " of ",
-    [
-      "total"
-    ]
-  ],
-  "23010467b6ed0fb1": [
-    "Remove ",
-    [
-      "title"
-    ]
-  ],
+  "ccdd68ae7b56cf13": [["matched"], " of ", ["total"]],
+  "23010467b6ed0fb1": ["Remove ", ["title"]],
   "054a649fbda92c16": "Erkläre diesen Code Schritt für Schritt…",
   "b29f123c54cebb95": "CSV",
   "3ec5fb24a1d31358": "Klar",
@@ -23898,12 +23940,7 @@
   "60a67cd2302072ed": "Restore floating preview",
   "2e049bb5d03606fa": "Minimize floating preview",
   "d492043e89dc14ac": "Wetter",
-  "d026e4c5624bd14c": [
-    "Pin ",
-    [
-      "title"
-    ]
-  ],
+  "d026e4c5624bd14c": ["Pin ", ["title"]],
   "ce7dbebcc00bdbdf": "Filtered projects",
   "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
   "82b337d1d19285d0": "Minimize floating preview",
@@ -23916,28 +23953,13 @@
       "count",
       "plural",
       {
-        "one": [
-          [
-            "shown"
-          ],
-          " thread with a pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " threads with a pull request"
-        ]
+        "one": [["shown"], " thread with a pull request"],
+        "other": [["shown"], " threads with a pull request"]
       }
     ]
   ],
   "385cb09bcc58db71": "No pinned threads",
-  "3b4b7b3a42fdd919": [
-    "Unpin ",
-    [
-      "title"
-    ]
-  ],
+  "3b4b7b3a42fdd919": ["Unpin ", ["title"]],
   "33f6d9f0600c2eb5": "Wähle einen Prompt zum Einfügen. Hefte Favoriten unter dem Eingabefeld an.",
   "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
   "39c08793b965bc17": [
@@ -23945,18 +23967,8 @@
       "count",
       "plural",
       {
-        "one": [
-          [
-            "count"
-          ],
-          " unchanged row"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " unchanged rows"
-        ]
+        "one": [["count"], " unchanged row"],
+        "other": [["count"], " unchanged rows"]
       }
     ]
   ],

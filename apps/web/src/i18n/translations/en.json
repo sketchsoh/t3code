@@ -8264,7 +8264,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8273,7 +8277,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -13418,7 +13426,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15098,7 +15116,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15130,10 +15155,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15824,7 +15863,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -21880,6 +21928,8 @@
   "41f3328940bf1211": ["Account ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Via",
+  "84614c6f809fe9fa": "Latest",
+  "4c4729d230ae14c3": "Synced",
   "b542cf2e60ab1a0a": "Left",
   "d842db45f35ec58e": "Resets",
   "e686e0ac1986b577": "Even pace",
@@ -23413,8 +23463,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
@@ -23493,21 +23558,8 @@
   "1ec130a298028d90": "Snow",
   "f4759c2fc6c832b3": "Cloudy",
   "06d824749013e56a": "New thread in group",
-  "ccdd68ae7b56cf13": [
-    [
-      "matched"
-    ],
-    " of ",
-    [
-      "total"
-    ]
-  ],
-  "23010467b6ed0fb1": [
-    "Remove ",
-    [
-      "title"
-    ]
-  ],
+  "ccdd68ae7b56cf13": [["matched"], " of ", ["total"]],
+  "23010467b6ed0fb1": ["Remove ", ["title"]],
   "054a649fbda92c16": "Explain this code step by step…",
   "b29f123c54cebb95": "CSV",
   "3ec5fb24a1d31358": "Clear",
@@ -23519,12 +23571,7 @@
   "60a67cd2302072ed": "Restore floating preview",
   "2e049bb5d03606fa": "Minimize floating preview",
   "d492043e89dc14ac": "Weather",
-  "d026e4c5624bd14c": [
-    "Pin ",
-    [
-      "title"
-    ]
-  ],
+  "d026e4c5624bd14c": ["Pin ", ["title"]],
   "ce7dbebcc00bdbdf": "Filtered projects",
   "568482e54eac5536": "Weather by Open-Meteo / MET Norway. City search by Open-Meteo / OpenDataSoft.",
   "82b337d1d19285d0": "Minimize floating preview",
@@ -23537,28 +23584,13 @@
       "count",
       "plural",
       {
-        "one": [
-          [
-            "shown"
-          ],
-          " thread with a pull request"
-        ],
-        "other": [
-          [
-            "shown"
-          ],
-          " threads with a pull request"
-        ]
+        "one": [["shown"], " thread with a pull request"],
+        "other": [["shown"], " threads with a pull request"]
       }
     ]
   ],
   "385cb09bcc58db71": "No pinned threads",
-  "3b4b7b3a42fdd919": [
-    "Unpin ",
-    [
-      "title"
-    ]
-  ],
+  "3b4b7b3a42fdd919": ["Unpin ", ["title"]],
   "33f6d9f0600c2eb5": "Choose a prompt to insert it. Pin your favorites below the composer.",
   "2ee3f74754753b5f": "Search sends the city to Open-Meteo or OpenDataSoft. Choose a result to save it on this device and use live weather from Open-Meteo or MET Norway.",
   "39c08793b965bc17": [
@@ -23566,18 +23598,8 @@
       "count",
       "plural",
       {
-        "one": [
-          [
-            "count"
-          ],
-          " unchanged row"
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " unchanged rows"
-        ]
+        "one": [["count"], " unchanged row"],
+        "other": [["count"], " unchanged rows"]
       }
     ]
   ],
