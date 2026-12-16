@@ -22275,7 +22275,6 @@
   "c8d5543577ecec87": "Zresetuj instrukcje tytułów wątków do domyślnych",
   "4a1a459e284d0d3e": "Ograniczaj tytuły do kilku słów. Zaczynaj od głównego tematu.",
   "66029954dc3532cb": "Serwery MCP",
-  "c5f83d20a9dc96d6": "Serwery MCP dotyczą całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
   "87fb3f6be3f8e816": ["Cofnij zgodę na użycie ", ["tool"]],
   "f0636125267e255b": ["Nie udało się wylogować z ", ["server"]],
   "7f29049c25857579": ["Wylogowano z ", ["server"]],
@@ -25597,5 +25596,14 @@
   "80eea8bf570080ab": "Sprawdź",
   "c7544b1b91c150cf": "Used",
   "4f46e7ff1e98cfd0": "Ostatnie wątki",
-  "8b91914f78c56c40": "Markdown"
+  "8b91914f78c56c40": "Markdown",
+  "1ed037385c0ab77b": "Serwery tego projektu",
+  "c05d6d0dace18dc4": "Dostają je tylko agenci pracujący w tym projekcie.",
+  "a9a28873cfcc18bd": "Te serwery dotyczą całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
+  "2c61b7165fa9c4bb": "Używa ustawionych tu nagłówków. Każdy agent w tym projekcie go dostaje.",
+  "c81395b5770debd2": "Nie wymaga logowania. Każdy agent w tym projekcie go dostaje.",
+  "929573e3cfc82ae9": "Jednocześnie można pobierać lub zmieniać tylko jeden model. Poczekaj na zakończenie bieżącej operacji i spróbuj ponownie.",
+  "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
+  "215ec8bfe5df602c": "Nadal trwa wstawianie instrukcji umiejętności do tej wiadomości.",
+  "3f03e263cdc77407": "Wyślij ponownie, gdy pojawią się w wersji roboczej."
 }
