@@ -108,8 +108,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => void;
+  onFileDrop: (draftId: DraftId, files: File[]) => void;
 }) {
-  const { draftId, onContextMenu, onDiscard, onNavigate } = props;
+  const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate } = props;
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
   const resolve = useMessages();
@@ -173,6 +174,12 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     event.preventDefault();
     onContextMenu(draftId, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
+  const fileDropHandlers = makeWorkspaceFileDropHandlers({
+    setDragActive: (active) => setFileDragActive(setIsFileDragOver, active),
+    addFiles: (files) => onFileDrop(draftId, files),
+    addFolders: () => {},
+  });
   const handleDiscard = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -195,7 +202,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
                 "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
               )
             : "hover:bg-sidebar-row-hover",
+          isFileDragOver && "ring-1 ring-inset ring-primary/70",
         )}
+        {...fileDropHandlers}
         onClick={handleActivate}
         onContextMenu={handleContextMenu}
         onKeyDown={handleKeyDown}
@@ -326,6 +335,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => void;
+  onFileDropDraft: (draftId: DraftId, files: File[]) => void;
 }) {
   const pendingOwners = usePendingKeyOwners();
   const gt = useGT();
@@ -380,6 +390,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
                 onNavigate={props.onNavigateToDraft}
                 onDiscard={discardComposerDraft}
                 onContextMenu={props.onDraftContextMenu}
+                onFileDrop={props.onFileDropDraft}
               />
             );
           })}
