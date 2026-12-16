@@ -556,8 +556,8 @@ describe("sidebar render isolation", () => {
         ).toBe(false);
       }
       await expect
-        .element(screen.getByRole("button", { name: new RegExp("^" + space + "$", "i") }))
-        .toHaveAttribute("aria-pressed", "true");
+        .element(screen.getByRole("tab", { name: new RegExp("^" + space + "$", "i") }))
+        .toHaveAttribute("aria-selected", "true");
       expect(shelfY()).toBeCloseTo(originalY, 0);
     };
     await sideButton(4, "pinned");
