@@ -2,7 +2,7 @@ import type { HistoryDirection } from "../../navigationHistory";
 
 export function moveSidebarSpace(root: Element, direction: HistoryDirection) {
   const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-sidebar-space]"));
-  const index = tabs.findIndex((tab) => tab.getAttribute("aria-pressed") === "true");
+  const index = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
   if (index < 0 || tabs.length < 2) return;
   const next = index + (direction === "back" ? -1 : 1);
   tabs[(next + tabs.length) % tabs.length]?.click();
