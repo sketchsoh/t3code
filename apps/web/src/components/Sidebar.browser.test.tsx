@@ -31,7 +31,7 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
@@ -50,7 +50,8 @@ import {
   useServerConfigs,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
+import { useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -58,6 +59,7 @@ import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
+import { threadContextDropTargetProps, useThreadContextDrop } from "./chat/threadContextDrag";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
@@ -1640,5 +1642,207 @@ describe("sidebar thread project name", () => {
     await expect
       .element(screen.getByRole("button", { name: "Thread 0, storefront" }))
       .toBeInTheDocument();
+  });
+});
+
+function ComposerDropProbe(props: {
+  readonly environmentId: EnvironmentId;
+  readonly onDrop: (refs: ReadonlyArray<ScopedThreadRef>) => void;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useThreadContextDrop(ref, props.environmentId, "drop-probe", props.onDrop);
+  return (
+    <div
+      ref={ref}
+      data-testid="composer-drop-probe"
+      {...threadContextDropTargetProps()}
+      style={{ position: "fixed", left: 300, top: 20, width: 90, height: 120 }}
+    />
+  );
+}
+
+describe("sidebar composer context drop", () => {
+  it.each([
+    {
+      label: "recent group row",
+      view: "recent",
+      tab: /^recent$/i,
+      title: "Active thread 1",
+      targetThreadId: "thread-active-1",
+      targetSelector: (key: string) => `[data-sidebar-row="${key}"]`,
+      expected: ["thread-active-1"],
+    },
+    {
+      label: "pinned group row",
+      view: "pinned",
+      tab: /^pinned$/i,
+      title: "Pinned thread 1",
+      targetThreadId: "thread-pinned-1",
+      targetSelector: (key: string) => `[data-sidebar-row="${key}"]`,
+      expected: ["thread-pinned-1"],
+    },
+    {
+      label: "pinned group heading",
+      view: "pinned",
+      tab: /^pinned$/i,
+      title: "Pinned Team",
+      targetThreadId: "thread-pinned-1",
+      targetSelector: () => 'button[data-sidebar-row="group:pinned:pinned-team"]',
+      expected: ["thread-pinned-1", "thread-pinned-2"],
+    },
+    {
+      label: "projects group row",
+      view: "projects",
+      tab: /^projects$/i,
+      title: "Active thread 1",
+      targetThreadId: "thread-active-1",
+      targetSelector: (key: string) => `[data-sidebar-row="${key}"]`,
+      expected: ["thread-active-1"],
+    },
+    {
+      label: "projects group heading",
+      view: "projects",
+      tab: /^projects$/i,
+      title: "Active Team",
+      targetThreadId: "thread-active-1",
+      targetSelector: () => 'button[data-sidebar-row="group:active:active-team"]',
+      expected: ["thread-active-1", "thread-active-2"],
+    },
+  ] as const)("$label drops onto the composer through the title hit target", async (scenario) => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarWorkingShelfEnabled: false,
+    });
+    const previousView = localStorage.getItem("dern.meridian.view");
+    localStorage.removeItem("dern.meridian.view");
+    stack.defer(() =>
+      previousView === null
+        ? localStorage.removeItem("dern.meridian.view")
+        : localStorage.setItem("dern.meridian.view", previousView),
+    );
+
+    const proj = project("active");
+    const pinnedGroup = { id: "pinned-team", name: "Pinned Team" } as never;
+    const activeGroup = { id: "active-team", name: "Active Team" } as never;
+    const pinnedThreads = ["1", "2"].map((suffix, index) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make(`thread-pinned-${suffix}`),
+        projectId: proj.id,
+        title: `Pinned thread ${suffix}`,
+        group: pinnedGroup,
+        pinnedAt: "2026-01-01T00:00:00.000Z",
+        pinOrderKey: index === 0 ? "a" : "b",
+      }),
+    );
+    const activeThreads = ["1", "2"].map((suffix, index) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make(`thread-active-${suffix}`),
+        projectId: proj.id,
+        title: `Active thread ${suffix}`,
+        group: activeGroup,
+        activeOrderKey: index === 0 ? "a" : "b",
+      }),
+    );
+    const dropped: Array<ReadonlyArray<ScopedThreadRef>> = [];
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([...pinnedThreads, ...activeThreads]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [proj.environmentId, { environment: { environmentId: proj.environmentId } } as never],
+      ]),
+    );
+    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([proj.environmentId]);
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => {
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+      vi.mocked(useThreadRouteTarget).mockReset();
+      vi.mocked(useHandleNewThread).mockReset();
+      vi.mocked(useServerConfigs).mockReset();
+      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
+      vi.mocked(useConnectedEnvironmentIds).mockReset();
+      vi.mocked(useEnvironmentScope).mockRestore();
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex h-[640px] w-72 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          <ComposerDropProbe
+            environmentId={proj.environmentId}
+            onDrop={(refs) => dropped.push(refs)}
+          />
+        </div>
+      </SidebarProvider>,
+    );
+
+    if (scenario.view !== "recent") {
+      await userEvent.click(screen.getByRole("tab", { name: scenario.tab }));
+    }
+
+    const targetKey = scopedThreadKey(
+      scopeThreadRef(proj.environmentId, ThreadId.make(scenario.targetThreadId)),
+    );
+    const target = screen.container.querySelector<HTMLElement>(scenario.targetSelector(targetKey));
+    expect(target).not.toBeNull();
+    await expect.element(page.elementLocator(target!)).toBeVisible();
+
+    const title = screen.getByText(scenario.title, { exact: true }).first().element();
+    expect(target!.contains(title)).toBe(true);
+    const titleRect = title.getBoundingClientRect();
+    const start = {
+      x: titleRect.left + Math.min(24, titleRect.width / 2),
+      y: titleRect.top + titleRect.height / 2,
+    };
+    const hit = document.elementFromPoint(start.x, start.y);
+    expect(hit).not.toBeNull();
+    expect(target!.contains(hit!)).toBe(true);
+
+    const composer = screen.container.querySelector<HTMLElement>(
+      '[data-testid="composer-drop-probe"]',
+    )!;
+    const composerRect = composer.getBoundingClientRect();
+    const end = {
+      x: composerRect.left + composerRect.width / 2,
+      y: composerRect.top + composerRect.height / 2,
+    };
+    expect(document.elementFromPoint(end.x, end.y)).toBe(composer);
+
+    const moves = [0.25, 0.5, 0.75].map((step) => ({
+      coords: {
+        x: start.x + (end.x - start.x) * step,
+        y: start.y + (end.y - start.y) * step,
+      },
+    }));
+    await userEvent.pointer([
+      { coords: start, keys: "[MouseLeft>]" },
+      ...moves,
+      { coords: end },
+      { coords: end, keys: "[/MouseLeft]" },
+    ]);
+
+    expect(dropped).toEqual([
+      scenario.expected.map((id) => scopeThreadRef(proj.environmentId, ThreadId.make(id))),
+    ]);
   });
 });

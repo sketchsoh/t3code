@@ -2598,11 +2598,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   useEffect(() => {
     if (
       dragState !== null &&
-      !sidebarListItems.some((item) => item.kind !== "marker" && item.key === dragState.activeKey)
+      !sidebarListItems.some(
+        (item) => item.kind !== "marker" && item.key === dragState.activeKey,
+      ) &&
+      !projectFolders?.some((folder) =>
+        folder.threads.some((thread) => {
+          const key = threadShellKey(thread);
+          return key === dragState.activeKey || outlines.get(key)?.id === dragState.activeKey;
+        }),
+      )
     ) {
       cancelThreadDrag();
     }
-  }, [cancelThreadDrag, dragState, sidebarListItems]);
+  }, [cancelThreadDrag, dragState, outlines, projectFolders, sidebarListItems]);
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
