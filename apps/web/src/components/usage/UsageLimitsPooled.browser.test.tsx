@@ -208,11 +208,11 @@ it("puts a monthly-only window on a labelled sub-row instead of the Weekly colum
   expect(mainCells[1]?.textContent).toBe("");
   expect(mainCells[2]?.textContent).toBe("");
   const subCells = [...rows[1]!.children];
-  expect(subCells).toHaveLength(3);
+  expect(subCells).toHaveLength(2);
   expect(subCells[0]?.textContent).toBe("");
+  expect(subCells[1]?.classList.contains("col-span-2")).toBe(true);
   expect(subCells[1]?.textContent).toContain("70%");
   expect(subCells[1]?.textContent).toContain("Overall left");
-  expect(subCells[2]?.textContent).toBe("");
   await expect.element(screen.getByText("Overall left", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: /cursor: 70% left/ })).toBeVisible();
 });
