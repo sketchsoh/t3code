@@ -458,7 +458,7 @@ function SegmentTriggers({
             type="button"
             style={{ gridColumn: index, gridRow: 1, ...paceMark?.gappedTrack }}
             aria-label={segmentLabel}
-            className="relative h-2 min-w-0 cursor-pointer rounded-full bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border"
+            className="relative h-3 min-w-0 cursor-pointer rounded-full bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border"
           />
         }
       >
@@ -497,7 +497,7 @@ function SegmentTriggers({
         {paceMark ? (
           <span
             aria-hidden
-            className="absolute -inset-y-[3px] w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+            className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
             style={paceMark.tick}
           />
         ) : null}
@@ -652,23 +652,18 @@ function PoolWindowCell({
       ? (pool.members[0]?.account.limits.resetCredits?.availableCount ?? 0)
       : 0;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 pt-0.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-none">
+    <div className="flex min-w-0 flex-col gap-3 pt-0.5">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 leading-none">
         <span
           className={cn(
-            "shrink-0 text-[15px] font-semibold tabular-nums",
+            "shrink-0 text-2xl font-semibold tabular-nums",
             remaining < 20 ? "text-warning-foreground" : "text-foreground",
           )}
         >
           {displayed}%
         </span>
-        <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-          {label ? (
-            <>
-              {label}
-              {" "}
-            </>
-          ) : null}
+        <span className="min-w-0 truncate text-sm text-muted-foreground">
+          {label ? <>{label} </> : null}
           {showUsed ? (
             <T context="consumed usage percentage">used</T>
           ) : (
@@ -693,12 +688,12 @@ function PoolWindowCell({
             </span>
           </span>
         ) : null}
-        <span className="ms-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
+        <span className="ms-auto shrink-0 text-sm text-muted-foreground tabular-nums">
           {resetsIn ?? ""}
         </span>
       </div>
       <PoolBar pool={pool} color={color} now={now} />
-      {description ? <p className="text-2xs text-muted-foreground">{description}</p> : null}
+      {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       {nextRefill && pool.columns.length > 1 ? (
         <span className="text-2xs text-muted-foreground tabular-nums">
           <T context="usage limit refill">
@@ -772,7 +767,7 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
 }
 
 const limitsGrid =
-  "grid grid-cols-[minmax(7rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-5";
+  "grid grid-cols-[minmax(9rem,0.7fr)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-10";
 
 function PoolSection({
   pool,
@@ -814,15 +809,15 @@ function PoolSection({
   };
   return (
     <section className="flex flex-col">
-      <div className={cn(limitsGrid, "border-t border-border/60 py-2.5")}>
+      <div className={cn(limitsGrid, "border-t border-border/60 py-6")}>
         <div className="flex min-w-0 items-center gap-1">
-          <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+          <h2 className="flex min-w-0 items-center gap-2.5 text-base font-medium text-foreground">
             <ProviderInstanceIcon
               driverKind={pool.driver}
               displayName={label}
               indicatorBackground="var(--background)"
-              className="size-5"
-              iconClassName="size-4 text-foreground/80"
+              className="size-6"
+              iconClassName="size-5 text-foreground/80"
             />
             <span className="truncate">{label}</span>
           </h2>
@@ -846,11 +841,14 @@ function PoolSection({
         return (
           <div
             key={`${pair[0]?.kind}:${pair[0]?.id}:${rowIndex}`}
-            className={cn(limitsGrid, "pb-2.5")}
+            className={cn(limitsGrid, "pb-6")}
           >
             <div aria-hidden />
-            {pair[0] ? renderCell(pair[0], windowLabel(pair[0])) : <div aria-hidden />}
-            {pair[1] ? renderCell(pair[1], windowLabel(pair[1])) : <div aria-hidden />}
+            {pair.length === 1 && pair[0] ? (
+              <div className="col-span-2 min-w-0">{renderCell(pair[0], windowLabel(pair[0]))}</div>
+            ) : (
+              pair.map((window) => renderCell(window, windowLabel(window)))
+            )}
           </div>
         );
       })}
@@ -893,7 +891,7 @@ export function UsageLimitsPooled({
             <div
               className={cn(
                 limitsGrid,
-                "pb-1.5 text-2xs font-medium tracking-wider text-muted-foreground uppercase",
+                "pb-3 text-xs font-medium tracking-wider text-muted-foreground uppercase",
               )}
             >
               <span>
