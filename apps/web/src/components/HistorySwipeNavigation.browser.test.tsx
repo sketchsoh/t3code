@@ -96,8 +96,9 @@ describe("HistorySwipeNavigation", () => {
               <button
                 key={space}
                 type="button"
+                role="tab"
                 data-sidebar-space={space}
-                aria-pressed={space === start}
+                aria-selected={space === start}
                 onClick={() => select(space)}
               >
                 {space}
