@@ -396,11 +396,17 @@ export interface LimitAccount {
     readonly label: string;
   }>;
   readonly sourceLabel: string | null;
+  readonly latestSourceLabel?: string | null | undefined;
   readonly redeem: {
     readonly environmentId: EnvironmentId;
     readonly input: ProviderConsumeResetCreditInput;
   } | null;
   readonly limits: ServerProviderUsageLimits;
+}
+
+function parseCheckedAt(checkedAt: string): number {
+  const parsed = Date.parse(checkedAt);
+  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
 }
 
 export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
@@ -443,7 +449,8 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     if (
       next.redeem &&
       "sourceId" in next.redeem.input &&
-      (!previousHub || Date.parse(next.limits.checkedAt) > Date.parse(previousHub.limits.checkedAt))
+      (!previousHub ||
+        parseCheckedAt(next.limits.checkedAt) > parseCheckedAt(previousHub.limits.checkedAt))
     ) {
       hubRedeems.set(key, next);
     }
@@ -451,7 +458,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     if (
       next.limits.resetCredits &&
       (!previousCredit ||
-        Date.parse(next.limits.checkedAt) > Date.parse(previousCredit.limits.checkedAt))
+        parseCheckedAt(next.limits.checkedAt) > parseCheckedAt(previousCredit.limits.checkedAt))
     ) {
       creditSources.set(key, next);
     }
@@ -459,7 +466,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     if (
       next.plan &&
       (!previousPlan ||
-        Date.parse(next.limits.checkedAt) > Date.parse(previousPlan.limits.checkedAt))
+        parseCheckedAt(next.limits.checkedAt) > parseCheckedAt(previousPlan.limits.checkedAt))
     ) {
       planSources.set(key, next);
     }
@@ -468,7 +475,8 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       accounts.set(key, next);
       return;
     }
-    const fresher = Date.parse(next.limits.checkedAt) > Date.parse(previous.limits.checkedAt);
+    const fresher =
+      parseCheckedAt(next.limits.checkedAt) > parseCheckedAt(previous.limits.checkedAt);
     const environments = [
       ...previous.environments,
       ...next.environments.filter(
@@ -496,6 +504,8 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       accentColor: previous.accentColor ?? next.accentColor,
       environments,
       sourceLabel: environments.length > 0 ? null : (previous.sourceLabel ?? next.sourceLabel),
+      latestSourceLabel:
+        winner.latestSourceLabel ?? previous.latestSourceLabel ?? next.latestSourceLabel ?? null,
       redeem:
         hubRedeems.get(key)?.redeem ??
         (creditSource ? creditSource.redeem : (winner.redeem ?? previous.redeem ?? next.redeem)),
@@ -522,6 +532,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         accentColor: provider.accentColor,
         environments: [{ environmentId, label }],
         sourceLabel: null,
+        latestSourceLabel: label,
         redeem: { environmentId, input: { instanceId: provider.instanceId } },
         limits: provider.usageLimits,
       });
@@ -548,6 +559,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
           accentColor: undefined,
           environments: [],
           sourceLabel,
+          latestSourceLabel: sourceLabel,
           redeem: account.usageLimits.resetCredits?.nextCreditId
             ? {
                 environmentId,

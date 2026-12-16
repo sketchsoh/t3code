@@ -35,7 +35,11 @@ import {
   resolveProviderInstanceInitials,
   sortProviderInstanceEntries,
 } from "../../providerInstances";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
+import {
+  formatDateTimeTimestamp,
+  formatRelativeTimeLabel,
+  formatUpcomingTimestamp,
+} from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -43,6 +47,7 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import {
   collectExternalUsageLinks,
@@ -184,6 +189,12 @@ function SegmentPopover({
     account.environments.length > 0
       ? account.environments.map((environment) => environment.label).join(", ")
       : account.sourceLabel;
+  const latestSource =
+    account.latestSourceLabel ?? account.environments[0]?.label ?? account.sourceLabel;
+  const syncedAgo = formatRelativeTimeLabel(account.limits.checkedAt, now, m);
+  const syncedAt = syncedAgo
+    ? formatDateTimeTimestamp(account.limits.checkedAt, timestampFormat)
+    : "";
   const choices =
     redeem && account.redeem && account.limits.resetCredits?.availableCount
       ? resetCreditChoices(account.limits.resetCredits, account.redeem.input, now, true, m)
@@ -220,6 +231,16 @@ function SegmentPopover({
             }
           >
             {where}
+          </Row>
+        ) : null}
+        {account.environments.length > 1 && latestSource ? (
+          <Row label={gt({ context: "environment that reported the latest limits" })`Latest`}>
+            {latestSource}
+          </Row>
+        ) : null}
+        {syncedAgo ? (
+          <Row label={gt({ context: "when usage limits were last synced" })`Synced`}>
+            {syncedAt ? `${syncedAt} · ${syncedAgo}` : syncedAgo}
           </Row>
         ) : null}
       </dl>
@@ -769,6 +790,20 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
 const limitsGrid =
   "grid grid-cols-[minmax(9rem,0.7fr)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-10";
 
+function latestPoolAccount(accounts: readonly LimitAccount[]): LimitAccount | undefined {
+  let latest: LimitAccount | undefined;
+  let latestAt = Number.NEGATIVE_INFINITY;
+  for (const account of accounts) {
+    const parsed = Date.parse(account.limits.checkedAt);
+    const checkedAt = Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+    if (!latest || checkedAt > latestAt) {
+      latest = account;
+      latestAt = checkedAt;
+    }
+  }
+  return latest;
+}
+
 function PoolSection({
   pool,
   now,
@@ -778,6 +813,7 @@ function PoolSection({
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
 }) {
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const color = barColor(pool.driver);
   const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
   const windows = displayLimitWindows(pool);
@@ -787,6 +823,21 @@ function PoolSection({
     (window) => window !== sessionWindow && window !== weeklyWindow,
   );
   const m = useMessages();
+  const latestAccount = latestPoolAccount(pool.accounts);
+  const latestSource =
+    latestAccount?.latestSourceLabel ??
+    latestAccount?.environments[0]?.label ??
+    latestAccount?.sourceLabel ??
+    null;
+  const syncedAgo = latestAccount
+    ? formatRelativeTimeLabel(latestAccount.limits.checkedAt, now, m)
+    : "";
+  const syncedAt =
+    latestAccount && syncedAgo
+      ? formatDateTimeTimestamp(latestAccount.limits.checkedAt, timestampFormat)
+      : "";
+  const sourceSummary = [latestSource, syncedAgo].filter(Boolean).join(" · ");
+  const sourceTooltip = [latestSource, syncedAt].filter(Boolean).join(" · ");
   const windowDetails = (window: LimitPoolWindow) =>
     pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
   const windowLabel = (window: LimitPoolWindow) => windowDetails(window)?.label ?? window.label;
@@ -810,20 +861,38 @@ function PoolSection({
   return (
     <section className="flex flex-col">
       <div className={cn(limitsGrid, "border-t border-border/60 py-6")}>
-        <div className="flex min-w-0 items-center gap-1">
-          <h2 className="flex min-w-0 items-center gap-2.5 text-base font-medium text-foreground">
-            <ProviderInstanceIcon
-              driverKind={pool.driver}
-              displayName={label}
-              indicatorBackground="var(--background)"
-              className="size-6"
-              iconClassName="size-5 text-foreground/80"
-            />
-            <span className="truncate">{label}</span>
-          </h2>
-          {links.map((link) => (
-            <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
-          ))}
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 items-center gap-1">
+            <h2 className="flex min-w-0 items-center gap-2.5 text-base font-medium text-foreground">
+              <ProviderInstanceIcon
+                driverKind={pool.driver}
+                displayName={label}
+                indicatorBackground="var(--background)"
+                className="size-6"
+                iconClassName="size-5 text-foreground/80"
+              />
+              <span className="truncate">{label}</span>
+            </h2>
+            {links.map((link) => (
+              <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+            ))}
+          </div>
+          {sourceSummary ? (
+            sourceTooltip ? (
+              <SharedTooltipTrigger
+                render={
+                  <span className="w-fit max-w-full truncate text-xs text-muted-foreground tabular-nums" />
+                }
+                label={sourceTooltip}
+              >
+                {sourceSummary}
+              </SharedTooltipTrigger>
+            ) : (
+              <span className="truncate text-xs text-muted-foreground tabular-nums">
+                {sourceSummary}
+              </span>
+            )
+          ) : null}
         </div>
         {sessionWindow ? (
           renderCell(sessionWindow, mainWindowLabel(sessionWindow, "session"))

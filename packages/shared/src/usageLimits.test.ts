@@ -314,6 +314,7 @@ describe("pools", () => {
       displayName: "Work",
       namedBy: { environmentId: "env-b", instanceId: "claude" },
       sourceLabel: null,
+      latestSourceLabel: "Desktop",
       redeem: { environmentId: "env-b", input: { instanceId: "claude" } },
       environments: [
         { environmentId: "env-a", label: "Laptop" },
