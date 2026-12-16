@@ -55,8 +55,12 @@ function provider(
   windows: readonly ServerProviderUsageWindow[],
   {
     resetCredits,
+    checkedAt: providerCheckedAt = checkedAt,
+    email,
   }: {
     readonly resetCredits?: { readonly availableCount: number };
+    readonly checkedAt?: string;
+    readonly email?: string;
   } = {},
 ): ServerProvider {
   return {
@@ -66,13 +70,13 @@ function provider(
     installed: true,
     version: null,
     status: "ready",
-    auth: { status: "authenticated" },
-    checkedAt,
+    auth: { status: "authenticated", ...(email ? { email } : {}) },
+    checkedAt: providerCheckedAt,
     models: [],
     slashCommands: [],
     skills: [],
     usageLimits: {
-      checkedAt,
+      checkedAt: providerCheckedAt,
       windows,
       ...(resetCredits ? { resetCredits } : {}),
     },
@@ -169,6 +173,9 @@ it("renders limits as a compact provider table with extra windows on sub-rows", 
     )
     .toBeVisible();
 
+  await expect
+    .element(screen.getByText("Laptop · just now", { exact: true }).first())
+    .toBeVisible();
   const bar = screen.getByRole("button", { name: /codex: 95% left/ });
   await expect.element(bar).toBeVisible();
   expect(bar.element().className).toContain("focus-visible:ring-2");
@@ -238,4 +245,55 @@ it("opens the account popover and confirms resetting a credit from the new cell"
   expect(screen.getByRole("status").element().textContent).toContain(
     "Reset applied. Your windows have cleared.",
   );
+});
+
+it("shows the latest synced environment and relative sync time across multiple environments", async () => {
+  const older = new Date(now - 10 * 60_000).toISOString();
+  const newer = new Date(now - 2 * 60_000).toISOString();
+  const multiPresentations = new Map([
+    [
+      EnvironmentId.make("env-a"),
+      {
+        entry: { target: { label: "Laptop" } },
+        serverConfig: {
+          providers: [
+            provider("codex", [window("primary", "session", "Session", 40, 300, 150)], {
+              checkedAt: older,
+              email: "dev@example.com",
+            }),
+          ],
+          usageLimitSources: [],
+        },
+      },
+    ],
+    [
+      EnvironmentId.make("env-b"),
+      {
+        entry: { target: { label: "Desktop" } },
+        serverConfig: {
+          providers: [
+            provider("codex", [window("primary", "session", "Session", 15, 300, 150)], {
+              checkedAt: newer,
+              email: "dev@example.com",
+            }),
+          ],
+          usageLimitSources: [],
+        },
+      },
+    ],
+  ]) as never;
+
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <UsageLimitsPooled presentations={multiPresentations} now={now} />
+    </RegistryContext.Provider>,
+  );
+
+  await expect.element(screen.getByText("85%", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Desktop · 2m ago", { exact: true })).toBeVisible();
+
+  await userEvent.click(screen.getByRole("button", { name: /85% left/ }));
+  await expect.element(page.getByText("Laptop, Desktop", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Desktop", { exact: true })).toBeVisible();
+  await expect.element(page.getByText(/2m ago/).nth(1)).toBeVisible();
 });
