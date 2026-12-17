@@ -6,7 +6,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useMessages } from "gt-react";
-import { memo, Suspense, useEffect } from "react";
+import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { lazyPanel } from "../lib/lazyPanel";
@@ -198,6 +198,47 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     onAddTerminalContext(selection);
   };
 
+  const drawerHostRef = useRef<HTMLDivElement | null>(null);
+  const [heightTransition, setHeightTransition] = useState(() => ({
+    visible,
+    height: terminalUiState.terminalHeight,
+    enabled: true,
+  }));
+  if (
+    heightTransition.visible !== visible ||
+    heightTransition.height !== terminalUiState.terminalHeight
+  ) {
+    setHeightTransition({
+      visible,
+      height: terminalUiState.terminalHeight,
+      enabled: heightTransition.visible !== visible,
+    });
+  }
+  const [hiddenAfterClose, setHiddenAfterClose] = useState(!visible);
+  if (visible && hiddenAfterClose) setHiddenAfterClose(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the offscreen terminal layer after its GPU exit slide finishes so Ghostty stops painting while closed
+  useLayoutEffect(() => {
+    const host = drawerHostRef.current;
+    if (!active || visible || !host) return;
+    const win = host.ownerDocument.defaultView;
+    const animHost = host.closest("[data-panel-animations]");
+    const animated =
+      Boolean(win) &&
+      animHost?.getAttribute("data-panel-animations") === "true" &&
+      !win!.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const durationMs = animated
+      ? Number.parseFloat(
+          win!.getComputedStyle(animHost!).getPropertyValue("--panel-animation-duration"),
+        ) || 0
+      : 0;
+    if (durationMs <= 0) {
+      const frame = window.requestAnimationFrame(() => setHiddenAfterClose(true));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const timer = window.setTimeout(() => setHiddenAfterClose(true), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [active, visible]);
+
   if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
     return null;
   }
@@ -205,50 +246,71 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   return (
     <ThreadTerminalDrawer.Ready>
       <div
+        aria-hidden
+        data-terminal-drawer-transition
+        className={cn(
+          "pointer-events-none shrink-0",
+          !active && "hidden",
+          active &&
+            "[[data-panel-animations=true]_&]:transition-[height] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
+          active && visible && "[[data-panel-animations=true]_&]:starting:h-0!",
+        )}
+        style={
+          active
+            ? {
+                height: visible ? `${terminalUiState.terminalHeight}px` : "0px",
+                transitionDuration: !heightTransition.enabled ? "0ms" : undefined,
+              }
+            : undefined
+        }
+      />
+      <div
+        ref={drawerHostRef}
         inert={!visible}
         className={cn(
-          "grid shrink-0 overflow-clip",
-          active ? (visible ? "grid-rows-[1fr]" : "grid-rows-[0fr]") : "hidden",
+          "absolute inset-x-0 bottom-0 z-20 overflow-clip [contain:layout_style_paint]",
+          !active && "hidden",
           active &&
-            "[[data-panel-animations=true]_&]:transition-[grid-template-rows] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
-          active && visible && "[[data-panel-animations=true]_&]:starting:grid-rows-[0fr]!",
+            "[[data-panel-animations=true]_&]:transition-transform [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out [[data-panel-animations=true]_&]:will-change-transform",
+          active &&
+            visible &&
+            "translate-y-0 [[data-panel-animations=true]_&]:starting:translate-y-full",
+          active && !visible && "pointer-events-none translate-y-full",
+          active && !visible && hiddenAfterClose && "invisible",
         )}
+        style={active ? { height: `${terminalUiState.terminalHeight}px` } : undefined}
       >
-        <div className="min-h-0 overflow-clip [contain:layout_style_paint]">
-          <ThreadTerminalDrawer
-            threadRef={threadRef}
-            threadId={threadId}
-            cwd={cwd}
-            worktreePath={effectiveWorktreePath}
-            runtimeEnv={runtimeEnv}
-            visible={visible}
-            height={terminalUiState.terminalHeight}
-            composerHeight={composerHeight}
-            // Known-session order is MRU and changes on focus; persisted store order keeps sidebar labels stable.
-            terminalIds={
-              canOperateTerminal ? terminalUiState.terminalIds : serverOrderedTerminalIds
-            }
-            activeTerminalId={terminalUiState.activeTerminalId}
-            terminalGroups={terminalUiState.terminalGroups}
-            activeTerminalGroupId={terminalUiState.activeTerminalGroupId}
-            onSplitTerminal={splitTerminal}
-            onSplitTerminalVertical={splitTerminalVertical}
-            onNewTerminal={createNewTerminal}
-            onHideTerminal={() => onTerminalOpenChange(false)}
-            toggleShortcutLabel={visible ? toggleShortcutLabel : undefined}
-            splitShortcutLabel={visible ? splitShortcutLabel : undefined}
-            splitVerticalShortcutLabel={visible ? splitVerticalShortcutLabel : undefined}
-            newShortcutLabel={visible ? newShortcutLabel : undefined}
-            closeShortcutLabel={visible ? closeShortcutLabel : undefined}
-            keybindings={keybindings}
-            onActiveTerminalChange={activateTerminal}
-            onCloseTerminal={closeTerminal}
-            onHeightChange={setTerminalHeight}
-            onAddTerminalContext={handleAddTerminalContext}
-            terminalLabelsById={terminalLabelsById}
-            terminalLaunchLocationsById={terminalLaunchLocationsById}
-          />
-        </div>
+        <ThreadTerminalDrawer
+          threadRef={threadRef}
+          threadId={threadId}
+          cwd={cwd}
+          worktreePath={effectiveWorktreePath}
+          runtimeEnv={runtimeEnv}
+          visible={visible}
+          height={terminalUiState.terminalHeight}
+          composerHeight={composerHeight}
+          // Known-session order is MRU and changes on focus; persisted store order keeps sidebar labels stable.
+          terminalIds={canOperateTerminal ? terminalUiState.terminalIds : serverOrderedTerminalIds}
+          activeTerminalId={terminalUiState.activeTerminalId}
+          terminalGroups={terminalUiState.terminalGroups}
+          activeTerminalGroupId={terminalUiState.activeTerminalGroupId}
+          onSplitTerminal={splitTerminal}
+          onSplitTerminalVertical={splitTerminalVertical}
+          onNewTerminal={createNewTerminal}
+          onHideTerminal={() => onTerminalOpenChange(false)}
+          toggleShortcutLabel={visible ? toggleShortcutLabel : undefined}
+          splitShortcutLabel={visible ? splitShortcutLabel : undefined}
+          splitVerticalShortcutLabel={visible ? splitVerticalShortcutLabel : undefined}
+          newShortcutLabel={visible ? newShortcutLabel : undefined}
+          closeShortcutLabel={visible ? closeShortcutLabel : undefined}
+          keybindings={keybindings}
+          onActiveTerminalChange={activateTerminal}
+          onCloseTerminal={closeTerminal}
+          onHeightChange={setTerminalHeight}
+          onAddTerminalContext={handleAddTerminalContext}
+          terminalLabelsById={terminalLabelsById}
+          terminalLaunchLocationsById={terminalLaunchLocationsById}
+        />
       </div>
     </ThreadTerminalDrawer.Ready>
   );

@@ -64,15 +64,30 @@ export function usePreviewPanelInlineSize(
       );
     };
     let frame = 0;
+    let deferredMeasure = false;
+    const root = host.ownerDocument.documentElement;
     const onResize = () => {
       // Runs before the wider row is measured, while the old width is still rendered.
       if (view.innerWidth > viewportWidth) keepWidth();
+      if (root.hasAttribute("data-fork-rail-resizing")) {
+        deferredMeasure = true;
+        return;
+      }
       if (frame !== 0) return;
       frame = view.requestAnimationFrame(() => {
         frame = 0;
         updateMaxWidth();
       });
     };
+    const dragEndObserver = new MutationObserver(() => {
+      if (!deferredMeasure || root.hasAttribute("data-fork-rail-resizing")) return;
+      deferredMeasure = false;
+      onResize();
+    });
+    dragEndObserver.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-fork-rail-resizing"],
+    });
     view.addEventListener("resize", onResize);
     // The first observation is flushed before paint, so the width is clamped without an
     // over-wide flash and without forcing layout from the ref callback (a row clientWidth read).
@@ -81,8 +96,10 @@ export function usePreviewPanelInlineSize(
       stopObserving = observeResize(row, (entries) => {
         const entry = entries.at(-1);
         if (!entry) return;
+        const firstObservation = rowWidth === undefined;
         rowWidth = entry.contentRect.width;
-        updateMaxWidth();
+        if (firstObservation) updateMaxWidth();
+        else onResize();
       });
     } else {
       updateMaxWidth();
@@ -90,6 +107,7 @@ export function usePreviewPanelInlineSize(
     return () => {
       view.removeEventListener("resize", onResize);
       if (frame !== 0) view.cancelAnimationFrame(frame);
+      dragEndObserver.disconnect();
       stopObserving?.();
     };
   };
