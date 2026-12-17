@@ -3,9 +3,19 @@
 
 .chat-markdown-table-container[data-table-mode] {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--card) 78%, transparent);
+  container-type: inline-size;
+}
+
+/* Installed themes can paint a texture over both parts of the glass surface. */
+:root .chat-markdown .chat-markdown-table-container[data-table-mode] [data-table-bar],
+:root
+  .chat-markdown
+  .chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > thead
+  > tr
+  > th {
+  background-image: none;
 }
 
 .chat-markdown-table-container[data-table-mode] [data-table-bar] {
@@ -14,7 +24,7 @@
   align-items: center;
   gap: 6px 8px;
   min-block-size: 36px;
-  padding-inline: 10px;
+  padding: 5px 8px;
   border-block-end: 1px solid var(--border);
   color: var(--muted-foreground);
   font-size: 11.5px;
@@ -23,16 +33,17 @@
 
 .chat-markdown-table-container[data-table-mode] [data-table-tabs] {
   display: flex;
-  align-self: stretch;
+  flex-wrap: wrap;
+  min-inline-size: 0;
   gap: 2px;
 }
 
 .chat-markdown-table-container[data-table-mode] [data-table-tab] {
   display: inline-flex;
   align-items: center;
-  padding-inline: 10px;
+  padding: 7px 8px;
   border: 0;
-  border-block-end: 2px solid transparent;
+  border-radius: 6px;
   background: none;
   color: var(--muted-foreground);
   font: inherit;
@@ -44,7 +55,8 @@
 }
 
 .chat-markdown-table-container[data-table-mode] [data-table-tab][aria-selected="true"] {
-  border-block-end-color: var(--primary);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  font-weight: 500;
   color: var(--foreground);
 }
 
@@ -113,7 +125,8 @@
   padding: 10px 12px;
   max-block-size: 24rem;
   overflow: auto;
-  background: var(--code-background);
+  border: none;
+  background: transparent;
   color: var(--foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
@@ -129,7 +142,29 @@
 
 .chat-markdown-table-container[data-table-mode] table {
   inline-size: 100%;
-  border-collapse: collapse;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :is(th, td) {
+  padding-block: 0.6rem;
+  border-color: var(--border);
+  vertical-align: middle;
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-root]
+  > tbody
+  > tr:last-child
+  > td {
+  border-bottom: none;
 }
 
 /* Pinning, the crosshair and the sort affordance belong to the grid card alone; diff
@@ -138,7 +173,8 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  background: color-mix(in srgb, var(--card) 94%, transparent);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  font-size: 0.8rem;
   color: var(--muted-foreground);
   font-weight: 600;
   cursor: pointer;
@@ -155,7 +191,15 @@
   inset-inline-start: 0;
   z-index: 1;
   padding-inline-start: 10px;
-  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+
+.chat-markdown-table-container[data-table-mode="grid"]
+  [data-table-scroll][data-overflow-x-start]
+  [data-table-root]
+  > :is(thead, tbody)
+  > tr
+  > :first-child {
+  background: var(--dropdown-glass-surface);
   box-shadow: 1px 0 0 var(--border);
 }
 
@@ -221,16 +265,14 @@
   vertical-align: middle;
 }
 
-/* Crosshair: the hovered row tints, and delegated pointer events mark the hovered column.
-   Tints compose over the card so pinned header and first-column cells never turn see-through. */
 .chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > tbody > tr:hover > td {
-  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
 }
 
 .chat-markdown-table-container[data-table-mode="grid"]
   [data-table-root]
   :is(th, td)[data-col-hover] {
-  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 /* Folded and filtered-out rows stay in the DOM so copy and source views always export the full table. */
@@ -267,6 +309,6 @@
   .chat-markdown-table-container[data-table-mode] [data-table-tab] {
     transition:
       color 120ms ease,
-      border-color 120ms ease;
+      background-color 120ms ease;
   }
 }
