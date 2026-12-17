@@ -1,20 +1,23 @@
-@layer components {
-  @keyframes fork-rail-in {
-    from {
-      transform: translateX(100%);
-    }
-  }
+/* Resizing changes this value every frame. Keep it non-inherited so updating
+   it on :root and the three layout consumers never invalidates the document. */
+@property --fork-rail-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 268px;
+}
 
+/* Keep contain: layout off while docked rail is enabled so unlayered theme CSS
+   (contain: layout style) never traps fixed-positioned rail or titlebar controls. */
+:root[data-fork-docked-rail="true"] :is([data-chat-column], [data-workspace-area="conversation"]) {
+  contain: style !important;
+}
+
+@layer components {
   :root[data-fork-rail-active="true"] [data-slot="sidebar-inset"] {
     padding-right: var(--fork-rail-width, 268px);
   }
 
-  :root[data-fork-rail-active="true"]
-    :is([data-chat-column], [data-workspace-area="conversation"]) {
-    contain: style;
-  }
-
-  :root[data-fork-rail-active="true"] [data-thread-details-panel="inline"] {
+  [data-thread-details-panel="inline"][data-fork-rail="true"] {
     position: fixed;
     top: 0;
     right: 0;
@@ -28,13 +31,20 @@
     border-inline-start: 1px solid var(--border);
     background: var(--sidebar);
     box-shadow: none;
-    contain: layout style paint;
+    contain: layout style;
     z-index: 25;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-panel="inline"]
-    > [data-thread-details-card] {
+  [data-thread-details-panel="inline"][data-fork-rail="true"][data-fork-rail-open="false"] {
+    transform: translateX(100%);
+    pointer-events: none;
+  }
+
+  [data-thread-details-panel="inline"][data-fork-rail="true"][data-fork-rail-hidden="true"] {
+    visibility: hidden;
+  }
+
+  [data-thread-details-panel="inline"][data-fork-rail="true"] > [data-thread-details-card] {
     height: 100%;
     max-height: 100%;
     border-radius: 0;
@@ -43,6 +53,7 @@
     backdrop-filter: none;
     box-shadow: none;
     padding-top: 0;
+    contain: layout style paint;
   }
 
   :root[data-fork-docked-rail="true"] [data-chat-canvas] {
@@ -57,86 +68,97 @@
       transition: padding-right var(--panel-animation-duration, 200ms) ease-out;
     }
 
-    :root[data-fork-rail-opening="true"]
-      [data-panel-animations="true"]
-      [data-thread-details-panel="inline"] {
-      will-change: transform;
-      animation: fork-rail-in var(--panel-animation-duration, 200ms) ease-out;
+    :root:not([data-fork-rail-resizing="true"]) [data-panel-animations="true"] [data-chat-header] {
+      transition-property: padding-left, margin-right;
+      transition-duration: var(--panel-animation-duration, 200ms);
+      transition-timing-function: ease-out;
     }
 
-    :root[data-fork-rail-closing="true"]
+    :root:not([data-fork-rail-resizing="true"])
       [data-panel-animations="true"]
-      [data-thread-details-panel="inline"] {
-      will-change: transform;
-      transform: translateX(100%);
+      [data-thread-details-panel="inline"][data-fork-rail="true"] {
       transition: transform var(--panel-animation-duration, 200ms) ease-out;
     }
+
+    :root:not([data-fork-rail-resizing="true"])
+      [data-panel-animations="true"]
+      [data-thread-details-panel="inline"][data-fork-rail="true"][data-fork-rail-enter="true"][data-fork-rail-open="true"] {
+      @starting-style {
+        transform: translateX(100%);
+      }
+    }
+  }
+
+  [data-fork-rail="true"] [data-fork-rail-resizer] {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -5px;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 40;
+  }
+
+  [data-fork-rail="true"] [data-fork-rail-resizer]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 4px;
+    width: 2px;
+    background: transparent;
+    transition: background-color 120ms ease;
+  }
+
+  [data-fork-rail="true"] [data-fork-rail-resizer]:hover::after,
+  :root[data-fork-rail-resizing="true"] [data-fork-rail="true"] [data-fork-rail-resizer]::after {
+    background: color-mix(in srgb, var(--primary) 60%, transparent);
+  }
+
+  :root:is([data-fork-rail-resizing="true"], [data-panel-resizing="true"]) {
+    user-select: none;
+    cursor: col-resize;
+  }
+
+  :root:is([data-fork-rail-resizing="true"], [data-panel-resizing="true"])
+    .messages-timeline-scroll {
+    pointer-events: none;
+  }
+
+  /* Keep the header stacking context above the z-25 rail throughout close/open transitions. */
+  :root[data-fork-docked-rail="true"] [data-chat-header] {
+    position: relative;
+    z-index: 30;
+  }
+
+  :root[data-fork-rail-active="true"] [data-chat-header] {
+    margin-right: calc(var(--fork-rail-width, 268px) * -1);
+    border-bottom: 0;
   }
 
   :root[data-fork-rail-closing="true"] [data-slot="sidebar-inset"] {
     padding-right: 0;
   }
 
-  :root[data-fork-rail-closing="true"] [data-chat-header] {
+  :root:is(:not([data-fork-rail-active="true"]), [data-fork-rail-closing="true"])
+    [data-chat-header] {
     margin-right: 0;
   }
 
-  :root[data-fork-rail-active="true"] [data-fork-rail-resizer] {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: -3px;
-    width: 6px;
-    cursor: col-resize;
-    z-index: 40;
-  }
-
-  :root[data-fork-rail-active="true"] [data-fork-rail-resizer]::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 2px;
-    width: 2px;
-    background: transparent;
-    transition: background-color 120ms ease;
-  }
-
-  :root[data-fork-rail-active="true"] [data-fork-rail-resizer]:hover::after,
-  :root[data-fork-rail-resizing="true"] [data-fork-rail-resizer]::after {
-    background: color-mix(in srgb, var(--primary) 60%, transparent);
-  }
-
-  :root[data-fork-rail-resizing="true"] {
-    user-select: none;
-    cursor: col-resize;
-  }
-
-  :root[data-fork-rail-active="true"] [data-chat-header],
-  :root[data-fork-rail-active="true"]
-    [data-chat-column]:has(.messages-timeline-scroll)
-    [data-chat-header] {
-    position: relative;
-    z-index: 30;
-    margin-right: calc(var(--fork-rail-width, 268px) * -1);
-    border-bottom: 0;
-  }
-
-  :root[data-fork-rail-active="true"] [data-thread-details-card] .group\/details-items {
+  [data-fork-rail="true"] [data-thread-details-card] .group\/details-items {
     display: flex;
     flex-direction: column;
     gap: 0;
     padding: 0 0 16px;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [role="separator"],
-  :root[data-fork-rail-active="true"] [data-thread-details-card] hr {
+  [data-fork-rail="true"] [data-thread-details-card] [role="separator"],
+  [data-fork-rail="true"] [data-thread-details-card] hr {
     display: none;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    [data-thread-details-block]:not(:empty) {
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-block]:not(:empty) {
     background: transparent;
     border: 0;
     border-radius: 0;
@@ -144,14 +166,13 @@
     box-shadow: none;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    [data-thread-details-block]:last-of-type {
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-block]:last-of-type {
     border-bottom: 0;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-ctx-card],
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-usage-card] {
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-ctx-card],
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-usage-card],
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-todo-card] {
     background: transparent;
     border-left: 0;
     border-right: 0;
@@ -160,50 +181,43 @@
     box-shadow: none;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-ctx-card] {
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-ctx-card] {
     border-top: 0;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] section {
+  [data-fork-rail="true"] [data-thread-details-card] section {
     padding: 8px;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-thread-details-block] > div,
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-thread-panel-run-context],
-  :root[data-fork-rail-active="true"] [data-thread-details-card] .group\/details-split {
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-block] > div,
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-panel-run-context],
+  [data-fork-rail="true"] [data-thread-details-card] .group\/details-split {
     padding-inline: 0;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    section
-    [data-toolbar-control]
-    > span {
+  [data-fork-rail="true"] [data-thread-details-card] section [data-toolbar-control] > span {
     padding-inline: 0;
     margin-inline: 0;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    section
-    > .min-h-8.mb-1:first-child {
+  [data-fork-rail="true"] [data-thread-details-card] section > .min-h-8.mb-1:first-child {
     padding-left: 8px;
     padding-right: 3px;
     margin-bottom: 0;
     min-height: 32px;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-block]:has([data-fork-cache-panel])
     > div,
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-block]:has([data-fork-cache-panel]) {
     padding: 0;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     section
     :is(
@@ -215,13 +229,13 @@
       .group\/details-split > button:first-child,
       [data-thread-relationships-panel] > div > button
     ),
-  :root[data-fork-rail-active="true"] [data-thread-details-card] section > .min-h-8:first-child {
+  [data-fork-rail="true"] [data-thread-details-card] section > .min-h-8:first-child {
     padding-inline: 8px;
     column-gap: 8px;
     min-height: 32px;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     section
     :is(
@@ -233,7 +247,7 @@
       [data-thread-relationships-panel] > div > button
     )
     > svg,
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     section
     :is([data-composer-context-control], [data-slot="select-label"])
@@ -244,38 +258,28 @@
     margin-inline: 0;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    [data-thread-details-compact-rows]
-    a,
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-usage-card],
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-ctx-card] > button,
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    [data-thread-details-task-list]
-    > li {
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-compact-rows] a,
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-usage-card],
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-ctx-card] > button,
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-task-list] > li {
     padding-inline: 8px;
     column-gap: 8px;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-ctx-card] > .relative {
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-ctx-card] > .relative {
     padding-inline: 8px;
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-fork-ctx-card] .mx-2 {
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-ctx-card] .mx-2 {
     margin-inline: 0;
     padding-inline: 8px;
   }
 
-  :root[data-fork-rail-active="true"]
-    [data-thread-details-card]
-    [data-fork-ctx-card]
-    .mx-2
-    > span:first-child {
+  [data-fork-rail="true"] [data-thread-details-card] [data-fork-ctx-card] .mx-2 > span:first-child {
     gap: 8px;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-fork-ctx-card]
     .mx-2
@@ -284,14 +288,14 @@
     margin-inline: 5px;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-fork-usage-card]
     span:has(> :is(.lucide-activity, .lucide-gauge)) {
     gap: 8px;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-fork-usage-card]
     :is(.lucide-activity, .lucide-gauge) {
@@ -299,7 +303,7 @@
     height: 16px;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-task-list]
     > li
@@ -308,11 +312,11 @@
     justify-content: center;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-block]
     [data-slot="button"],
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-block]
     [data-slot="select-trigger"] {
@@ -321,19 +325,19 @@
     background: transparent;
   }
 
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-block]
     [data-slot="button"]:hover,
-  :root[data-fork-rail-active="true"]
+  [data-fork-rail="true"]
     [data-thread-details-card]
     [data-thread-details-block]
     [data-slot="select-trigger"]:hover {
     background: color-mix(in srgb, var(--foreground) 6%, transparent);
   }
 
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-thread-details-block] h2,
-  :root[data-fork-rail-active="true"] [data-thread-details-card] [data-thread-details-block] h3 {
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-block] h2,
+  [data-fork-rail="true"] [data-thread-details-card] [data-thread-details-block] h3 {
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -343,5 +347,24 @@
 
   :root[data-fork-docked-rail="true"] [data-panel-layout-controls] > [data-thread-panel-toggle] {
     order: 10;
+  }
+}
+
+/* Override Tailwind @layer utilities bg-* on docked rail blocks and controls so
+   every section and trigger blends into the rail glass surface consistently. */
+@layer utilities {
+  [data-fork-rail="true"]
+    [data-thread-details-card]
+    [data-thread-details-block]
+    :is(.bg-background, .bg-card),
+  [data-fork-rail="true"]
+    [data-thread-details-card]
+    [data-thread-details-block]
+    :is([data-slot="button"], [data-slot="select-trigger"]):not(:hover):not([data-popup-open]):not(
+      [data-pressed]
+    ) {
+    border-color: transparent;
+    box-shadow: none;
+    background-color: transparent;
   }
 }

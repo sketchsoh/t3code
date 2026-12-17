@@ -13,6 +13,7 @@ import {
   LoaderIcon,
   PinIcon,
 } from "lucide-react";
+import { usePanelAnimationSettings } from "../../panelAnimations";
 import { visibleSpaceRows } from "./spaceNavigation";
 import { isThreadWorking, resolveThreadAttention } from "./sidebarFork";
 
@@ -22,14 +23,14 @@ const spaces = ["recent", "pinned", "projects"] as const;
 
 export function useSpaceTransition(view: MeridianView, content: RefObject<HTMLDivElement | null>) {
   const previous = useRef(view);
+  const panelAnimations = usePanelAnimationSettings();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animate only the newly mounted thread rows, leaving shared shelves stationary
   useLayoutEffect(() => {
     const delta = spaces.indexOf(view) - spaces.indexOf(previous.current);
     const direction = Math.abs(delta) > spaces.length / 2 ? -Math.sign(delta) : Math.sign(delta);
     previous.current = view;
     const pane = content.current;
-    if (!direction || !pane || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
+    if (!direction || !pane || !panelAnimations.active) return;
     const rows = visibleSpaceRows(pane);
     const animations = rows.map((row) =>
       row.animate(
@@ -37,13 +38,13 @@ export function useSpaceTransition(view: MeridianView, content: RefObject<HTMLDi
           { translate: `${direction * 36}px 0`, opacity: 0.25 },
           { translate: "0 0", opacity: 1 },
         ],
-        { duration: 190, easing: "cubic-bezier(.2,.8,.2,1)" },
+        { duration: panelAnimations.durationMs, easing: "cubic-bezier(.2,.8,.2,1)" },
       ),
     );
     return () => {
       for (const animation of animations) animation.cancel();
     };
-  }, [view, content]);
+  }, [view, content, panelAnimations.active, panelAnimations.durationMs]);
 }
 
 const buckets = [
