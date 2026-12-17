@@ -65,6 +65,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -1139,10 +1140,21 @@ function chipSelectionDecorations({ doc, selection }: EditorState): DecorationSe
 
 type TiptapEditor = NonNullable<ReturnType<typeof useEditor>>;
 
+function isEditorViewMounted(editor: TiptapEditor | null): boolean {
+  if (!editor) return false;
+  try {
+    return Boolean(editor.view.dom);
+  } catch {
+    return false;
+  }
+}
+
 // Pausing native caret blink after 15s of rest keeps Chromium's compositor idle when nothing changes.
 function installSteadyIdleCaret(editor: TiptapEditor) {
   if (typeof CSS === "undefined" || !CSS.supports?.("caret-animation", "manual")) return;
+  if (!isEditorViewMounted(editor)) return;
   const { view } = editor;
+  const dom = view.dom;
   const controller = new AbortController();
   const idleDelayMs = 15_000;
   let timer: number | undefined;
@@ -1151,7 +1163,7 @@ function installSteadyIdleCaret(editor: TiptapEditor) {
   const clearIdle = () => {
     window.clearTimeout(timer);
     timer = undefined;
-    view.dom.removeAttribute("data-idle-caret");
+    dom.removeAttribute("data-idle-caret");
   };
 
   const settle = () => {
@@ -1161,20 +1173,20 @@ function installSteadyIdleCaret(editor: TiptapEditor) {
       return;
     }
     timer = undefined;
-    if (view.hasFocus() && !view.composing) {
-      view.dom.setAttribute("data-idle-caret", "");
+    if (isEditorViewMounted(editor) && view.hasFocus() && !view.composing) {
+      dom.setAttribute("data-idle-caret", "");
     }
   };
 
   const wake = () => {
     activeUntil = performance.now() + idleDelayMs;
     if (timer !== undefined) return;
-    view.dom.removeAttribute("data-idle-caret");
+    dom.removeAttribute("data-idle-caret");
     timer = window.setTimeout(settle, idleDelayMs);
   };
 
   const onSelectionUpdate = () => {
-    if (view.hasFocus()) wake();
+    if (isEditorViewMounted(editor) && view.hasFocus()) wake();
   };
 
   for (const eventType of [
@@ -1185,9 +1197,9 @@ function installSteadyIdleCaret(editor: TiptapEditor) {
     "compositionstart",
     "compositionend",
   ]) {
-    view.dom.addEventListener(eventType, wake, { signal: controller.signal });
+    dom.addEventListener(eventType, wake, { signal: controller.signal });
   }
-  view.dom.addEventListener("blur", clearIdle, { signal: controller.signal });
+  dom.addEventListener("blur", clearIdle, { signal: controller.signal });
   editor.on("selectionUpdate", onSelectionUpdate);
   if (view.hasFocus()) wake();
 
@@ -2217,18 +2229,36 @@ function ComposerPromptEditorTiptapInner(
   };
   const onClipboardPasteCaptureStable = useStableCallback(onClipboardPasteCapture);
 
+  const editorViewReady = useSyncExternalStore(
+    (onStoreChange) => {
+      if (!editor) return () => {};
+      editor.on("mount", onStoreChange);
+      editor.on("unmount", onStoreChange);
+      return () => {
+        editor.off("mount", onStoreChange);
+        editor.off("unmount", onStoreChange);
+      };
+    },
+    () => isEditorViewMounted(editor),
+  );
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pauses native caret blinking after 15s idle in the focused editor DOM
   useEffect(() => {
-    if (editor) return installSteadyIdleCaret(editor);
-  }, [editor]);
+    if (editor && editorViewReady && isEditorViewMounted(editor)) {
+      return installSteadyIdleCaret(editor);
+    }
+  }, [editor, editorViewReady]);
 
   const resumeEditingFocusRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only for dictation
   useEffect(() => {
     if (!editor) return;
-    if (disabled && editor.isEditable) resumeEditingFocusRef.current = editor.view.hasFocus();
+    const mounted = editorViewReady && isEditorViewMounted(editor);
+    if (disabled && editor.isEditable && mounted) {
+      resumeEditingFocusRef.current = editor.view.hasFocus();
+    }
     editor.setEditable(!disabled);
-    if (!resumeEditingFocusRef.current) return;
+    if (!resumeEditingFocusRef.current || !mounted) return;
 
     const editorDom = editor.view.dom;
     const ownerDocument = editorDom.ownerDocument;
@@ -2249,14 +2279,14 @@ function ComposerPromptEditorTiptapInner(
     ) {
       editor.view.focus();
     }
-  }, [disabled, editor]);
+  }, [disabled, editor, editorViewReady]);
 
   // Push attributes before layout measurements; Tiptap updates them later in a passive effect.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes DOM attributes into the ProseMirror view before layout measurements read them
   useLayoutEffect(() => {
-    if (!editor?.isInitialized) return;
+    if (!editor || !editorViewReady || !isEditorViewMounted(editor)) return;
     editor.view.setProps({ attributes: editorAttributes });
-  }, [editor, editorAttributes]);
+  }, [editor, editorAttributes, editorViewReady]);
 
   const readSnapshot = () => {
     const snapshot = snapshotRef.current;
@@ -2329,7 +2359,7 @@ function ComposerPromptEditorTiptapInner(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the controlled value and cursor into the Tiptap document before paint
   useLayoutEffect(() => {
     latestValueRef.current = value;
-    if (!editor) return;
+    if (!editor || !editorViewReady || !isEditorViewMounted(editor)) return;
     // Switching threads swaps the draft in this same editor, which is far cheaper than rebuilding
     // it. Caching each draft's EditorState keeps undo isolated per thread while preserving it
     // when returning to a thread.
@@ -2500,6 +2530,7 @@ function ComposerPromptEditorTiptapInner(
     draftKey,
     editor,
     editorMode,
+    editorViewReady,
     expandEditorCursor,
     initialExpandedCursor,
     literalText,
@@ -2551,23 +2582,25 @@ function ComposerPromptEditorTiptapInner(
   // Reconcile loaded or switched provider skills and models without rebuilding citation node views.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- replaces skill and model chip nodes in the Tiptap document when the provider skill or model list loads or changes
   useEffect(() => {
-    if (!editor || literalText) return;
+    if (!editor || !editorViewReady || !isEditorViewMounted(editor) || literalText) return;
     const replacements = skillChipReplacements(
       editor.state.doc,
       (name) => composerSkillMeta(skills, name),
       (instanceId, model) => modelKeys.has(modelMentionKey(instanceId, model)),
     );
     if (replacements.length > 0) replaceSkillChips(editor, replacements);
-  }, [editor, literalText, modelKeys, skills]);
+  }, [editor, editorViewReady, literalText, modelKeys, skills]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the mounted editor's visible text anchored while its DOM width changes
   useLayoutEffect(() => {
-    if (editor) return preserveReadingPosition(editor.view.dom);
-  }, [editor]);
+    if (editor && editorViewReady && isEditorViewMounted(editor)) {
+      return preserveReadingPosition(editor.view.dom);
+    }
+  }, [editor, editorViewReady]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores ProseMirror focus and caret scroll when the keyed editor remounts, capturing focus on teardown
   useLayoutEffect(() => {
-    if (!editor) return;
+    if (!editor || !editorViewReady || !isEditorViewMounted(editor)) return;
     if (restoreFocusRef.current) {
       restoreFocusRef.current = false;
       editor.view.focus();
@@ -2575,10 +2608,12 @@ function ComposerPromptEditorTiptapInner(
     }
     return () => {
       // Capture focus before the keyed editor's DOM is removed.
-      restoreFocusRef.current = editor.view.hasFocus();
+      if (isEditorViewMounted(editor)) {
+        restoreFocusRef.current = editor.view.hasFocus();
+      }
       for (const finish of compositionWaits.current) finish();
     };
-  }, [editor, restoreFocusRef]);
+  }, [editor, editorViewReady, restoreFocusRef]);
 
   const focusAt = (nextCursor: number, exactExpandedCursor?: number) => {
     if (!editor) return;
@@ -2711,7 +2746,7 @@ function ComposerPromptEditorTiptapInner(
         if (edge === "start" ? beforeCaret.includes("\n") : afterCaret.includes("\n")) {
           return false;
         }
-        const rootElement = editor?.view.dom;
+        const rootElement = isEditorViewMounted(editor) ? editor!.view.dom : null;
         const selection = rootElement?.ownerDocument.getSelection();
         if (
           !rootElement ||

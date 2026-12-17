@@ -95,7 +95,7 @@ export function ForkTodoListCard({
 
       <div
         aria-hidden={!open}
-        className="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+        className="grid [[data-panel-animations=true]_&]:motion-safe:transition-[grid-template-rows,opacity] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out"
         style={{
           gridTemplateRows: open ? "1fr" : "0fr",
           opacity: open ? 1 : 0,

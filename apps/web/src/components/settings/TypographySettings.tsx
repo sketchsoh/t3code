@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   MAX_CODE_FONT_SIZE,
@@ -28,9 +28,9 @@ import {
   TYPOGRAPHY_ADVANCED_STORAGE_KEY,
 } from "../../appearanceFonts";
 import { AdvancedSettings } from "./AdvancedSettings";
-import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
 import { discoverInstalledFonts, FontFamilyPicker, useFontEnumeration } from "./FontFamilyPicker";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Skeleton } from "../ui/skeleton";
 import { Switch } from "../ui/switch";
 import {
   SettingResetButton,
@@ -44,16 +44,65 @@ import {
   useSearchableSetting,
 } from "./settingsSearch";
 
-let fontDefaultFamilies: { readonly sans: string | null; readonly code: string | null } | undefined;
+const LazyPromptFontPreview = lazy(() =>
+  import("./SettingsFontPreviews").then((module) => ({ default: module.PromptFontPreview })),
+);
+const LazyCodeFontPreview = lazy(() =>
+  import("./SettingsFontPreviews").then((module) => ({ default: module.CodeFontPreview })),
+);
+const LazyTerminalFontPreview = lazy(() =>
+  import("./SettingsFontPreviews").then((module) => ({ default: module.TerminalFontPreview })),
+);
+
+function DeferredFontPreview({
+  fallback,
+  children,
+}: {
+  readonly fallback: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- defers loading heavy Tiptap/Shiki/Ghostty font previews until scrolled near the viewport
+  useEffect(() => {
+    if (visible) return;
+    const host = hostRef.current;
+    if (!host) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div ref={hostRef}>
+      {visible ? <Suspense fallback={fallback}>{children}</Suspense> : fallback}
+    </div>
+  );
+}
+
+let fontDefaultFamilies:
+  | { readonly sans: string | null; readonly code: string | null; readonly loaded: boolean }
+  | undefined;
 
 function resolveFontDefaultFamilies() {
-  if (fontDefaultFamilies !== undefined) return fontDefaultFamilies;
-  const families = {
+  const isLoaded = document.fonts.status === "loaded";
+  if (fontDefaultFamilies !== undefined && (fontDefaultFamilies.loaded || !isLoaded)) {
+    return fontDefaultFamilies;
+  }
+  fontDefaultFamilies = {
     sans: resolveDefaultFamilyLabel(DEFAULT_SANS_FONT_STACK) ?? null,
     code: resolveDefaultFamilyLabel(DEFAULT_CODE_FONT_STACK) ?? null,
+    loaded: isLoaded,
   };
-  if (document.fonts.status === "loaded") fontDefaultFamilies = families;
-  return families;
+  return fontDefaultFamilies;
 }
 
 function useFontDefaultFamilies() {
@@ -131,7 +180,11 @@ function PromptFontRow() {
         defaultValue: DEFAULT_UNIFIED_SETTINGS.fontSizePrompt,
         onChange: (fontSizePrompt) => updateSettings({ fontSizePrompt }),
       }}
-      preview={<PromptFontPreview />}
+      preview={
+        <DeferredFontPreview fallback={<Skeleton shape="card" className="mt-1 mb-2 h-16" />}>
+          <LazyPromptFontPreview />
+        </DeferredFontPreview>
+      }
     />
   );
 }
@@ -177,7 +230,13 @@ function CodeFontRow({
         defaultValue: DEFAULT_UNIFIED_SETTINGS.fontSizeCode,
         onChange: (fontSizeCode) => updateSettings({ fontSizeCode }),
       }}
-      preview={preview ?? <CodeFontPreview />}
+      preview={
+        preview ?? (
+          <DeferredFontPreview fallback={<Skeleton shape="card" className="mt-1 mb-2 h-32" />}>
+            <LazyCodeFontPreview />
+          </DeferredFontPreview>
+        )
+      }
     />
   );
 }
@@ -213,14 +272,16 @@ function TerminalFontRow() {
         onChange: (fontSizeTerminal) => updateSettings({ fontSizeTerminal }),
       }}
       preview={
-        <TerminalFontPreview
-          family={resolveTerminalFontPreference({
-            advanced: true,
-            code: settings.fontFamilyCode,
-            terminal: settings.fontFamilyTerminal,
-          })}
-          size={settings.fontSizeTerminal}
-        />
+        <DeferredFontPreview fallback={<Skeleton shape="card" className="mt-1 mb-2 h-52" />}>
+          <LazyTerminalFontPreview
+            family={resolveTerminalFontPreference({
+              advanced: true,
+              code: settings.fontFamilyCode,
+              terminal: settings.fontFamilyTerminal,
+            })}
+            size={settings.fontSizeTerminal}
+          />
+        </DeferredFontPreview>
       }
     />
   );
@@ -325,26 +386,36 @@ function SimpleFontRows() {
   const settings = useScopedSettings();
   return (
     <>
-      <InterfaceFontRow preview={<PromptFontPreview />} />
+      <InterfaceFontRow
+        preview={
+          <DeferredFontPreview fallback={<Skeleton shape="card" className="mt-1 mb-2 h-16" />}>
+            <LazyPromptFontPreview />
+          </DeferredFontPreview>
+        }
+      />
       <CodeFontRow
         title={gt`Monospace font`}
         resetLabel={gt`Reset monospace font to default`}
         description={gt`Code blocks, diffs, file previews, and the terminal.`}
         preview={
           <>
-            <CodeFontPreview />
-            <TerminalFontPreview
-              family={resolveTerminalFontPreference({
-                advanced: false,
-                code: settings.fontFamilyCode,
-                terminal: settings.fontFamilyTerminal,
-              })}
-              size={resolveTerminalFontSizePreference({
-                advanced: false,
-                code: settings.fontSizeCode,
-                terminal: settings.fontSizeTerminal,
-              })}
-            />
+            <DeferredFontPreview fallback={<Skeleton shape="card" className="mt-1 mb-2 h-32" />}>
+              <LazyCodeFontPreview />
+            </DeferredFontPreview>
+            <DeferredFontPreview fallback={<Skeleton shape="card" className="mt-1 mb-2 h-52" />}>
+              <LazyTerminalFontPreview
+                family={resolveTerminalFontPreference({
+                  advanced: false,
+                  code: settings.fontFamilyCode,
+                  terminal: settings.fontFamilyTerminal,
+                })}
+                size={resolveTerminalFontSizePreference({
+                  advanced: false,
+                  code: settings.fontSizeCode,
+                  terminal: settings.fontSizeTerminal,
+                })}
+              />
+            </DeferredFontPreview>
           </>
         }
       />

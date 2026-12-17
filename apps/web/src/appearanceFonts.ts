@@ -231,22 +231,33 @@ const MONO_GENERIC_CANDIDATES = [
 
 const GENERIC_PROBE_TEXT = "RagIl10O@ fjord quiz";
 
-// Canvas generic-family mappings can differ from CSS, so measure the DOM.
-function measureDomProbeWidth(fontFamily: string): number | null {
+// Canvas generic-family mappings can differ from CSS, so measure the DOM in one batched,
+// layout-contained pass to avoid per-candidate reflows across the document.
+function measureDomProbeWidths(fontFamilies: readonly string[]): readonly (number | null)[] {
+  if (fontFamilies.length === 0) return [];
   try {
     const body = document.body;
-    if (!body) return null;
-    const span = document.createElement("span");
-    span.style.cssText =
-      "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;font-size:100px;";
-    span.style.fontFamily = fontFamily;
-    span.textContent = GENERIC_PROBE_TEXT;
-    body.appendChild(span);
-    const width = span.getBoundingClientRect().width;
-    span.remove();
-    return width > 0 ? width : null;
+    if (!body) return fontFamilies.map(() => null);
+    const container = document.createElement("div");
+    container.style.cssText =
+      "position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none;contain:strict;width:0;height:0;overflow:hidden;";
+    const spans = fontFamilies.map((fontFamily) => {
+      const span = document.createElement("span");
+      span.style.cssText = "position:absolute;white-space:pre;font-size:100px;";
+      span.style.fontFamily = fontFamily;
+      span.textContent = GENERIC_PROBE_TEXT;
+      container.appendChild(span);
+      return span;
+    });
+    body.appendChild(container);
+    const widths = spans.map((span) => {
+      const width = span.getBoundingClientRect().width;
+      return width > 0 ? width : null;
+    });
+    container.remove();
+    return widths;
   } catch {
-    return null;
+    return fontFamilies.map(() => null);
   }
 }
 
@@ -258,18 +269,27 @@ function resolveGenericFamilyLabel(generic: string): string | null {
   const lower = generic.toLowerCase();
   if (lower === "serif") return null;
   const monoLike = lower === "ui-monospace" || lower === "monospace";
-  const genericWidth = measureDomProbeWidth(generic);
+  const candidates = (monoLike ? MONO_GENERIC_CANDIDATES : SANS_GENERIC_CANDIDATES).filter(
+    isFontFamilyAvailable,
+  );
+  const isApplePlatform = /mac|iphone|ipad|ipod/i.test(navigator.platform);
+  const probes = [
+    generic,
+    ...candidates.map((candidate) => `"${candidate}"`),
+    ...(isApplePlatform ? ["-apple-system"] : []),
+  ];
+  const widths = measureDomProbeWidths(probes);
+  const genericWidth = widths[0] ?? null;
   if (genericWidth === null) return null;
-  for (const candidate of monoLike ? MONO_GENERIC_CANDIDATES : SANS_GENERIC_CANDIDATES) {
-    if (!isFontFamilyAvailable(candidate)) continue;
-    const candidateWidth = measureDomProbeWidth(`"${candidate}"`);
+  for (let index = 0; index < candidates.length; index++) {
+    const candidateWidth = widths[index + 1] ?? null;
     if (candidateWidth !== null && widthsMatch(genericWidth, candidateWidth)) {
-      return candidate;
+      return candidates[index]!;
     }
   }
   // Unnameable Apple faces need -apple-system metrics to distinguish the UI face from SF Mono.
-  if (/mac|iphone|ipad|ipod/i.test(navigator.platform)) {
-    const systemWidth = measureDomProbeWidth("-apple-system");
+  if (isApplePlatform) {
+    const systemWidth = widths[candidates.length + 1] ?? null;
     if (systemWidth !== null && widthsMatch(genericWidth, systemWidth)) return "SF Pro";
     return monoLike ? "SF Mono" : "SF Pro";
   }

@@ -89,6 +89,7 @@ function PreviewPanelShellFrame(
   const open = props.open ?? true;
   const maximized = props.maximized ?? false;
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const spacerRef = useRef<HTMLDivElement | null>(null);
   const returnedFocus = useRef(false);
   const focusOrigin = useRef<HTMLElement | null>(null);
   const lastBlurred = useRef<EventTarget | null>(null);
@@ -171,76 +172,144 @@ function PreviewPanelShellFrame(
     }
     host.toggleAttribute("inert", collapsed);
   }, [collapsible, open, hostRef]);
-  return (
+  const [hiddenAfterClose, setHiddenAfterClose] = useState(!open);
+  if (open && hiddenAfterClose) setHiddenAfterClose(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the offscreen panel layer after its GPU exit slide finishes so warm-kept content stops painting
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!collapsible || open || !host) return;
+    const win = host.ownerDocument.defaultView;
+    const animHost = host.closest("[data-panel-animations]");
+    const animated =
+      Boolean(win) &&
+      animHost?.getAttribute("data-panel-animations") === "true" &&
+      !win!.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const durationMs = animated
+      ? Number.parseFloat(
+          win!.getComputedStyle(animHost!).getPropertyValue("--panel-animation-duration"),
+        ) || 0
+      : 0;
+    if (durationMs <= 0 || suppressWidthTransition) {
+      const frame = window.requestAnimationFrame(() => setHiddenAfterClose(true));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const timer = window.setTimeout(() => setHiddenAfterClose(true), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [collapsible, open, suppressWidthTransition]);
+
+  const syncSpacerWidth = () => {
+    const host = hostRef.current;
+    const spacerEl = spacerRef.current;
+    if (!host || !spacerEl || !open) return;
+    const liveWidth = host.style.getPropertyValue(RESIZABLE_WIDTH_PROPERTY);
+    if (liveWidth) spacerEl.style.width = liveWidth;
+  };
+  const syncedHandlers = {
+    ...handlers,
+    onPointerMove: (event: Parameters<typeof handlers.onPointerMove>[0]) => {
+      handlers.onPointerMove(event);
+      syncSpacerWidth();
+    },
+    onPointerUp: (event: Parameters<typeof handlers.onPointerUp>[0]) => {
+      handlers.onPointerUp(event);
+      syncSpacerWidth();
+    },
+    onPointerCancel: (event: Parameters<typeof handlers.onPointerCancel>[0]) => {
+      handlers.onPointerCancel(event);
+      syncSpacerWidth();
+    },
+  };
+
+  const decoupledSlide = collapsible && !maximized;
+  const spacer = decoupledSlide ? (
     <div
-      ref={attachHost}
-      onFocus={rememberFocusOrigin}
-      onBlur={(event) => {
-        lastBlurred.current = event.target;
-        const to = event.relatedTarget;
-        // :active is set by the press itself, so keyboard focus on the toggle keeps it.
-        pressedToggle.current =
-          to instanceof HTMLElement && to.matches("[data-right-panel-toggle]:active") ? to : null;
-      }}
-      {...(props.workspaceArea ? panelArea : {})}
-      data-workspace-focus-key={props.workspaceFocusKey}
-      data-workspace-unavailable={collapsible && !open ? "true" : undefined}
-      onMouseDown={props.onMouseDown}
-      onMouseUp={props.onMouseUp}
+      ref={spacerRef}
+      aria-hidden
+      data-preview-panel-mode="inline"
       className={cn(
-        "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
-        isInline
-          ? maximized
-            ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.
-              "flex-1"
-            : "shrink-0 border-l border-border"
-          : "w-full",
-        collapsible &&
-          "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
-        collapsible && open && "[[data-panel-animations=true]_&]:starting:w-0!",
-        collapsible && !open && "pointer-events-none",
+        "pointer-events-none shrink-0",
+        "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
+        open && "[[data-panel-animations=true]_&]:starting:w-0!",
       )}
-      style={
-        isInline
-          ? ({
-              [RESIZABLE_WIDTH_PROPERTY]: `${width}px`,
-              width: maximized
-                ? "100%"
-                : collapsible && !open
-                  ? "0px"
-                  : `var(${RESIZABLE_WIDTH_PROPERTY})`,
-              transitionDuration: suppressWidthTransition ? "0ms" : undefined,
-            } as CSSProperties)
-          : undefined
-      }
-      data-preview-panel-mode={props.mode}
-      data-preview-panel-maximized={maximized ? "true" : "false"}
-    >
-      {isInline && !maximized ? <RightPanelResizeHandle handlers={handlers} /> : null}
-      {/* Content stays pinned to the right edge, so closing uncovers the chat
-          instead of sliding the tab bar under the title bar controls. The width
-          is passed through explicitly because the property does not inherit. */}
+      style={{
+        width: open ? `${width}px` : "0px",
+        transitionDuration: suppressWidthTransition ? "0ms" : undefined,
+      }}
+    />
+  ) : null;
+
+  return (
+    <>
+      {spacer}
       <div
+        ref={attachHost}
+        onFocus={rememberFocusOrigin}
+        onBlur={(event) => {
+          lastBlurred.current = event.target;
+          const to = event.relatedTarget;
+          // :active is set by the press itself, so keyboard focus on the toggle keeps it.
+          pressedToggle.current =
+            to instanceof HTMLElement && to.matches("[data-right-panel-toggle]:active") ? to : null;
+        }}
+        {...(props.workspaceArea ? panelArea : {})}
+        data-workspace-focus-key={props.workspaceFocusKey}
+        data-workspace-unavailable={collapsible && !open ? "true" : undefined}
+        onMouseDown={props.onMouseDown}
+        onMouseUp={props.onMouseUp}
         className={cn(
-          "h-full min-h-0 w-full [contain:layout_style_paint]",
-          collapsible && "overflow-clip",
-          collapsible && !maximized && "flex justify-end [--resizable-width:inherit]",
+          "flex h-full min-h-0 min-w-0 flex-col self-stretch bg-background",
+          !decoupledSlide && "max-w-full",
+          isInline
+            ? maximized
+              ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.
+                "relative flex-1"
+              : decoupledSlide
+                ? "absolute inset-y-0 right-0 z-20 border-l border-border"
+                : "relative shrink-0 border-l border-border"
+            : "relative w-full",
+          decoupledSlide &&
+            "[[data-panel-animations=true]_&]:transition-transform [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out [[data-panel-animations=true]_&]:will-change-transform",
+          decoupledSlide &&
+            open &&
+            "translate-x-0 [[data-panel-animations=true]_&]:starting:translate-x-full",
+          decoupledSlide && !open && "pointer-events-none translate-x-full",
+          decoupledSlide && !open && hiddenAfterClose && "invisible",
         )}
+        style={
+          isInline
+            ? ({
+                [RESIZABLE_WIDTH_PROPERTY]: `${width}px`,
+                width: maximized ? "100%" : `var(${RESIZABLE_WIDTH_PROPERTY})`,
+                transitionDuration: suppressWidthTransition ? "0ms" : undefined,
+              } as CSSProperties)
+            : undefined
+        }
+        data-preview-panel-mode={decoupledSlide ? undefined : props.mode}
+        data-preview-panel-maximized={maximized ? "true" : "false"}
       >
+        {isInline && !maximized ? <RightPanelResizeHandle handlers={syncedHandlers} /> : null}
         <div
           className={cn(
-            "flex h-full min-h-0 min-w-0 flex-col",
-            collapsible && !maximized && "shrink-0 [--resizable-width:inherit]",
+            "h-full min-h-0 w-full [contain:layout_style_paint]",
+            collapsible && "overflow-clip",
+            collapsible && !maximized && "flex justify-end [--resizable-width:inherit]",
           )}
-          style={
-            collapsible && !maximized
-              ? { width: `calc(var(${RESIZABLE_WIDTH_PROPERTY}) - 1px)` }
-              : undefined
-          }
         >
-          {props.children}
+          <div
+            className={cn(
+              "flex h-full min-h-0 min-w-0 flex-col",
+              collapsible && !maximized && "shrink-0 [--resizable-width:inherit]",
+            )}
+            style={
+              collapsible && !maximized
+                ? { width: `calc(var(${RESIZABLE_WIDTH_PROPERTY}) - 1px)` }
+                : undefined
+            }
+          >
+            {props.children}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

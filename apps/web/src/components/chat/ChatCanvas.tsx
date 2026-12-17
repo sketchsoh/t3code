@@ -13,17 +13,27 @@ import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore
 import { observeResize } from "../../lib/observeResize";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
+function isPanelDragResizing(doc: Document): boolean {
+  const root = doc.documentElement;
+  return root.hasAttribute("data-fork-rail-resizing") || root.hasAttribute("data-panel-resizing");
+}
+
 function panelWidthTransitions(element: HTMLElement) {
   const panels = element
     .closest("[data-panel-animations]")
-    ?.querySelectorAll('[data-slot="sidebar-gap"], [data-preview-panel-mode="inline"]');
+    ?.querySelectorAll(
+      '[data-slot="sidebar-gap"], [data-slot="sidebar-inset"], [data-preview-panel-mode="inline"], [data-terminal-drawer-transition]',
+    );
   return Array.from(panels ?? []).flatMap((panel) =>
     panel
       .getAnimations()
       .filter(
         (animation): animation is CSSTransition =>
           animation instanceof CSSTransition &&
-          animation.transitionProperty === "width" &&
+          (animation.transitionProperty === "width" ||
+            animation.transitionProperty === "padding-right" ||
+            animation.transitionProperty === "height" ||
+            animation.transitionProperty === "grid-template-rows") &&
           animation.playState === "running",
       ),
   );
@@ -96,19 +106,48 @@ export function ChatCanvas({
       | (NonNullable<ReturnType<typeof measureTransitionWidths>> &
           NonNullable<ChatCanvasMeasurements["transition"]>)
       | null = null;
-    const measure = () => {
+    let probeMetrics: {
+      padding: number;
+      maxChatWidth: number;
+      maxHtmlPreviewWidth: number;
+      minChatWidth: number;
+      detailsCardWidth: number;
+    } | null = null;
+    const readProbeMetrics = () => {
+      const styles = getComputedStyle(probe);
+      probeMetrics = {
+        padding: Number.parseFloat(styles.paddingLeft),
+        maxChatWidth: Number.parseFloat(styles.width),
+        maxHtmlPreviewWidth: Number.parseFloat(getComputedStyle(htmlPreviewProbe).width),
+        minChatWidth: Number.parseFloat(styles.minWidth),
+        detailsCardWidth: Number.parseFloat(getComputedStyle(detailsCardProbe).width),
+      };
+      return probeMetrics;
+    };
+    const measure = (entries?: ReadonlyArray<ResizeObserverEntry>) => {
       const width = element.clientWidth;
       const transitions = panelWidthTransitions(element);
-      if (
+      const transitionsChanged =
         transitions.length !== (transitionWidths?.transitions.length ?? 0) ||
-        transitions.some((animation, index) => animation !== transitionWidths?.transitions[index])
-      ) {
-        const sampled = measureTransitionWidths(element, transitions);
+        transitions.some((animation, index) => animation !== transitionWidths?.transitions[index]);
+      if (transitionsChanged) {
+        const widthTransitions = transitions.filter(
+          (animation) =>
+            animation.transitionProperty !== "grid-template-rows" &&
+            animation.transitionProperty !== "height",
+        );
+        const sampled =
+          widthTransitions.length > 0
+            ? measureTransitionWidths(element, widthTransitions)
+            : transitions.length > 0
+              ? { transitions, narrowestWidth: width, endWidth: width }
+              : null;
         // Toggling the right panel restarts this effect, so what a replaced transition was doing
         // comes from the store. The new one starts from the frame it interrupted.
         const previous = store.getState().measurements;
         const settling = sampled && {
           ...sampled,
+          transitions,
           narrowestWidth: previous.transition
             ? Math.min(sampled.narrowestWidth, previous.narrowestWidth ?? previous.width)
             : sampled.narrowestWidth,
@@ -128,30 +167,56 @@ export function ChatCanvas({
           );
         }
       }
-      const canvasBounds = element.getBoundingClientRect();
-      const findBarBounds = findBar?.getBoundingClientRect();
-      const styles = getComputedStyle(probe);
+      // While a panel/rail/terminal transition is actively running with the docked rail,
+      // skip intermediate-frame store updates (which otherwise re-render ChatCanvas and
+      // ThreadDetailsCard on every frame); the finished callback above measures the end state.
+      if (
+        !transitionsChanged &&
+        transitionWidths !== null &&
+        (element.ownerDocument.documentElement.hasAttribute("data-fork-docked-rail") ||
+          transitions.every(
+            (animation) =>
+              animation.transitionProperty === "grid-template-rows" ||
+              animation.transitionProperty === "height",
+          ))
+      ) {
+        return;
+      }
+      const probesChanged =
+        probeMetrics === null ||
+        entries === undefined ||
+        entries.some(
+          (entry) =>
+            entry.target === probe ||
+            entry.target === htmlPreviewProbe ||
+            entry.target === detailsCardProbe,
+        );
+      const metrics = probesChanged || probeMetrics === null ? readProbeMetrics() : probeMetrics;
+      const findBarMetrics = (() => {
+        if (detailsCardTopInset <= 0) return null;
+        if (!findBar) return { left: 0, right: 0, bottom: 0 };
+        const canvasBounds = element.getBoundingClientRect();
+        const findBarBounds = findBar.getBoundingClientRect();
+        return {
+          left: findBarBounds.left - canvasBounds.left,
+          right: findBarBounds.right - canvasBounds.left,
+          bottom: findBarBounds.bottom - canvasBounds.top,
+        };
+      })();
       store.getState().setMeasurements(
         {
-          findBar:
-            detailsCardTopInset > 0
-              ? {
-                  left: findBarBounds ? findBarBounds.left - canvasBounds.left : 0,
-                  right: findBarBounds ? findBarBounds.right - canvasBounds.left : 0,
-                  bottom: findBarBounds ? findBarBounds.bottom - canvasBounds.top : 0,
-                }
-              : null,
+          findBar: findBarMetrics,
           width,
           narrowestWidth: transitionWidths?.narrowestWidth ?? width,
           ...(transitionWidths && {
             transition: { from: transitionWidths.from, endWidth: transitionWidths.endWidth },
           }),
           height: element.clientHeight,
-          padding: Number.parseFloat(styles.paddingLeft),
-          maxChatWidth: Number.parseFloat(styles.width),
-          maxHtmlPreviewWidth: Number.parseFloat(getComputedStyle(htmlPreviewProbe).width),
-          minChatWidth: Number.parseFloat(styles.minWidth),
-          detailsCardWidth: Number.parseFloat(getComputedStyle(detailsCardProbe).width),
+          padding: metrics.padding,
+          maxChatWidth: metrics.maxChatWidth,
+          maxHtmlPreviewWidth: metrics.maxHtmlPreviewWidth,
+          minChatWidth: metrics.minChatWidth,
+          detailsCardWidth: metrics.detailsCardWidth,
           composerHeight: composerOverlayElement?.getBoundingClientRect().height ?? 0,
           timelineGutter: timelineElement
             ? (timelineElement.offsetWidth - timelineElement.clientWidth) / 2
@@ -160,11 +225,19 @@ export function ChatCanvas({
         rightPanelOpen,
       );
     };
+    let deferredMeasure = false;
+    const onResize = (entries?: ReadonlyArray<ResizeObserverEntry>) => {
+      if (isPanelDragResizing(element.ownerDocument)) {
+        deferredMeasure = true;
+        return;
+      }
+      measure(entries);
+    };
     measure();
     const observed: Element[] = [element, probe, htmlPreviewProbe, detailsCardProbe];
     if (findBar) observed.push(findBar);
     if (timelineElement) observed.push(timelineElement);
-    const stopObserving = observeResize(observed, measure);
+    const stopObserving = observeResize(observed, onResize);
     const stopObservingComposer = composerOverlayElement
       ? observeResize([composerOverlayElement], () => {
           store
@@ -175,10 +248,20 @@ export function ChatCanvas({
             );
         })
       : null;
+    const dragEndObserver = new MutationObserver(() => {
+      if (!deferredMeasure || isPanelDragResizing(element.ownerDocument)) return;
+      deferredMeasure = false;
+      measure();
+    });
+    dragEndObserver.observe(element.ownerDocument.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-fork-rail-resizing", "data-panel-resizing"],
+    });
     return () => {
       disposed = true;
       stopObserving();
       stopObservingComposer?.();
+      dragEndObserver.disconnect();
     };
   }, [store, composerOverlayElement, timelineElement, detailsCardTopInset, rightPanelOpen]);
   const detailsCardInlineOpen = useRightPanelStore((state) =>
