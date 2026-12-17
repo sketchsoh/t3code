@@ -89,16 +89,35 @@
     border-color: transparent;
     box-shadow: none;
   }
+}
 
+/* Override Tailwind @layer utilities bg-* classes inside wallpapered panels using
+   fast class selectors so open/close transitions stay smooth. */
+@layer utilities {
   html[data-fork-wallpaper] [data-workspace-area="panel"] :is(.bg-background, .bg-card),
   html[data-fork-wallpaper]
     [data-side-chat-pane]
     :is(.bg-background, .bg-card, [data-chat-header], [data-chat-canvas]),
   html[data-fork-wallpaper] [data-workspace-area="pull-requests"] header,
-  html[data-fork-wallpaper]
-    [class~="@container/issue-list"]
-    :is([class~="bg-background"], [class~="bg-card"], header) {
+  html[data-fork-wallpaper] [class~="@container/issue-list"] :is(.bg-background, .bg-card, header) {
     background-color: transparent;
     background-image: none;
   }
+}
+
+/* Override unlayered !important --diffs-bg / --code-background on Pierre diff and
+   file preview containers inside the right panel so they sit on the theme's glass veil. */
+html[data-fork-wallpaper]
+  [data-workspace-area="panel"]
+  :is(.diff-render-surface, .file-preview-virtualizer),
+html[data-fork-wallpaper]
+  [data-workspace-area="panel"]
+  :is(.diff-render-surface, .file-preview-virtualizer)
+  diffs-container,
+html[data-fork-wallpaper] [data-workspace-area="panel"] :is(.cm-editor, .cm-gutters) {
+  --code-background: transparent !important;
+  --diffs-bg: transparent !important;
+  --diffs-light-bg: transparent !important;
+  --diffs-dark-bg: transparent !important;
+  background-color: transparent !important;
 }

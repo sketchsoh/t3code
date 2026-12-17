@@ -1400,15 +1400,36 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadKey,
     panelAnimationDurationMs,
   );
-  const rightPanelPresent = rightPanelPresence.present;
+  // Keep non-streaming inline surfaces (files, diffs, PRs, issues) warm-mounted when the right
+  // panel is toggled closed so reopening starts sliding on Frame 1 without remounting Shiki/Pierre.
+  const canWarmKeepRightPanel =
+    !embedded &&
+    !poppedOut &&
+    !shouldUsePlanSidebarSheet &&
+    activeThreadRef !== null &&
+    storedRightPanelState.surfaces.length > 0 &&
+    !storedRightPanelState.surfaces.some(
+      (surface) => surface.kind === "preview" || surface.kind === "device",
+    );
+  const [warmRightPanelThreadKey, setWarmRightPanelThreadKey] = useState<string | null>(null);
+  if (rightPanelOpen && canWarmKeepRightPanel && warmRightPanelThreadKey !== activeThreadKey) {
+    setWarmRightPanelThreadKey(activeThreadKey);
+  }
+  if (!canWarmKeepRightPanel && warmRightPanelThreadKey !== null) {
+    setWarmRightPanelThreadKey(null);
+  }
+  const warmKeepRightPanel = canWarmKeepRightPanel && warmRightPanelThreadKey === activeThreadKey;
+  const rightPanelPresent = rightPanelPresence.present || warmKeepRightPanel;
   const rightPanelControlsInPanel =
-    shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
-  const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
+    shouldUsePlanSidebarSheet && rightPanelPresence.present && rightPanelOpen;
+  const rightPanelControlsAtRoot = rightPanelPresence.present && !shouldUsePlanSidebarSheet;
   // What the panel draws, which outlives `rightPanelState` while the panel animates closed.
+  const rawRenderedRightPanelState =
+    rightPanelPresence.value ?? (warmKeepRightPanel ? storedRightPanelState : null);
   const renderedRightPanelState =
-    rightPanelPresence.value !== null && poppedOut
-      ? withoutConversationSurfaces(rightPanelPresence.value)
-      : rightPanelPresence.value;
+    rawRenderedRightPanelState !== null && poppedOut
+      ? withoutConversationSurfaces(rawRenderedRightPanelState)
+      : rawRenderedRightPanelState;
   const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
   const renderedRightPanelSurface =
     renderedRightPanelSurfaces.find(
@@ -4176,7 +4197,7 @@ export default function ChatView(props: ChatViewProps) {
             data-chat-header
             className={cn(
               showLaunchpad && "z-30",
-              "relative bg-background [[data-fork-wallpaper]_&]:bg-transparent [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
+              "relative bg-background [[data-fork-wallpaper]_&]:bg-transparent [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left,margin-right] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
               isElectron
                 ? cn(
                     "drag-region flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3 sm:px-5",

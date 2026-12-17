@@ -49,18 +49,34 @@ export function usePreviewPanelInlineSize(
     };
     measure();
     let frame = 0;
+    let deferredMeasure = false;
+    const root = host.ownerDocument.documentElement;
     const onResize = () => {
+      if (root.hasAttribute("data-fork-rail-resizing")) {
+        deferredMeasure = true;
+        return;
+      }
       if (frame !== 0) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         measure();
       });
     };
+    const dragEndObserver = new MutationObserver(() => {
+      if (!deferredMeasure || root.hasAttribute("data-fork-rail-resizing")) return;
+      deferredMeasure = false;
+      onResize();
+    });
+    dragEndObserver.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-fork-rail-resizing"],
+    });
     view.addEventListener("resize", onResize);
-    const stopObserving = row ? observeResize(row, measure) : undefined;
+    const stopObserving = row ? observeResize(row, onResize) : undefined;
     return () => {
       view.removeEventListener("resize", onResize);
       if (frame !== 0) window.cancelAnimationFrame(frame);
+      dragEndObserver.disconnect();
       stopObserving?.();
     };
   };

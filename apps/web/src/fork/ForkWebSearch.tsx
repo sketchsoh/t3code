@@ -431,7 +431,7 @@ export function ForkWebSearch({
         {hasGridContent ? (
           <ChevronDownIcon
             aria-hidden
-            className={`size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ${
+            className={`size-3.5 shrink-0 text-muted-foreground [[data-panel-animations=true]_&]:motion-safe:transition-transform [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) ${
               open ? "rotate-180" : ""
             }`}
           />
@@ -443,7 +443,7 @@ export function ForkWebSearch({
         <div
           data-fork-ws-body={open ? "open" : "closed"}
           inert={!open}
-          className="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+          className="grid [[data-panel-animations=true]_&]:motion-safe:transition-[grid-template-rows,opacity] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out"
           style={{
             gridTemplateRows: open ? "1fr" : "0fr",
             opacity: open ? 1 : 0,

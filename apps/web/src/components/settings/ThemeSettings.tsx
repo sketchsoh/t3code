@@ -9,7 +9,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { lazy, Suspense, useState, type ReactElement } from "react";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
@@ -41,7 +41,6 @@ import {
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { ThemeImportDialog } from "./ThemeImportDialog";
 import { useSearchableSetting } from "./settingsSearch";
 import { useThemeEditorStore } from "./themeEditorStore";
 import {
@@ -55,6 +54,10 @@ import {
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
 import { T, useGT, plural, part } from "gt-react";
+
+const LazyThemeImportDialog = lazy(() =>
+  import("./ThemeImportDialog").then((module) => ({ default: module.ThemeImportDialog })),
+);
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
@@ -138,6 +141,8 @@ function ThemeLibraryCard({
   const gt = useGT();
   const cardModes = theme.previews.map((preview) => preview.mode);
   const [radialModeOpen, setRadialModeOpen] = useState<ThemeAppearance | null>(null);
+  const [hasOpenedRadial, setHasOpenedRadial] = useState(false);
+  if (radialModeOpen !== null && !hasOpenedRadial) setHasOpenedRadial(true);
   const radialModeGroups = (["light", "dark"] as const).map((mode) => {
     const options =
       variantNavigation?.options.flatMap((option) => {
@@ -255,7 +260,7 @@ function ThemeLibraryCard({
                           </span>
                         ) : null}
                       </span>
-                      {options.length > 1
+                      {options.length > 1 && hasOpenedRadial
                         ? options.map(({ option, preview }, optionIndex) => {
                             const progress = optionIndex / (options.length - 1) - 0.5;
                             const childOffsetX = rootOffsetX + progress * 68;
@@ -573,6 +578,8 @@ export function ThemeLibrary({
     collectionThemes: ReadonlyArray<ThemeDefinition>;
   } | null>(null);
   const [isThemeRemovalOpen, setIsThemeRemovalOpen] = useState(false);
+  const [hasOpenedImport, setHasOpenedImport] = useState(false);
+  if (isImportOpen && !hasOpenedImport) setHasOpenedImport(true);
   const [themeIdsToRemove, setThemeIdsToRemove] = useState<ReadonlyArray<string>>([]);
   const themeIdsToRemoveSet = new Set(themeIdsToRemove);
   const removeDialogTheme = themeRemovalTarget?.theme;
@@ -907,61 +914,65 @@ export function ThemeLibrary({
         </div>
       </div>
       {renderPairGrid()}
-      <ThemeImportDialog
-        onImportedMany={(importedThemes, { updated }) => {
-          if (updated) refreshTheme();
-          const title = updated
-            ? gt`${plural(
-                { count: importedThemes.length },
-                {
-                  "=1": part`${{ label: importedThemes[0]!.label }} updated`,
-                  other: part`${{ count: importedThemes.length }} themes updated`,
-                },
-              )}`
-            : gt`${plural(
-                { count: importedThemes.length },
-                {
-                  "=1": part`${{ label: importedThemes[0]!.label }} added`,
-                  other: part`${{ count: importedThemes.length }} themes added`,
-                },
-              )}`;
-          toastManager.add(
-            stackedThreadToast({
-              type: "success",
-              title,
-              description: importedThemes.map((imported) => imported.label).join(", "),
-            }),
-          );
-        }}
-        onImported={(importedTheme) => {
-          const modes = getThemeModes(importedTheme);
-          if (modes.length === 1) {
-            assignHalf(modes[0]!, importedTheme.id);
-            toastManager.add(
-              stackedThreadToast({
-                type: "success",
-                title: gt`${{ label: importedTheme.label }} added`,
-                description:
-                  modes[0] === "light"
-                    ? gt`It’s now your light theme.`
-                    : gt`It’s now your dark theme.`,
-              }),
-            );
-            return true;
-          }
-          if (!persistTheme(importedTheme.id)) return false;
-          toastManager.add(
-            stackedThreadToast({
-              type: "success",
-              title: gt`${{ label: importedTheme.label }} added`,
-              description: gt`It’s now active.`,
-            }),
-          );
-          return true;
-        }}
-        onOpenChange={onImportOpenChange}
-        open={isImportOpen}
-      />
+      {hasOpenedImport ? (
+        <Suspense fallback={null}>
+          <LazyThemeImportDialog
+            onImportedMany={(importedThemes, { updated }) => {
+              if (updated) refreshTheme();
+              const title = updated
+                ? gt`${plural(
+                    { count: importedThemes.length },
+                    {
+                      "=1": part`${{ label: importedThemes[0]!.label }} updated`,
+                      other: part`${{ count: importedThemes.length }} themes updated`,
+                    },
+                  )}`
+                : gt`${plural(
+                    { count: importedThemes.length },
+                    {
+                      "=1": part`${{ label: importedThemes[0]!.label }} added`,
+                      other: part`${{ count: importedThemes.length }} themes added`,
+                    },
+                  )}`;
+              toastManager.add(
+                stackedThreadToast({
+                  type: "success",
+                  title,
+                  description: importedThemes.map((imported) => imported.label).join(", "),
+                }),
+              );
+            }}
+            onImported={(importedTheme) => {
+              const modes = getThemeModes(importedTheme);
+              if (modes.length === 1) {
+                assignHalf(modes[0]!, importedTheme.id);
+                toastManager.add(
+                  stackedThreadToast({
+                    type: "success",
+                    title: gt`${{ label: importedTheme.label }} added`,
+                    description:
+                      modes[0] === "light"
+                        ? gt`It’s now your light theme.`
+                        : gt`It’s now your dark theme.`,
+                  }),
+                );
+                return true;
+              }
+              if (!persistTheme(importedTheme.id)) return false;
+              toastManager.add(
+                stackedThreadToast({
+                  type: "success",
+                  title: gt`${{ label: importedTheme.label }} added`,
+                  description: gt`It’s now active.`,
+                }),
+              );
+              return true;
+            }}
+            onOpenChange={onImportOpenChange}
+            open={isImportOpen}
+          />
+        </Suspense>
+      ) : null}
       <AlertDialog open={isThemeRemovalOpen} onOpenChange={setIsThemeRemovalOpen}>
         <AlertDialogPopup>
           <AlertDialogHeader>

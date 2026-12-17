@@ -17,6 +17,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { toastManager } from "../../components/ui/toast";
 import { newMessageId, newThreadId } from "../../lib/utils";
+import { usePanelAnimationSettings } from "../../panelAnimations";
 import { readEnvironmentThreadGroupsEnabled } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -66,6 +67,7 @@ export function useForkMissionFocus({
   readonly navigateToThread: (threadRef: ScopedThreadRef) => Promise<void>;
 }) {
   const startMissionTurn = useOrchestrationCommand(threadEnvironment.startTurn);
+  const panelAnimations = usePanelAnimationSettings();
   const missionMembers =
     missionFocusGroupId === null
       ? EMPTY_THREADS
@@ -88,17 +90,22 @@ export function useForkMissionFocus({
     const pane = sidebarContentRef.current;
     if (previous === visibleMissionId || !pane) return;
     scrollSidebarToTop(pane);
-    if (pane.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
+    if (!panelAnimations.active) return;
     const animation = pane.animate(
       [
         { opacity: 0, transform: `translateX(${visibleMissionId === null ? -8 : 8}px)` },
         { opacity: 1, transform: "translateX(0)" },
       ],
-      { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" },
+      { duration: panelAnimations.durationMs, easing: "cubic-bezier(.2,.8,.2,1)" },
     );
     return () => animation.cancel();
-  }, [visibleMissionId, sidebarContentRef, scrollSidebarToTop]);
+  }, [
+    visibleMissionId,
+    sidebarContentRef,
+    scrollSidebarToTop,
+    panelAnimations.active,
+    panelAnimations.durationMs,
+  ]);
 
   const missionDestination = () => {
     const member = missionMembers.find((candidate) => {
