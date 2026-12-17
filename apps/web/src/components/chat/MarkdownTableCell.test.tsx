@@ -64,7 +64,7 @@ describe("CellDecoration", () => {
       </CellDecoration>,
     );
     expect(stripTags(statusHtml)).toBe("done");
-    expect(statusHtml).toBe("done");
+    expect(statusHtml).toContain('data-table-status=""');
   });
 
   it("leaves diff and heat cells alone so no percent meter leaks into them", () => {
