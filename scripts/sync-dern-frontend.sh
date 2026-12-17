@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Syncs Dern's custom T3 Code frontend branch with the installed T3 Code nightly.
 #
-# On a new nightly it reuses a verified workflow build when available. Otherwise it rebases the fork,
+# On a new nightly it reuses a verified workflow build when available, replaying any fork commits made
+# since the workflow started onto it and rebuilding. Otherwise it rebases the fork,
 # typechecks, and builds in a temporary folder before updating apps/web/dist. If the rebase conflicts or the typecheck or
 # build fails, dist gets the stock frontend from the installed app instead, so the UI always matches its
 # server; the fork build comes back on the next run that succeeds (or with --force after a fix).
@@ -158,18 +159,13 @@ git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || echo "w
 REMOTE_SHA="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
 git checkout -q "$BRANCH"
 
-build_frontend() {
-  git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG" --no-fix-thread
-  local OLD_LOCK_HASH NEW_LOCK_HASH
-  OLD_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
+lock_hash() {
+  sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true
+}
 
-  if ! git rebase -q "$TAG"; then
-    git rebase --abort || true
-    fall_back "rebase onto $TAG had conflicts"
-  fi
-
-  NEW_LOCK_HASH="$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true)"
-  if [[ ! -d node_modules || "$OLD_LOCK_HASH" != "$NEW_LOCK_HASH" ]]; then
+# Installs dependencies if the lockfile changed since $1, then typechecks and builds into $TMP_ROOT/dist.
+build_checkout() {
+  if [[ ! -d node_modules || "$1" != "$(lock_hash)" ]]; then
     vp i || fall_back "dependency install failed"
   fi
 
@@ -181,8 +177,21 @@ build_frontend() {
   [[ -f "$TMP_ROOT/dist/index.html" ]] || fall_back "build produced no index.html"
 }
 
+build_frontend() {
+  git fetch -q upstream tag "$TAG" --no-tags || fall_back "could not fetch upstream tag $TAG" --no-fix-thread
+  local old_lock
+  old_lock="$(lock_hash)"
+
+  if ! git rebase -q "$TAG"; then
+    git rebase --abort || true
+    fall_back "rebase onto $TAG had conflicts"
+  fi
+  build_checkout "$old_lock"
+}
+
 use_prepared() {
-  local entry tree receipt tag base commit digest actual
+  local entry tree receipt tag base commit digest actual head old_lock
+  head="$(git rev-parse HEAD)"
   while IFS= read -r -d '' entry; do
     [[ "$entry" == "worktree "* ]] || continue
     tree=${entry#worktree }
@@ -190,9 +199,22 @@ use_prepared() {
     receipt="$(git -C "$tree" rev-parse --absolute-git-dir)/dern-frontend-ready" || continue
     [[ -f "$receipt" ]] || continue
     read -r tag base commit digest < "$receipt" || continue
-    [[ "$tag" == "$TAG" && "$base" == "$(git rev-parse HEAD)" && "$commit" =~ ^[0-9a-f]{40}$ ]] || continue
+    [[ "$tag" == "$TAG" && "$commit" =~ ^[0-9a-f]{40}$ ]] || continue
+    [[ "$base" == "$head" ]] || git merge-base --is-ancestor "$base" "$head" || continue
     [[ "$(git -C "$tree" rev-parse HEAD)" == "$commit" ]] || continue
     git merge-base --is-ancestor "refs/tags/$TAG" "$commit" || continue
+    if [[ "$base" != "$head" ]]; then
+      # Fork commits made while the workflow prepared: replay them onto its resolved rebase and rebuild.
+      old_lock="$(lock_hash)"
+      if ! git rebase -q --onto "$commit" "$base"; then
+        git rebase --abort || true
+        echo "Fork commits after ${base:0:10} conflict with the prepared $TAG frontend; not using it." >&2
+        continue
+      fi
+      echo "Replayed $(git rev-list --count "$commit..HEAD") fork commit(s) onto the prepared frontend for $TAG."
+      build_checkout "$old_lock"
+      return 0
+    fi
     [[ -f "$tree/apps/web/dist/index.html" ]] || continue
     rsync -a --delete "$tree/apps/web/dist/" "$TMP_ROOT/dist/" || continue
     actual=$(tar -C "$TMP_ROOT/dist" --sort=name --mtime=@0 --owner=0 --group=0 -cf - . | sha256sum) || continue
