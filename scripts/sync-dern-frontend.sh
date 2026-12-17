@@ -119,7 +119,8 @@ sync_mac() {
 
 # Puts the installed app's stock frontend in dist and remembers that this tag failed, so the timer does not
 # retry (and re-notify) every 30 minutes; --force retries. Where the dern-frontend workflow is installed,
-# its single run for the newest nightly does the repair; otherwise this opens a fix thread, once per tag.
+# its run for the newest nightly does the repair (a new run when fork commits conflict with a prepared
+# build); otherwise this opens a fix thread, once per tag.
 fall_back() {
   local reason="$1" fixer="Fix, then run sync-dern-frontend.sh --force."
   "$GUARD" --install-stock "$reason"
@@ -208,8 +209,9 @@ use_prepared() {
       old_lock="$(lock_hash)"
       if ! git rebase -q --onto "$commit" "$base"; then
         git rebase --abort || true
-        echo "Fork commits after ${base:0:10} conflict with the prepared $TAG frontend; not using it." >&2
-        continue
+        # The dern-frontend workflow reads this and prepares again from this fork commit.
+        printf '%s %s %s\n' "$TAG" "$head" "$commit" > "$STATE_DIR/stale-prepared"
+        fall_back "fork commits after the prepared build conflict with $TAG"
       fi
       echo "Replayed $(git rev-list --count "$commit..HEAD") fork commit(s) onto the prepared frontend for $TAG."
       build_checkout "$old_lock"
@@ -243,7 +245,7 @@ fi
 
 printf 'tag=%s\nkind=fork\ncommit=%s\n' "$TAG" "$(git rev-parse --short HEAD)" > "$TMP_ROOT/dist/$STAMP_NAME"
 rsync -a --delete-after "$TMP_ROOT/dist/" "$DIST_DIR/"
-rm -f "$STATE_DIR/failed-tag"
+rm -f "$STATE_DIR/failed-tag" "$STATE_DIR/stale-prepared"
 printf '%s\n' "$TAG" > "$REPO_DIR/.dern-built-tag"
 
 git push -q --force-with-lease="$BRANCH:$REMOTE_SHA" origin "$BRANCH" || echo "warning: push to origin failed" >&2
