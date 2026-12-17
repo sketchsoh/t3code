@@ -1624,7 +1624,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         data-cell-token={resolveCellToken(cell, column)}
         data-best={isBest ? "" : undefined}
       >
-        <CellDecoration cell={cell} column={column} mode={tableContext.model.mode} isBest={isBest}>
+        <CellDecoration cell={cell} mode={tableContext.model.mode}>
           {renderedChildren}
         </CellDecoration>
       </td>

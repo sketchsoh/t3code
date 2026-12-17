@@ -54,6 +54,7 @@ import { projectIconTintClassName } from "../../projectIconColors";
 import {
   animateSidebarLayoutChanges,
   resolveSidebarFolderDot,
+  resolveThreadLastVisitedAt,
   type SidebarSection,
 } from "../Sidebar.logic";
 import {
@@ -550,6 +551,18 @@ export function SidebarThreadGroup(props: {
             ) : null}
           </span>
           <span className="flex shrink-0 items-center gap-1 self-center text-2xs font-normal text-secondary-label tabular-nums">
+            {status && status.icon !== "working" ? (
+              <>
+                <TopStatusIcon
+                  icon={status.icon}
+                  className={cn(
+                    "size-3",
+                    status.icon === "waiting" ? "text-info-foreground" : status.className,
+                  )}
+                />
+                <span className="sr-only">{status.label}</span>
+              </>
+            ) : null}
             <ForkSidebarGroupProgress
               kind={kind}
               members={members}
