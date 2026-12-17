@@ -2299,6 +2299,11 @@ code {
   list-style-type: lower-roman;
 }
 
+.user-message-surface {
+  background-color: color-mix(in srgb, var(--message-surface) var(--glass-opacity), transparent);
+  backdrop-filter: var(--blur, blur(var(--glass-blur)) saturate(var(--glass-saturation)));
+}
+
 .chat-markdown.user-message-markdown ol {
   list-style-type: decimal;
 }
