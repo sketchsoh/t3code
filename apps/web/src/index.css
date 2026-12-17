@@ -1740,16 +1740,13 @@ html[data-theme-token-probe] *::after {
     background-color: var(--contrast-toolbar-border);
   }
 
-  /* Chat code blocks join the other code surfaces on the code tokens. The
-     default look keeps its secondary/input tints; themed palettes tint those
-     surfaces with the accent, which fights syntax highlighting. */
-  html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
+  html[data-theme-id] .composer-tiptap .chat-markdown-codeblock {
     background-color: var(--code-background);
     border-color: var(--contrast-border);
     color: var(--code-foreground);
   }
 
-  html[data-theme-id] .chat-markdown pre {
+  html[data-theme-id] .chat-markdown pre:not([data-table-source]) {
     background-color: var(--code-background);
     color: var(--code-foreground);
   }
@@ -1769,7 +1766,11 @@ html[data-theme-token-probe] *::after {
 html[data-theme-id="t3-chat"] {
   @variant light {
     & .chat-markdown :not(pre) > code {
-      background-color: var(--message-surface);
+      background-color: color-mix(
+        in srgb,
+        var(--message-surface) var(--glass-opacity),
+        transparent
+      );
       border-color: transparent;
       color: var(--contrast-message-foreground);
     }
@@ -2310,8 +2311,12 @@ code {
   user-select: none;
 }
 
+.chat-markdown :is(h1, h2, h3) {
+  letter-spacing: -0.015em;
+}
+
 .chat-markdown li + li {
-  margin-top: 0.25rem;
+  margin-block-start: 0.25em;
 }
 
 /* GitHub-style task lists: the checkbox replaces the list marker. */
@@ -2339,6 +2344,7 @@ code {
    prose stay inline-level down to the icon and label. Chromium also stops it at
    draggable="true" (desktop native file drags) unless user-select is set back to text. */
 .chat-markdown-file-link {
+  background-color: color-mix(in srgb, var(--popover) var(--glass-opacity), transparent);
   display: inline-block;
   user-select: text;
   overflow-x: clip;
@@ -2403,6 +2409,11 @@ code {
   color: inherit;
 }
 
+.chat-markdown blockquote {
+  border-inline-start-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  padding-inline-start: 1rem;
+}
+
 .composer-tiptap blockquote {
   margin: 0.65rem 0;
 }
@@ -2462,15 +2473,51 @@ code {
   font-weight: 600;
 }
 
+:root
+  .chat-markdown
+  :is(
+    .chat-markdown-table-container[data-table-mode],
+    .chat-markdown-codeblock,
+    [data-markdown-alert]
+  ) {
+  @apply dropdown-glass;
+  border-radius: 0.75rem;
+}
+
+.chat-markdown .chat-markdown-codeblock-header {
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-markdown [data-markdown-alert] {
+  margin-block: 0.85rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.chat-markdown [data-markdown-alert] > :first-child {
+  margin-block: 0 0.25rem;
+}
+
+.chat-markdown [data-markdown-alert] > :last-child {
+  margin-bottom: 0;
+}
+
 .chat-markdown :not(pre) > code {
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, currentcolor 10%, transparent);
   border-radius: 0.25rem;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  background: color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
   padding: 0.1em 0.35em;
   color: var(--contrast-foreground);
   font-size: 0.85em;
+}
+
+:root .chat-markdown:not(.user-message-markdown) :not(pre) > code {
+  background: color-mix(
+    in srgb,
+    var(--contrast-foreground) calc(var(--glass-opacity) * 0.12),
+    transparent
+  );
 }
 
 .chat-markdown.user-message-markdown :not(pre) > code {

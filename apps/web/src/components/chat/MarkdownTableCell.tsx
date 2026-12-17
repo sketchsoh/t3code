@@ -33,6 +33,7 @@ function resolvePercentMeterRange(pct: number): PercentMeterRange {
 
 export function CellDecoration({ cell, mode, children }: CellDecorationProps) {
   if (mode !== "grid") return children;
+  if (cell.kind === "status") return <span data-table-status="">{children}</span>;
   if (cell.kind !== "percent" || cell.value === undefined || !Number.isFinite(cell.value)) {
     return children;
   }
@@ -40,13 +41,13 @@ export function CellDecoration({ cell, mode, children }: CellDecorationProps) {
   const meterStyle = { "--pct": `${pct}%` } as CSSProperties;
   return (
     <>
-      {children}
       <span
         data-copy-skip=""
         data-percent-meter={resolvePercentMeterRange(pct)}
         aria-hidden="true"
         style={meterStyle}
       />
+      {children}
     </>
   );
 }
