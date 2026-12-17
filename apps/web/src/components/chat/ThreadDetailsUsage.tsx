@@ -16,7 +16,10 @@ import {
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  normalizeProviderAccentColor,
+  resolveProviderInstanceDisplayName,
+} from "@t3tools/client-runtime/state/provider-instance-display";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Link } from "@tanstack/react-router";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
@@ -39,6 +42,7 @@ import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { barColor } from "../usage/UsageLimits";
 import { AccountChip } from "../usage/UsageLimitsPooled";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
@@ -126,6 +130,8 @@ export function ThreadDetailsUsage({
           const id = provider.instanceId;
           const active = id === providerInstanceId;
           const name = resolveProviderInstanceDisplayName(provider);
+          const color =
+            normalizeProviderAccentColor(provider.accentColor) ?? barColor(provider.driver);
           const resolved = resolveThreadDetailsLimits(
             id,
             active ? model : null,
@@ -162,7 +168,13 @@ export function ThreadDetailsUsage({
               <div className="col-span-2 grid grid-cols-2 items-center gap-x-2 gap-y-2">
                 {resolved?.kind === "pool" ? (
                   resolved.windows.map((window) => (
-                    <PoolRow key={window.id} window={window} now={now} showUsed={showUsed} />
+                    <PoolRow
+                      color={color}
+                      key={window.id}
+                      window={window}
+                      now={now}
+                      showUsed={showUsed}
+                    />
                   ))
                 ) : own?.needsUsageAccess ? (
                   <div className="col-span-2 grid grid-cols-3">
@@ -175,11 +187,18 @@ export function ThreadDetailsUsage({
                 ) : (
                   !notice &&
                   own?.windows.map((window) => (
-                    <LimitRow key={window.id} window={window} now={now} showUsed={showUsed} />
+                    <LimitRow
+                      color={color}
+                      key={window.id}
+                      window={window}
+                      now={now}
+                      showUsed={showUsed}
+                    />
                   ))
                 )}
                 {quotas.map(({ key, accountLabel, window }) => (
                   <LimitRow
+                    color={color}
                     key={key}
                     window={window}
                     now={now}
@@ -189,7 +208,12 @@ export function ThreadDetailsUsage({
                 ))}
                 {!available &&
                   (provider.driver === "pi" && id === "pi" ? (
-                    <PiLimits environmentId={environmentId} now={now} showUsed={showUsed} />
+                    <PiLimits
+                      color={color}
+                      environmentId={environmentId}
+                      now={now}
+                      showUsed={showUsed}
+                    />
                   ) : (
                     <Link
                       to="/usage"
@@ -213,10 +237,12 @@ export function ThreadDetailsUsage({
 }
 
 function PiLimits({
+  color,
   environmentId,
   now,
   showUsed,
 }: {
+  color: string;
   environmentId: EnvironmentId;
   now: number;
   showUsed: boolean;
@@ -255,6 +281,7 @@ function PiLimits({
     <>
       {quota.windows.map((window) => (
         <LimitRow
+          color={color}
           key={window.id}
           window={window}
           now={now}
@@ -366,11 +393,13 @@ export function ContextWindowTooltip({ usage }: { readonly usage: ContextWindowS
 }
 
 function LimitRow({
+  color,
   window,
   now,
   accountLabel,
   showUsed,
 }: {
+  readonly color: string;
   readonly showUsed: boolean;
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
@@ -398,6 +427,7 @@ function LimitRow({
       reset={resetsAt > now ? formatDuration(resetsAt - now, m) : null}
       label={window.label}
       windowKind={window.kind}
+      barFillColor={color}
       fill={displayed}
       tone={limitTone(left)}
       tick={timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed)}
@@ -424,10 +454,12 @@ function LimitRow({
 }
 
 function PoolRow({
+  color,
   window,
   now,
   showUsed,
 }: {
+  readonly color: string;
   readonly showUsed: boolean;
   readonly window: LimitPoolWindow;
   readonly now: number;
@@ -474,6 +506,7 @@ function PoolRow({
         reset={reset?.duration ?? null}
         label={window.label}
         windowKind={window.kind}
+        barFillColor={color}
         fill={displayed}
         tone={limitTone(left)}
         tick={
@@ -521,6 +554,7 @@ function PoolRow({
                   </span>
                 </span>
                 <LimitRow
+                  color={normalizeProviderAccentColor(account.accentColor) ?? color}
                   window={reading}
                   now={now}
                   showUsed={showUsed}
@@ -539,6 +573,7 @@ function PoolRow({
 export function UsageRow({
   label,
   fill,
+  barFillColor,
   tone,
   tick = null,
   value,
@@ -552,6 +587,7 @@ export function UsageRow({
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
+  readonly barFillColor?: string;
   readonly fill: number | null;
   readonly tone: UsageTone;
   /** A marker on the bar, from 0 to 100. */
@@ -609,7 +645,8 @@ export function UsageRow({
         {fill !== null ? (
           <span
             className={cn(
-              "relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline",
+              "relative h-[3px] rounded-full forced-colors:outline",
+              barFillColor ? "bg-muted" : "bg-muted-foreground/30 dark:bg-muted-foreground/20",
             )}
           >
             {fill > 0 ? (
@@ -617,17 +654,24 @@ export function UsageRow({
                 className={cn(
                   "absolute inset-y-0 left-0 rounded-full",
                   "forced-colors:bg-[Highlight]",
-                  tone === "error"
-                    ? "bg-error"
-                    : tone === "warning"
-                      ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : reset !== undefined
-                          ? "bg-info"
-                          : "bg-foreground/80",
+                  barFillColor
+                    ? "bg-(--limit-color) opacity-35 forced-colors:opacity-100"
+                    : tone === "error"
+                      ? "bg-error"
+                      : tone === "warning"
+                        ? "bg-warning"
+                        : muted
+                          ? "bg-muted-foreground"
+                          : reset !== undefined
+                            ? "bg-info"
+                            : "bg-foreground/80",
                 )}
-                style={{ width: `max(${fill}%, 6px)` }}
+                style={
+                  {
+                    width: `max(${fill}%, 6px)`,
+                    "--limit-color": barFillColor,
+                  } as React.CSSProperties
+                }
               />
             ) : null}
             {tick !== null ? (
