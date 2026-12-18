@@ -19,11 +19,15 @@ import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { preloadThreadTerminalDrawer } from "../PersistentThreadTerminals";
 import { updateForkSettings, useForkRailDockable, useForkSettings } from "../../fork/forkSettings";
+import { ArtifactsRailButton } from "../../fork/mission/artifacts/ArtifactsRailButton";
+import { useMissionStore } from "../../fork/mission/stores";
+import { TimelineDrawerButton } from "../../fork/mission/timeline/TimelineDrawerButton";
 
 /** Matches the right inset of `ThreadPanelHeaderControl`. */
 const THREAD_PANEL_HEADER_INSET_PX = 12;
 
 export interface PanelLayoutControlsProps {
+  threadKey?: string | null;
   showThreadPanelControl?: boolean;
   showTerminalControl?: boolean;
   showRightPanelControl?: boolean;
@@ -44,6 +48,7 @@ export interface PanelLayoutControlsProps {
 }
 
 export const PanelLayoutControls = memo(function PanelLayoutControls({
+  threadKey = null,
   showThreadPanelControl = true,
   showTerminalControl = true,
   showRightPanelControl = true,
@@ -66,14 +71,19 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const ownerDocument = useOwnerWindow().document;
   const closeFromPanelByPointer = useRef(false);
   const railDockable = useForkRailDockable();
-  const { detailsRailOpen } = useForkSettings();
+  const { dockedDetailsRail, detailsRailOpen } = useForkSettings();
+  const missionRail = useMissionStore((state) => state.rail);
+  const switchingFromArtifacts = missionRail === "artifacts";
   const threadPanelToggle = (
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"
-      pressed={railDockable ? detailsRailOpen : threadPanelOpen}
+      pressed={railDockable ? detailsRailOpen : switchingFromArtifacts ? false : threadPanelOpen}
       onPressedChange={
-        railDockable
-          ? () => updateForkSettings({ detailsRailOpen: !detailsRailOpen })
+        railDockable || (dockedDetailsRail && switchingFromArtifacts)
+          ? () =>
+              updateForkSettings({
+                detailsRailOpen: switchingFromArtifacts ? true : !detailsRailOpen,
+              })
           : threadPanelPresentation === "popover"
             ? undefined
             : onToggleThreadPanel
@@ -108,7 +118,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       className="flex h-full shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
       data-panel-layout-controls
     >
-      {showThreadPanelControl ? threadPanelControl : null}
+      {showTerminalControl ? <TimelineDrawerButton threadKey={threadKey} /> : null}
       {showTerminalControl ? (
         <SharedTooltipTrigger
           render={<span className="flex shrink-0" />}
@@ -175,6 +185,16 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             <PanelRightIcon className="size-4" />
           </Toggle>
         </SharedTooltipTrigger>
+      ) : null}
+      {showThreadPanelControl ? (
+        <div
+          className="flex items-center justify-end gap-1"
+          data-panel-rail-controls={showRightPanelControl ? "" : undefined}
+        >
+          <span className="mx-0.5 h-[18px] w-px bg-border" data-panel-rail-divider aria-hidden />
+          <ArtifactsRailButton threadKey={threadKey} />
+          {threadPanelControl}
+        </div>
       ) : null}
     </div>
   );

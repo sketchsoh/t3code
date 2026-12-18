@@ -117,13 +117,20 @@ it("reopens after a normal close", async () => {
 });
 
 it("keeps the main rail docked when a thread pop-out closes", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await page.viewport(1440, 900);
   using stack = new DisposableStack();
   const frame = document.body.appendChild(document.createElement("iframe"));
+  frame.width = "1440";
   stack.defer(() => frame.remove());
   const child = frame.contentWindow!;
   using main = setup();
   using popup = setup();
-  await using _host = await render(<Card threadRef={threadB} inline fixture={main} />);
+  // Docking narrows the canvas until the card no longer fits, so the rail must not depend on it.
+  await using _host = await render(<Card threadRef={threadB} inline={false} fixture={main} />);
   const root = document.documentElement;
   expect(root.dataset.forkRailActive).toBe("true");
   const width = root.style.getPropertyValue("--fork-rail-width");

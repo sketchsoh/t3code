@@ -345,8 +345,56 @@
     color: var(--muted-foreground);
   }
 
-  :root[data-fork-docked-rail="true"] [data-panel-layout-controls] > [data-thread-panel-toggle] {
-    order: 10;
+  /* Over an open rail, its two toggles stay put and the chat's toggles move left of its edge. */
+  [data-panel-rail-controls] {
+    min-width: 0;
+  }
+
+  :root[data-fork-rail-active="true"]:not([data-fork-rail-closing="true"])
+    [data-panel-rail-controls],
+  :root[data-mission-rail="artifacts"] [data-panel-rail-controls] {
+    min-width: calc(var(--rail-controls-width) - var(--workspace-controls-right) + 3px);
+  }
+
+  :root[data-fork-rail-active="true"] [data-panel-rail-controls] {
+    --rail-controls-width: var(--fork-rail-width, 268px);
+  }
+
+  :root[data-mission-rail="artifacts"] [data-panel-rail-controls] {
+    --rail-controls-width: var(--mission-rail-width, 268px);
+  }
+
+  :root:is(
+      [data-fork-rail-active="true"]:not([data-fork-rail-closing="true"]),
+      [data-mission-rail="artifacts"]
+    )
+    [data-panel-rail-divider] {
+    opacity: 0;
+  }
+
+  /* Long titles end before the chat toggles, which sit left of an open rail. */
+  :root[data-fork-rail-active="true"] [data-chat-header] {
+    --header-title-inset: calc(
+      var(--fork-rail-width, 268px) + 117px - var(--workspace-controls-right)
+    );
+  }
+
+  :root[data-mission-rail="artifacts"] [data-chat-header] {
+    --header-title-inset: calc(
+      var(--mission-rail-width, 268px) + 117px - var(--workspace-controls-right)
+    );
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-fork-rail-resizing="true"])
+      [data-panel-animations="true"]
+      [data-panel-rail-controls] {
+      transition: min-width var(--panel-animation-duration, 200ms) ease-out;
+    }
+
+    [data-panel-animations="true"] [data-panel-rail-divider] {
+      transition: opacity var(--panel-animation-duration, 200ms) ease-out;
+    }
   }
 }
 
@@ -366,5 +414,11 @@
     border-color: transparent;
     box-shadow: none;
     background-color: transparent;
+  }
+}
+
+@layer utilities {
+  [data-chat-header-title] {
+    padding-right: var(--header-title-inset, 12rem);
   }
 }

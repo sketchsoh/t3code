@@ -2,6 +2,7 @@ import { createRouter, RouterHistory } from "@tanstack/react-router";
 
 import { isGuestPage } from "./guestPage";
 import { observeNavigationBlockers } from "./lib/navigationBlockers";
+import { missionRouteTransition } from "./fork/mission/zoom";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter(history: RouterHistory) {
@@ -11,6 +12,7 @@ export function getRouter(history: RouterHistory) {
     context: {},
     // A guest cannot open app pages, so preloading one only sends requests to the owner's server.
     defaultPreload: isGuestPage() ? false : "intent",
+    defaultViewTransition: missionRouteTransition,
   });
 }
 

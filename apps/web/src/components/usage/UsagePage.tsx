@@ -97,6 +97,9 @@ import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
+import { AgentsUsage, AgentsWorkFilter } from "../../fork/mission/usage/AgentsUsage";
+import { missionSwap } from "../../fork/mission/zoom";
+import type { WorkKind } from "../../fork/mission/usage/history";
 import {
   breakdownHourLabel,
   costTypeSegments,
@@ -204,9 +207,12 @@ export function UsagePage() {
   const shortcutTitle = (
     option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
   ) => {
-    const shortcut = shortcutLabelForCommand(keybindings, option.command, {
-      context: { usagePageOpen: true },
-    });
+    const shortcut =
+      option.command === undefined
+        ? null
+        : shortcutLabelForCommand(keybindings, option.command, {
+            context: { usagePageOpen: true },
+          });
     return shortcut ? gt`${{ label: m(option.label) }} (${{ shortcut }})` : m(option.label);
   };
   const [windowSelection, setWindowSelection] = useState(() => ({
@@ -219,6 +225,8 @@ export function UsagePage() {
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
+  const showingAgents = metric === "agents";
+  const [workKind, setWorkKind] = useState<WorkKind>("All work");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
@@ -269,15 +277,19 @@ export function UsagePage() {
   };
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
-    updatePreferences({ windowDays: days });
-    setWindowSelection({
-      days,
-      window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
+    missionSwap(() => {
+      updatePreferences({ windowDays: days });
+      setWindowSelection({
+        days,
+        window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
+      });
     });
   };
   const selectMetric = (nextMetric: UsageMetric) => {
-    if (nextMetric === "limits") setLimitsNow(Date.now());
-    updatePreferences({ metric: nextMetric });
+    missionSwap(() => {
+      if (nextMetric === "limits") setLimitsNow(Date.now());
+      updatePreferences({ metric: nextMetric });
+    });
   };
   const refreshLimits = (automatic = false) =>
     // Settled so the timestamp still advances when a refresh throws.
@@ -320,7 +332,10 @@ export function UsagePage() {
       modalActionsRef.current?.close();
       return;
     }
-    const metricOption = METRIC_OPTIONS.find((option) => option.command === command);
+    const metricOption =
+      command === undefined
+        ? undefined
+        : METRIC_OPTIONS.find((option) => option.command === command);
     const periodOption = WINDOW_OPTIONS.find((option) => option.command === command);
     if (!metricOption && (!periodOption || showingLimits)) return;
 
@@ -415,7 +430,7 @@ export function UsagePage() {
             environments={environments}
             selectedEnvironments={selectedEnvironments}
             selectedEnvironmentIds={selectedEnvironmentIds}
-            onSelectionChange={setSelectedEnvironmentIds}
+            onSelectionChange={(next) => missionSwap(() => setSelectedEnvironmentIds(next))}
             showUsageStatus={!showingLimits}
             refreshing={refreshingUsage}
             isPartial={isPartial}
@@ -431,6 +446,17 @@ export function UsagePage() {
             onChange={(next) => updatePreferences({ hiddenProviders: next })}
           />
         </WorkspaceBreadcrumbItem>
+        {showingAgents ? (
+          <>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem current className="min-w-10">
+              <AgentsWorkFilter
+                value={workKind}
+                onChange={(next) => missionSwap(() => setWorkKind(next))}
+              />
+            </WorkspaceBreadcrumbItem>
+          </>
+        ) : null}
       </WorkspaceBreadcrumb>
       {!showingLimits ? (
         <span className="hidden min-w-0 truncate text-xs text-muted-foreground @7xl/usage-header:block">
@@ -553,7 +579,7 @@ export function UsagePage() {
 
         <ScrollArea className="min-h-0 flex-1" observeContent>
           <WorkspacePageContainer width="wide">
-            {accessPrompts.length > 0 ? (
+            {accessPrompts.length > 0 && !showingAgents ? (
               <UsageAccessQuestion prompts={accessPrompts} />
             ) : selectedEnvironments.length === 0 ? (
               <p className="text-sm text-muted-foreground">
@@ -570,6 +596,14 @@ export function UsagePage() {
                 selectedEnvironmentIds={selectedEnvironmentIds}
                 hiddenProviders={hiddenProviders}
                 now={limitsNow}
+              />
+            ) : showingAgents ? (
+              <AgentsUsage
+                range={window}
+                kind={workKind}
+                models={merged.models}
+                environments={selectedEnvironments}
+                hiddenProviders={hiddenProviders}
               />
             ) : shown === null ? (
               <UsageSkeleton />
@@ -602,7 +636,7 @@ export function UsagePage() {
           </WorkspacePageContainer>
         </ScrollArea>
       </div>
-      {showingLimits ? null : (
+      {showingLimits || showingAgents ? null : (
         <UsageModelDialogHost
           models={merged.models}
           environments={shown?.environments ?? selectedEnvironments}

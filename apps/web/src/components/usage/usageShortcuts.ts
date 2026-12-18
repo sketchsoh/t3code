@@ -4,12 +4,17 @@ import type { UsageChartMetric } from "./UsageProviderChart";
 import { resolveShortcutCommand, type ShortcutEventLike } from "../../keybindings";
 import { OPEN_MODAL_DIALOG_SELECTOR } from "../../lib/openModal";
 
-export type UsageMetric = UsageChartMetric | "limits";
+export type UsageMetric = UsageChartMetric | "limits" | "agents";
 export const METRIC_OPTIONS = [
   { value: "cost", label: msg("Cost"), command: "usage.cost" },
   { value: "tokens", label: msg("Tokens"), command: "usage.tokens" },
   { value: "limits", label: msg("Limits"), command: "usage.limits" },
-] as const satisfies readonly { value: UsageMetric; label: string; command: KeybindingCommand }[];
+  { value: "agents", label: msg("Agents"), command: undefined },
+] as const satisfies readonly {
+  value: UsageMetric;
+  label: string;
+  command: KeybindingCommand | undefined;
+}[];
 
 export const WINDOW_OPTIONS = [
   { days: 1, label: msg("Past 24h"), command: "usage.period.day" },

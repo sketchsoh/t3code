@@ -53,6 +53,8 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { FamilyBreadcrumb, SiblingArrows } from "../../fork/mission/graph/FamilyBreadcrumb";
+import { missionThreadKey } from "../../fork/mission/model";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -320,10 +322,8 @@ export const ChatHeader = memo(function ChatHeader({
   return (
     <div
       ref={breadcrumbContainerRef}
-      className={cn(
-        "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : "pr-24",
-      )}
+      className={cn("flex min-w-0 flex-1 items-center gap-2 sm:gap-3", rightPanelOpen && "pr-10")}
+      data-chat-header-title={rightPanelOpen ? undefined : ""}
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
@@ -405,6 +405,11 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
+        {!parentThreadLink ? (
+          <FamilyBreadcrumb
+            threadKey={missionThreadKey(activeThreadEnvironmentId, activeThreadId)}
+          />
+        ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
           {renamingTitle !== null ? (
             <input
@@ -484,6 +489,7 @@ export const ChatHeader = memo(function ChatHeader({
             </SharedTooltipTrigger>
           ) : null}
         </WorkspaceBreadcrumbItem>
+        <SiblingArrows threadKey={missionThreadKey(activeThreadEnvironmentId, activeThreadId)} />
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>
