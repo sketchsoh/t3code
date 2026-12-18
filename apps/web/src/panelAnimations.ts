@@ -4,6 +4,9 @@ import { type PanelAnimationDurationMs } from "@t3tools/contracts/settings";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useClientSettings } from "./hooks/useSettings";
 
+/** A transition starts a frame or more after its state change. Unmounting on time would cut its end off. */
+export const PANEL_EXIT_GRACE_MS = 60;
+
 const PanelAnimationSuppressionContext = createContext(false);
 
 export const PanelAnimationSuppressionProvider = PanelAnimationSuppressionContext.Provider;
@@ -63,7 +66,7 @@ export function usePanelPresence<T>(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the closing panel mounted for its CSS exit transition, then unmount it; the timer is cleared on reopen or unmount.
   useEffect(() => {
     if (open || !animated) return;
-    const timeout = window.setTimeout(() => setPresent(false), durationMs);
+    const timeout = window.setTimeout(() => setPresent(false), durationMs + PANEL_EXIT_GRACE_MS);
     return () => window.clearTimeout(timeout);
   }, [animated, durationMs, open]);
 

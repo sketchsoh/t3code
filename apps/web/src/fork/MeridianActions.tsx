@@ -2,12 +2,10 @@ import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { KeyboardIcon, LayersIcon, PencilIcon, ZapIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { openCommandPalette } from "../commandPaletteBus";
-import { sidebarProviderEntriesAtom } from "../state/sidebarProviderEntries";
 import { MissionNamePopover } from "../components/sidebar/MissionNamePopover";
 import { Button } from "../components/ui/button";
 import {
@@ -21,31 +19,25 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useProject } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { buildThreadRouteParams } from "../threadRoutes";
-import { ForkRaceModelsDialog } from "./sidebar/ForkRaceModelsDialog";
 import { buildTypedGroupId } from "./sidebar/sidebarMissionState";
 import { useForkRaceLauncher } from "./sidebar/useForkRaceLauncher";
 
 export function MeridianActions({
   draftId,
   activeProjectRef,
-  runtimeMode,
 }: {
   readonly runtimeMode: RuntimeMode;
   readonly draftId: DraftId;
   readonly activeProjectRef: ScopedProjectRef | null;
 }) {
   const gt = useGT();
-  const navigate = useNavigate();
   const environmentIdentities = useEnvironmentIdentities();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const draftSession = useComposerDraftStore((state) => state.getDraftSession(draftId));
   const handleNewThread = useNewThreadHandler();
 
   const missionButtonRef = useRef<HTMLButtonElement>(null);
   const [missionNaming, setMissionNaming] = useState(false);
-  const [raceInitialPrompt, setRaceInitialPrompt] = useState<string | null>(null);
 
   const targetProjectRef =
     activeProjectRef ??
@@ -75,27 +67,13 @@ export function MeridianActions({
     targetProject,
   );
   const canScratch = targetProjectRef && scratchWorkspaceRoot !== null && !isScratchDraft;
-  const raceProviders = targetProjectRef
-    ? [...(providerEntriesByEnvironment.get(targetProjectRef.environmentId)?.values() ?? [])]
-    : [];
-
   const shortcut = shortcutLabelForCommand(keybindings, "commandPalette.toggle");
 
+  const openRaceSetup = useForkRaceLauncher();
   const handleOpenRace = () => {
     if (!targetProjectRef) return;
-    setRaceInitialPrompt(readComposerDraftPrompt(draftId) ?? "");
+    openRaceSetup(targetProjectRef, readComposerDraftPrompt(draftId) ?? "");
   };
-
-  const handleLaunchRace = useForkRaceLauncher({
-    projectRef: targetProjectRef,
-    runtimeMode,
-    onLaunched: (firstThreadRef) => {
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(firstThreadRef),
-      });
-    },
-  });
 
   return (
     <>
@@ -149,18 +127,6 @@ export function MeridianActions({
             const group = { id: buildTypedGroupId("mission"), name };
             void handleNewThread(targetProjectRef, { group });
           }}
-        />
-      ) : null}
-      {raceInitialPrompt !== null && targetProjectRef ? (
-        <ForkRaceModelsDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setRaceInitialPrompt(null);
-          }}
-          projectName={targetProjectDisplay || gt`current project`}
-          providers={raceProviders}
-          initialPrompt={raceInitialPrompt}
-          onLaunchRace={handleLaunchRace}
         />
       ) : null}
     </>

@@ -1,3 +1,4 @@
+import { useMissionStore } from "./mission/stores";
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -25,7 +26,7 @@ it("disables project actions when no active project is available and hides Scrat
     .not.toBeInTheDocument();
 });
 
-it("opens MissionNamePopover and prefills ForkRaceModelsDialog from the active draft without mutating it", async () => {
+it("opens MissionNamePopover and prefills race setup from the active draft without mutating it", async () => {
   useComposerDraftStore.getState().setPrompt(DRAFT_ID, "Compare two implementations");
   using _resetDraft = {
     [Symbol.dispose]: () => {
@@ -46,11 +47,10 @@ it("opens MissionNamePopover and prefills ForkRaceModelsDialog from the active d
   await screen.getByRole("button", { name: "Cancel" }).click();
 
   await screen.getByRole("button", { name: "Race models" }).click();
-  await expect
-    .element(screen.getByRole("textbox", { name: "Prompt" }))
-    .toHaveValue("Compare two implementations");
-  await screen.getByRole("button", { name: "Cancel" }).click();
-
+  expect(useMissionStore.getState().race).toMatchObject({
+    mode: "setup",
+    prompt: "Compare two implementations",
+  });
   expect(useComposerDraftStore.getState().getComposerDraft(DRAFT_ID)?.prompt).toBe(
     "Compare two implementations",
   );
@@ -69,6 +69,8 @@ it("launchForkRace starts one turn per model selection in a race group", async (
       ],
     },
     runtimeMode: "approval-required",
+    projectCwd: "/repo",
+    baseBranch: "trunk",
     startTurn,
   });
 
@@ -84,4 +86,49 @@ it("launchForkRace starts one turn per model selection in a race group", async (
   expect(firstCall?.input.message.text).toBe("Compare two implementations");
   expect(firstCall?.input.bootstrap?.createThread?.group?.id.startsWith("race-")).toBe(true);
   expect(firstCall?.input.bootstrap?.createThread?.group?.name).toBe("Bench");
+});
+
+it("launchForkRace refuses missing project folder or base branch and normalizes group name (N9/N10)", async () => {
+  const startTurn = vi.fn<StartRaceTurnFn>(async () => ({ _tag: "Success" }));
+  const selections = [
+    { instanceId: ProviderInstanceId.make("claude"), model: "claude-sonnet" },
+    { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+  ];
+
+  const missingBranch = await launchForkRace({
+    projectRef: ACTIVE_PROJECT_REF,
+    input: { name: "Bench", prompt: "Compare", selections },
+    runtimeMode: "approval-required",
+    projectCwd: "/repo",
+    baseBranch: "   ",
+    startTurn,
+  });
+  expect(missingBranch.firstCreatedThreadId).toBeNull();
+  expect(missingBranch.failedModels).toEqual(["claude-sonnet", "gpt-5"]);
+  expect(startTurn).not.toHaveBeenCalled();
+
+  const missingCwd = await launchForkRace({
+    projectRef: ACTIVE_PROJECT_REF,
+    input: { name: "Bench", prompt: "Compare", selections },
+    runtimeMode: "approval-required",
+    projectCwd: "",
+    baseBranch: "master",
+    startTurn,
+  });
+  expect(missingCwd.firstCreatedThreadId).toBeNull();
+  expect(missingCwd.failedModels).toEqual(["claude-sonnet", "gpt-5"]);
+  expect(startTurn).not.toHaveBeenCalled();
+
+  await launchForkRace({
+    projectRef: ACTIVE_PROJECT_REF,
+    input: { name: "Bench\nline two  ", prompt: "Compare", selections },
+    runtimeMode: "approval-required",
+    projectCwd: "/repo",
+    baseBranch: "master",
+    startTurn,
+  });
+  expect(startTurn.mock.calls[0]?.[0]?.input.bootstrap?.createThread?.group?.name).toBe(
+    "Bench line two",
+  );
+  expect(startTurn.mock.calls[0]?.[0]?.input.bootstrap?.prepareWorktree?.baseBranch).toBe("master");
 });

@@ -1,0 +1,545 @@
+@layer components {
+  .mission-review {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .mission-review-header {
+    gap: 8px;
+  }
+  .mission-review-header nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--mission-muted);
+  }
+  .mission-review-header nav h2 {
+    color: var(--mission-foreground);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mission-review-header nav i {
+    font-style: normal;
+    opacity: 0.6;
+  }
+  .mission-review-bar {
+    position: relative;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 22px;
+    flex: none;
+  }
+  .mission-review-queue {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .mission-review-stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: grid;
+    place-items: center;
+    container-type: size;
+  }
+  .mission-review-piece {
+    position: relative;
+    --scale: min(calc((100cqw - 44px) / var(--dw)), calc((100cqh - 12px) / var(--dh)), 2.2px);
+    max-height: 100%;
+    width: calc(var(--scale) * var(--dw));
+    height: calc(var(--scale) * var(--dh));
+    border-radius: 14px;
+    box-shadow: 0 20px 60px #0007;
+    cursor: crosshair;
+  }
+  .mission-review-piece:not([data-flow]) .mission-preview {
+    position: absolute !important;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 14px;
+    background: transparent;
+  }
+  .mission-review-piece .mission-preview-design {
+    border-radius: 14px;
+    background: transparent;
+  }
+  .mission-pin {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transform: translate(-13px, -13px);
+    cursor: default;
+  }
+  .mission-pin.mission-pin-left {
+    flex-direction: row-reverse;
+    transform: translate(calc(-100% + 13px), -13px);
+  }
+  .mission-pin b {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #e5c07b;
+    color: #1b1f27;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 2px 10px #0009;
+  }
+  .mission-pin input {
+    width: 250px;
+    height: 34px;
+    padding: 0 34px 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--mission-gline);
+    background: #22272ff5;
+    color: #eef0f4;
+    font-size: 14px;
+    box-shadow: 0 8px 24px #0008;
+    outline: 0;
+  }
+  .mission-pin input:focus {
+    border-color: #61afef;
+  }
+  .mission-pin .mission-ctl {
+    position: absolute;
+    right: 1px;
+    width: 32px;
+    height: 32px;
+  }
+  .mission-pin.mission-pin-left .mission-ctl {
+    right: 35px;
+  }
+  .mission-review-wipe {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #1c212a;
+  }
+  .mission-review-wipe-layer {
+    position: absolute;
+    inset: 0;
+  }
+  .mission-review-wipe-right {
+    clip-path: inset(0 0 0 var(--x, 50%));
+  }
+  .mission-review-wipe-label {
+    position: absolute;
+    bottom: 14px;
+    padding: 4px 11px;
+    border-radius: 99px;
+    background: #0a0e14b3;
+    font-size: 0.8125rem;
+    z-index: 3;
+  }
+  .mission-review-wipe-left-label {
+    left: 14px;
+  }
+  .mission-review-wipe-right-label {
+    right: 14px;
+  }
+  .mission-review-wipe-range {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: ew-resize;
+    z-index: 5;
+  }
+  .mission-review-wipe-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 44px;
+    margin-left: -22px;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .mission-review-wipe-handle::before {
+    content: "";
+    position: absolute;
+    inset: 0 21px;
+    background: #ffffffb3;
+  }
+  .mission-review-wipe-handle .mission-icon {
+    position: relative;
+    box-sizing: content-box;
+    padding: 8px;
+    border-radius: 50%;
+    background: #eef0f4;
+    color: #1b1f27;
+    width: 16px;
+    height: 16px;
+  }
+  .mission-review-bottom {
+    flex: none;
+    height: 226px;
+    padding: 14px 22px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .mission-review-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    width: min(1040px, 100%);
+    margin: 0 auto;
+  }
+  .mission-review-summary p {
+    max-width: 64ch;
+    max-height: 78px;
+    overflow: auto;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--mission-foreground);
+  }
+  .mission-review-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+  .mission-review-actions .mission-ghost:last-child {
+    margin-right: -9px;
+  }
+
+  .mission-review-actions .mission-btn-secondary {
+    background: #2d323d52;
+    border: 1px solid var(--mission-gline);
+  }
+  .mission-review-header .mission-ghost {
+    font-weight: 500;
+  }
+  .mission-review-piece .mission-image-preview {
+    object-fit: contain;
+  }
+  .mission-review-piece .mission-diff {
+    max-height: 100%;
+    overflow: auto;
+  }
+  .mission-review-wipe .mission-review-wipe-layer {
+    background: #1c212a;
+  }
+  .mission-review-actions .mission-btn-secondary:hover {
+    background: #3e4451;
+  }
+  .mission-review-piece .mission-table-demo-big {
+    padding: 0;
+    color: #f5f5f5;
+  }
+  .mission-review-piece .mission-table-box {
+    background: #2a2f3873;
+  }
+  .mission-review-summary code {
+    font-family: var(--font-mono);
+  }
+  .mission-review-composer,
+  .mission-review-meta {
+    display: flex;
+    align-items: center;
+    width: min(1040px, 100%);
+    margin: 0 auto;
+  }
+  .mission-review-composer {
+    margin-top: auto;
+    gap: 10px;
+    height: 50px;
+    flex: none;
+    padding: 0 11px 0 18px;
+    background: #22262f96;
+    border: 1px solid var(--mission-gline);
+    border-radius: 18px;
+    box-shadow: 0 12px 40px #0006;
+    z-index: 1;
+  }
+  .mission-review-composer .mission-send {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+  }
+  .mission-review-composer .mission-send:disabled {
+    background: #3b3f48;
+    color: #d7dae0;
+    cursor: default;
+  }
+  .mission-review-composer input {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.875rem;
+    outline: none;
+  }
+  .mission-review-composer input::placeholder {
+    color: #9299a7;
+  }
+  .mission-review-meta {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    width: min(1012px, calc(100% - 28px));
+    background: #16191fa1;
+    border-radius: 0 0 14px 14px;
+    font-size: 0.75rem;
+    height: 36px;
+    flex: none;
+    margin-top: -1px;
+    padding: 0 21px;
+    color: var(--mission-muted);
+  }
+  .mission-review-meta > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .mission-review-meta > span:first-child {
+    color: rgb(157 165 180 / 70%);
+  }
+  .mission-review-meta > span:nth-child(2) {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: rgb(215 218 224 / 80%);
+    gap: 7px;
+  }
+  .mission-review-meta > span:nth-child(2) > .mission-icon {
+    margin-left: 10px;
+    width: 18px;
+    height: 18px;
+  }
+  .mission-review-meta > span:last-child {
+    justify-self: end;
+    max-width: 100%;
+  }
+  .mission-review-meta .mission-icon-small {
+    width: 14px;
+    height: 14px;
+  }
+  .mission-review :focus-visible,
+  .mission-review-composer:focus-within,
+  .mission-review-wipe:focus-within {
+    outline: 2px solid var(--mission-primary);
+    outline-offset: 2px;
+  }
+  .mission-review .mission-pin input:focus,
+  .mission-review-composer input:focus {
+    outline: 0;
+  }
+  .mission-review-queue {
+    gap: 6px;
+    margin-right: -14px;
+  }
+  .mission-review-bar:not(:has(button)) {
+    height: 8px;
+  }
+  .mission-pin {
+    opacity: 1;
+    transition:
+      opacity calc(160ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(160ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @starting-style {
+    .mission-pin {
+      opacity: 0;
+      transform: translate(-13px, -17px) scale(0.98);
+    }
+    .mission-pin.mission-pin-left {
+      transform: translate(calc(-100% + 13px), -17px) scale(0.98);
+    }
+  }
+  .mission-pin[data-leaving="true"] {
+    opacity: 0;
+    transform: translate(-13px, -17px) scale(0.98);
+    pointer-events: none;
+    transition-duration:
+      calc(125ms * var(--mission-motion, 1)), calc(125ms * var(--mission-motion, 1));
+  }
+  .mission-pin.mission-pin-left[data-leaving="true"] {
+    transform: translate(calc(-100% + 13px), -17px) scale(0.98);
+  }
+  .mission-review-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    width: min(1040px, 100%);
+    margin: 0 auto;
+    transition:
+      grid-template-rows calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      opacity calc(120ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-review-collapse[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      grid-template-rows calc(165ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      opacity calc(155ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(165ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-review-collapse-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .mission-review-error {
+    margin: 8px 0 0;
+    font-size: 0.8125rem;
+    color: var(--mission-bad);
+  }
+  .mission-review-actions .mission-btn {
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @starting-style {
+    .mission-review-actions .mission-btn {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+  .mission-review-composer .mission-send {
+    transition:
+      opacity calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-empty .mission-ghost {
+    transition:
+      opacity calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mission-pin,
+    .mission-review-collapse,
+    .mission-review-actions .mission-btn,
+    .mission-review-composer .mission-send,
+    .mission-empty .mission-ghost {
+      transition: none;
+    }
+  }
+}
+
+/* Real files keep their own size. A long one scrolls under the bar instead of being scaled to fit. */
+.mission-review-stage:has(> .mission-review-piece[data-flow]) {
+  align-items: safe center;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.mission-review-piece[data-flow] {
+  width: min(1040px, 100cqw - 44px);
+  height: auto;
+  max-height: none;
+  margin-block: 6px;
+  .mission-preview {
+    display: block;
+    height: auto;
+    overflow: clip;
+  }
+  .mission-preview-wait,
+  .mission-preview-unavailable {
+    display: grid;
+    min-height: 220px;
+    background: rgb(28 33 42 / 70%);
+  }
+  .mission-diff {
+    max-height: none;
+    overflow: clip;
+    font-size: 0.8125rem;
+  }
+  .mission-diff > .h {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #2a2f38;
+  }
+  .mission-text-preview {
+    height: auto;
+    background: rgb(28 33 42 / 70%);
+  }
+  .mission-link-preview {
+    height: auto;
+    background: rgb(28 33 42 / 70%);
+  }
+  .mission-review-wipe {
+    position: relative;
+    inset: auto;
+    display: grid;
+    overflow: clip;
+  }
+  .mission-review-wipe-layer {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+}
+.mission-review-piece[data-flow]:has(.mission-image-preview) {
+  width: fit-content;
+  .mission-image-preview {
+    width: auto;
+    height: auto;
+    max-width: calc(100cqw - 44px);
+    max-height: calc(100cqh - 12px);
+  }
+}
+
+.mission-review-stage:has(> .mission-review-piece[data-flow]) {
+  mask: linear-gradient(#000 calc(100% - 22px), transparent);
+}
+.mission-review-piece[data-flow] {
+  margin-bottom: 22px;
+  .mission-diff pre .h {
+    display: block;
+    padding: 3px 13px;
+    border: 0;
+    margin-top: 6px;
+  }
+}
+/* Space for the pinned mockup summary. Real threads size this to what it holds. */
+.mission-review:has(.mission-review-piece[data-flow]) .mission-review-bottom {
+  height: auto;
+  gap: 14px;
+  padding: 10px 22px 18px;
+}
+
+.mission-review-page {
+  display: block;
+  width: 100%;
+  height: max(320px, calc(100cqh - 28px));
+  border: 0;
+  border-radius: inherit;
+  background: #fff;
+  transition: opacity calc(170ms * var(--mission-motion, 1)) ease-out;
+  @starting-style {
+    opacity: 0;
+  }
+}

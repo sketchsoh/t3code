@@ -216,8 +216,8 @@ import {
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
+import { MissionSidebarButton } from "../fork/mission/sidebar/MissionSidebarButton";
 import { ForkMissionFocusView } from "../fork/sidebar/ForkMissionFocusView";
-import { ForkRaceModelsDialog } from "../fork/sidebar/ForkRaceModelsDialog";
 import { useForkMissionFocus } from "../fork/sidebar/useForkMissionFocus";
 import { useForkRaceLauncher } from "../fork/sidebar/useForkRaceLauncher";
 import {
@@ -1191,8 +1191,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchHighlightMoved = useStore(searchHighlight, ({ key }) => key !== null);
   const [lostSearchHighlightKey, setLostSearchHighlightKey] = useState<string | null>(null);
   const clearSearchHighlight = () => searchHighlight.setState({ key: null, scrollIntoView: true });
-  const [raceTargetProjectRef, setRaceTargetProjectRef] = useState<ScopedProjectRef | null>(null);
-  const [raceProjectPickerEnabled, setRaceProjectPickerEnabled] = useState(false);
+  const openRaceSetup = useForkRaceLauncher();
   const missionFocusGroupId = useMissionFocusGroupId();
   const connectedEnvironmentIds = useConnectedEnvironmentIds().filter(
     (id) => !excludedEnvironmentIds.has(id),
@@ -1479,8 +1478,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const target = entry?.targetProject ?? group;
       const ref = readNewThreadProjectRef(scopeProjectRef(target.environmentId, target.id));
       if (kind === "race") {
-        setRaceProjectPickerEnabled(false);
-        setRaceTargetProjectRef(ref);
+        openRaceSetup(ref);
         return;
       }
       void handleNewThread(
@@ -1872,8 +1870,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     unsubscribeCommit();
     unsubscribeBlocked();
   };
-
-
 
   const changeThreadSearch = (query: string) => {
     setThreadSearchQuery(query);
@@ -4121,39 +4117,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const projectRef = resolveForkCreationProjectRef();
     if (!projectRef) return;
     if (isMobile) setOpenMobile(false);
-    setRaceProjectPickerEnabled(scopedCreationProjectRef === null);
-    setRaceTargetProjectRef(projectRef);
+    openRaceSetup(projectRef);
   });
 
   const creationTarget = resolveForkCreationProjectRef();
-  const raceTargetProjectKey = raceTargetProjectRef
-    ? `${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`
-    : undefined;
-  const raceTargetProjectName = raceTargetProjectRef
-    ? (projectDisplayNameByKey.get(
-        `${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`,
-      ) ??
-      (projectByKey.get(`${raceTargetProjectRef.environmentId}:${raceTargetProjectRef.projectId}`)
-        ?.isScratch
-        ? gt`No project`
-        : "current project"))
-    : "current project";
-  const raceTargetProviders = raceTargetProjectRef
-    ? [...(providerEntriesByEnvironment.get(raceTargetProjectRef.environmentId)?.values() ?? [])]
-    : [];
-
-  const handleLaunchRace = useForkRaceLauncher({
-    projectRef: raceTargetProjectRef,
-    runtimeMode: newThreadContext.activeThread?.runtimeMode ?? "full-access",
-    onLaunched: (firstThreadRef) => {
-      setView("recent");
-      setProjectScopeKeys([]);
-      setCollapsedStatuses(new Set());
-      clearThreadSearch();
-      void navigateToThread(firstThreadRef);
-    },
-  });
-
   const {
     missionGroup,
     missionMembers,
@@ -4261,34 +4228,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchHighlight={searchHighlight}
               onClearSearch={clearThreadSearch}
             />
-            {scopedProjectGroups.length > 0 && !showEmptyState ? (
-              <div className="mt-1 flex px-2">
-                <SharedTooltipTrigger
-                  label={<T>Show all projects</T>}
-                  render={
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="max-w-full"
-                      onClick={(event) => {
-                        setProjectScopeKeys([]);
-                        // Clearing unmounts this button; keyboard clicks (detail 0) keep focus in the header.
-                        if (event.detail === 0) projectScopeTriggerRef.current?.focus();
-                      }}
-                    />
-                  }
-                >
-                  <span className="sr-only">
-                    <T>Show all projects</T>
-                  </span>
-                  <ListFilterIcon aria-hidden />
-                  <span className="truncate" dir="auto">
-                    {scopedProjectGroups.map((project) => project.displayName).join(", ")}
-                  </span>
-                  <XIcon aria-hidden />
-                </SharedTooltipTrigger>
-              </div>
-            ) : null}
+            <MissionSidebarButton />
             {!isSearchingThreads && (
               <MeridianTabs
                 waitingCount={recent.waiting.length}
@@ -4710,8 +4650,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             (outline.section === "active" || outline.section === "pinned")
                           }
                           onRaceModels={(ref) => {
-                            setRaceProjectPickerEnabled(false);
-                            setRaceTargetProjectRef(ref);
+                            openRaceSetup(ref);
                           }}
                           onKeepMember={(member) => {
                             const losers = outline.members.filter(
@@ -4722,7 +4661,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             const unsettled = losers.filter(
                               (candidate) => candidate.settledOverride !== "settled",
                             );
-                            if (unsettled.length > 0 && checkThreadOperations(unsettled, true, messages)) {
+                            if (
+                              unsettled.length > 0 &&
+                              checkThreadOperations(unsettled, true, messages)
+                            ) {
                               settleThreads(unsettled.map(threadShellKey));
                             }
                           }}
@@ -5086,35 +5028,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter isElectron={isElectron} />
-      {raceTargetProjectRef ? (
-        <ForkRaceModelsDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setRaceTargetProjectRef(null);
-              setRaceProjectPickerEnabled(false);
-            }
-          }}
-          projectName={[
-            raceTargetProjectName,
-            environmentLabelById.get(raceTargetProjectRef.environmentId),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          projectOptions={raceProjectPickerEnabled ? creationProjectOptions : undefined}
-          selectedProjectKey={raceTargetProjectKey}
-          onSelectProjectKey={
-            raceProjectPickerEnabled
-              ? (nextKey) => {
-                  const pickedRef = creationProjectRefByKey.get(nextKey);
-                  if (pickedRef) setRaceTargetProjectRef(pickedRef);
-                }
-              : undefined
-          }
-          providers={raceTargetProviders}
-          onLaunchRace={handleLaunchRace}
-        />
-      ) : null}
     </SidebarFolderDrop>
   );
 }
