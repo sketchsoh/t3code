@@ -445,8 +445,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
               </SidebarMenu>
             ) : (
               <div className="flex flex-col gap-4">
-                {compactSearchOpen ? null : (
-                  <SidebarMenu className="md:hidden">
+                {/* Theme CSS can override md:hidden here, which shows a second search on wide windows. */}
+                {compactSearchOpen || !isNarrow ? null : (
+                  <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         ref={compactSearchButtonRef}
