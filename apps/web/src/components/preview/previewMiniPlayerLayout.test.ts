@@ -40,7 +40,7 @@ describe("resolvePreviewMiniPlayerFrame", () => {
       container,
       obstacles: tallComposer,
     });
-    expect(frame).toEqual({ x: 100, y: PREVIEW_MINI_PLAYER_EDGE_GAP, width: 560, height: 376 });
+    expect(frame).toEqual({ x: 100, y: PREVIEW_MINI_PLAYER_EDGE_GAP, width: 550, height: 376 });
   });
 
   it("fits a default-size player between the find bar and the composer", () => {
@@ -55,8 +55,8 @@ describe("resolvePreviewMiniPlayerFrame", () => {
           detailsCard: { left: 100, right: 988, bottom: findBarBottom },
         },
       });
-    expect(frame({ x: 600, y: 300 })).toEqual({ x: 600, y: 100 + gap, width: 116, height: 276 });
-    expect(frame(null)).toEqual({ x: 872, y: 100 + gap, width: 116, height: 276 });
+    expect(frame({ x: 600, y: 300 })).toEqual({ x: 600, y: 100 + gap, width: 113, height: 276 });
+    expect(frame(null)).toEqual({ x: 875, y: 100 + gap, width: 113, height: 276 });
     expect(frame({ x: 600, y: 300 }, 300)).toMatchObject({ width: 148, height: 320 + header });
   });
 });

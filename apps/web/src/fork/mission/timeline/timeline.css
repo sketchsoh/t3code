@@ -1,0 +1,229 @@
+@layer components {
+  .mission-timeline-shell {
+    display: flex;
+    flex-direction: column;
+  }
+  .mission-timeline-shell .mission-dh .n {
+    color: var(--mission-foreground);
+  }
+  .mission-timeline-scroll {
+    position: relative;
+    display: flex;
+    flex: none;
+    gap: 12px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    margin: 6px -22px 0;
+    padding: 4px 22px;
+    mask-image: linear-gradient(90deg, transparent, #000 22px calc(100% - 22px), transparent);
+  }
+  .mission-timeline-track {
+    display: flex;
+    flex: 1 0 auto;
+    border-radius: 10px;
+  }
+  .mission-timeline-track > button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    flex: 1 0 232px;
+    max-width: 360px;
+    min-width: 0;
+    padding: 24px 24px 4px 0;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--mission-muted);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .mission-timeline-track > button::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 5px;
+    right: -5px;
+    height: 1px;
+    background: color-mix(in srgb, var(--mission-ring) 45%, transparent);
+  }
+  .mission-timeline-track > button:last-child::before {
+    display: none;
+  }
+  .mission-timeline-track u {
+    position: absolute;
+    top: 3px;
+    left: 0;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--mission-ring);
+    text-decoration: none;
+  }
+  .mission-timeline-track > button[data-bad] u {
+    background: var(--mission-bad);
+  }
+  .mission-timeline-track b {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+  .mission-timeline-track i {
+    display: block;
+    margin-bottom: 3px;
+    font-style: normal;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .mission-timeline-track > button:hover b,
+  .mission-timeline-track > button[aria-pressed="true"] b {
+    color: var(--mission-foreground);
+  }
+  .mission-timeline-track > button[aria-pressed="true"] b {
+    font-weight: 500;
+  }
+  .mission-timeline-track > button[aria-pressed="true"] u {
+    box-shadow: 0 0 0 4px color-mix(in srgb, currentcolor 18%, transparent);
+  }
+  .mission-timeline-track > .mission-timeline-future::before {
+    background: var(--mission-gline);
+  }
+  .mission-timeline-older {
+    flex: none;
+    align-self: center;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--mission-gline);
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+    cursor: pointer;
+  }
+  .mission-timeline-older:hover {
+    color: var(--mission-foreground);
+  }
+  .mission-timeline-steps {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: start;
+    gap: 6px;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    margin-top: 14px;
+    font-size: 0.75rem;
+    color: var(--mission-muted);
+  }
+  .mission-timeline-steps > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 320px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 4.5%);
+    cursor: pointer;
+  }
+  .mission-timeline-steps > button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mission-timeline-steps > button:hover,
+  .mission-timeline-steps > button[aria-pressed="true"] {
+    color: var(--mission-foreground);
+    background: color-mix(in srgb, var(--mission-ring) 15%, transparent);
+  }
+  .mission-timeline-steps > .mission-timeline-bad svg {
+    color: var(--mission-bad);
+  }
+  .mission-timeline-empty {
+    margin: 14px 0;
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+  }
+}
+.mission-fixture-main:has(.mission-drawer:not([data-exiting])) > .mission-fixture-view {
+  margin-bottom: 236px;
+}
+.mission-drawer .mission-terminal-preview {
+  height: 170px;
+  padding: 13px 15px;
+  font-family: "Maple Mono NF", var(--font-mono, monospace);
+  font-size: 13px;
+  line-height: 1.7;
+  color: #abb2bf;
+}
+.mission-drawer .cur {
+  background: #528bff;
+}
+.mission-timeline-shell .mission-dh .mission-ghost {
+  font-size: 0.8125rem;
+  height: 32px;
+  padding: 0 9px;
+  white-space: nowrap;
+}
+.mission-timeline-shell .mission-btn-secondary {
+  background: rgb(255 255 255 / 4%);
+  border-color: var(--border);
+}
+.mission-timeline-shell .mission-btn > svg {
+  margin-inline: -0.125rem;
+}
+.mission-drawer:not(.mission-fixture-main > *) {
+  position: relative;
+  flex: none;
+  right: auto;
+  width: 100%;
+}
+.mission-timeline-track:focus-visible,
+.mission-scope.mission-ctl:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* The shell keeps its full height and hangs from the top edge, so it slides as the drawer grows. */
+.mission-drawer > .mission-drawer-shell {
+  bottom: auto;
+  height: 236px;
+}
+[data-panel-animations="true"] .mission-drawer {
+  transition: height var(--panel-animation-duration, 200ms) cubic-bezier(0, 0, 0.2, 1);
+  @starting-style {
+    height: 0;
+  }
+}
+.mission-drawer[data-exiting] {
+  height: 0;
+}
+[data-panel-animations="true"] .mission-fixture-main > .mission-fixture-view {
+  transition: margin-bottom var(--panel-animation-duration, 200ms) ease-out;
+}
+.mission-timeline-steps {
+  animation: mission-timeline-fade calc(160ms * var(--mission-motion, 1)) ease-out;
+}
+.mission-timeline-track > button,
+.mission-timeline-track :is(u, b),
+.mission-timeline-steps > button {
+  transition:
+    color calc(140ms * var(--mission-motion, 1)) ease-out,
+    background-color calc(140ms * var(--mission-motion, 1)) ease-out,
+    box-shadow calc(140ms * var(--mission-motion, 1)) ease-out;
+}
+@keyframes mission-timeline-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.mission-timeline-diff {
+  overflow: auto;
+  font-size: 0.8125rem;
+  white-space: pre;
+}

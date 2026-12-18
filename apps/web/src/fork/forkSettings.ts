@@ -146,13 +146,17 @@ export function updateForkSettings(patch: Partial<ForkSettingsState>): void {
   for (const listener of listeners) listener();
 }
 
-function getForkSettings(): ForkSettingsState {
+export function getForkSettings(): ForkSettingsState {
   return currentState;
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeForkSettings(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+function subscribe(listener: () => void): () => void {
+  return subscribeForkSettings(listener);
 }
 
 export function useForkSettings(): ForkSettingsState {
@@ -176,6 +180,10 @@ export function setForkRailDockable(owner: Document, next: boolean): void {
   if (next) dockableDocuments.add(owner);
   else dockableDocuments.delete(owner);
   for (const listener of railDockableListeners) listener();
+}
+
+export function isForkRailDockable(owner: Document): boolean {
+  return dockableDocuments.has(owner);
 }
 
 export function useForkRailDockable(): boolean {

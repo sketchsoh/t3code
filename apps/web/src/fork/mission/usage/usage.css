@@ -1,0 +1,39 @@
+@layer components {
+  .mission-usage-stat,
+  .mission-usage-status,
+  .mission-usage-cells {
+    transition:
+      opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  .mission-usage-bar {
+    transform-origin: left;
+    transition:
+      width calc(180ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(180ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  .mission-usage-status button {
+    transition: opacity calc(120ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mission-usage-stat,
+    .mission-usage-status,
+    .mission-usage-cells {
+      @starting-style {
+        opacity: 0;
+        transform: translateY(2px);
+      }
+    }
+
+    .mission-usage-bar {
+      @starting-style {
+        opacity: 0;
+        transform: scaleX(0);
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { createRouter, RouterHistory } from "@tanstack/react-router";
 
 import { observeNavigationBlockers } from "./lib/navigationBlockers";
+import { missionRouteTransition } from "./fork/mission/zoom";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter(history: RouterHistory) {
@@ -9,6 +10,7 @@ export function getRouter(history: RouterHistory) {
     history: observeNavigationBlockers(history),
     context: {},
     defaultPreload: "intent",
+    defaultViewTransition: missionRouteTransition,
   });
 }
 

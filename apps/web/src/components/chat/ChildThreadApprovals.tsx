@@ -24,6 +24,7 @@ import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 function ChildApproval({
   entry,
   onOpenThread,
+  omit,
 }: {
   entry: ChildThreadApproval;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
@@ -111,11 +112,16 @@ function ChildApproval({
 export function ChildThreadApprovals({
   threadRef,
   onOpenThread,
+  omit,
 }: {
   threadRef: ScopedThreadRef | null;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
 }) {
-  const approvals = useAtomValue(childThreadApprovalsAtom(threadRef));
+  omit?: (entry: ChildThreadApproval) => boolean;
+}) {
+  const approvals = useAtomValue(childThreadApprovalsAtom(threadRef)).filter(
+    (entry) => !omit?.(entry),
+  );
   if (approvals.length === 0) return null;
   return (
     <div className="mb-2 flex max-h-80 flex-col gap-2 overflow-auto">

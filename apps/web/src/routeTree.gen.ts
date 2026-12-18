@@ -24,7 +24,9 @@ import { Route as ChatUsageRouteImport } from './routes/_chat.usage'
 import { Route as ChatSettingsRouteImport } from './routes/_chat.settings'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
+import { Route as ChatMissionRouteImport } from './routes/_chat.mission'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
+import { Route as ChatMissionIndexRouteImport } from './routes/_chat.mission.index'
 import { Route as ThreadsEnvironmentIdThreadIdRouteImport } from './routes/threads.$environmentId.$threadId'
 import { Route as ChatSettingsWorktreesRouteImport } from './routes/_chat.settings.worktrees'
 import { Route as ChatSettingsVoiceRouteImport } from './routes/_chat.settings.voice'
@@ -54,6 +56,9 @@ import { Route as ChatSettingsArchivedRouteImport } from './routes/_chat.setting
 import { Route as ChatSettingsAppearanceRouteImport } from './routes/_chat.settings.appearance'
 import { Route as ChatSettingsAccessRouteImport } from './routes/_chat.settings.access'
 import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.about'
+import { Route as ChatMissionReviewRouteImport } from './routes/_chat.mission.review'
+import { Route as ChatMissionRaceRouteImport } from './routes/_chat.mission.race'
+import { Route as ChatMissionFixtureRouteImport } from './routes/_chat.mission.fixture'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
@@ -132,10 +137,20 @@ const ChatNewRoute = ChatNewRouteImport.update({
   path: '/new',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatMissionRoute = ChatMissionRouteImport.update({
+  id: '/mission',
+  path: '/mission',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatIssuesRoute = ChatIssuesRouteImport.update({
   id: '/issues',
   path: '/issues',
   getParentRoute: () => ChatRoute,
+} as any)
+const ChatMissionIndexRoute = ChatMissionIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ChatMissionRoute,
 } as any)
 const ThreadsEnvironmentIdThreadIdRoute =
   ThreadsEnvironmentIdThreadIdRouteImport.update({
@@ -287,6 +302,21 @@ const ChatSettingsAboutRoute = ChatSettingsAboutRouteImport.update({
   path: '/about',
   getParentRoute: () => ChatSettingsRoute,
 } as any)
+const ChatMissionReviewRoute = ChatMissionReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => ChatMissionRoute,
+} as any)
+const ChatMissionRaceRoute = ChatMissionRaceRouteImport.update({
+  id: '/race',
+  path: '/race',
+  getParentRoute: () => ChatMissionRoute,
+} as any)
+const ChatMissionFixtureRoute = ChatMissionFixtureRouteImport.update({
+  id: '/fixture',
+  path: '/fixture',
+  getParentRoute: () => ChatMissionRoute,
+} as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
   path: '/draft/$draftId',
@@ -317,6 +347,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
   '/issues': typeof ChatIssuesRoute
+  '/mission': typeof ChatMissionRouteWithChildren
   '/new': typeof ChatNewRoute
   '/pull-requests': typeof ChatPullRequestsRoute
   '/settings': typeof ChatSettingsRouteWithChildren
@@ -325,6 +356,9 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/mission/fixture': typeof ChatMissionFixtureRoute
+  '/mission/race': typeof ChatMissionRaceRoute
+  '/mission/review': typeof ChatMissionReviewRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
   '/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -354,6 +388,7 @@ export interface FileRoutesByFullPath {
   '/settings/voice': typeof ChatSettingsVoiceRoute
   '/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
+  '/mission/': typeof ChatMissionIndexRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 export interface FileRoutesByTo {
@@ -374,6 +409,9 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/mission/fixture': typeof ChatMissionFixtureRoute
+  '/mission/race': typeof ChatMissionRaceRoute
+  '/mission/review': typeof ChatMissionReviewRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
   '/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -403,6 +441,7 @@ export interface FileRoutesByTo {
   '/settings/voice': typeof ChatSettingsVoiceRoute
   '/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
+  '/mission': typeof ChatMissionIndexRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 export interface FileRoutesById {
@@ -416,6 +455,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
   '/_chat/issues': typeof ChatIssuesRoute
+  '/_chat/mission': typeof ChatMissionRouteWithChildren
   '/_chat/new': typeof ChatNewRoute
   '/_chat/pull-requests': typeof ChatPullRequestsRoute
   '/_chat/settings': typeof ChatSettingsRouteWithChildren
@@ -425,6 +465,9 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/_chat/mission/fixture': typeof ChatMissionFixtureRoute
+  '/_chat/mission/race': typeof ChatMissionRaceRoute
+  '/_chat/mission/review': typeof ChatMissionReviewRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
   '/_chat/settings/access': typeof ChatSettingsAccessRoute
   '/_chat/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -454,6 +497,7 @@ export interface FileRoutesById {
   '/_chat/settings/voice': typeof ChatSettingsVoiceRoute
   '/_chat/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
+  '/_chat/mission/': typeof ChatMissionIndexRoute
   '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 export interface FileRouteTypes {
@@ -468,6 +512,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/wrapped'
     | '/issues'
+    | '/mission'
     | '/new'
     | '/pull-requests'
     | '/settings'
@@ -476,6 +521,9 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/mission/fixture'
+    | '/mission/race'
+    | '/mission/review'
     | '/settings/about'
     | '/settings/access'
     | '/settings/appearance'
@@ -505,6 +553,7 @@ export interface FileRouteTypes {
     | '/settings/voice'
     | '/settings/worktrees'
     | '/threads/$environmentId/$threadId'
+    | '/mission/'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -525,6 +574,9 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/mission/fixture'
+    | '/mission/race'
+    | '/mission/review'
     | '/settings/about'
     | '/settings/access'
     | '/settings/appearance'
@@ -554,6 +606,7 @@ export interface FileRouteTypes {
     | '/settings/voice'
     | '/settings/worktrees'
     | '/threads/$environmentId/$threadId'
+    | '/mission'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
   id:
     | '__root__'
@@ -566,6 +619,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/wrapped'
     | '/_chat/issues'
+    | '/_chat/mission'
     | '/_chat/new'
     | '/_chat/pull-requests'
     | '/_chat/settings'
@@ -575,6 +629,9 @@ export interface FileRouteTypes {
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
+    | '/_chat/mission/fixture'
+    | '/_chat/mission/race'
+    | '/_chat/mission/review'
     | '/_chat/settings/about'
     | '/_chat/settings/access'
     | '/_chat/settings/appearance'
@@ -604,6 +661,7 @@ export interface FileRouteTypes {
     | '/_chat/settings/voice'
     | '/_chat/settings/worktrees'
     | '/threads/$environmentId/$threadId'
+    | '/_chat/mission/'
     | '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
   fileRoutesById: FileRoutesById
 }
@@ -727,12 +785,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatNewRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/mission': {
+      id: '/_chat/mission'
+      path: '/mission'
+      fullPath: '/mission'
+      preLoaderRoute: typeof ChatMissionRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/issues': {
       id: '/_chat/issues'
       path: '/issues'
       fullPath: '/issues'
       preLoaderRoute: typeof ChatIssuesRouteImport
       parentRoute: typeof ChatRoute
+    }
+    '/_chat/mission/': {
+      id: '/_chat/mission/'
+      path: '/'
+      fullPath: '/mission/'
+      preLoaderRoute: typeof ChatMissionIndexRouteImport
+      parentRoute: typeof ChatMissionRoute
     }
     '/threads/$environmentId/$threadId': {
       id: '/threads/$environmentId/$threadId'
@@ -937,6 +1009,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsAboutRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
+    '/_chat/mission/review': {
+      id: '/_chat/mission/review'
+      path: '/review'
+      fullPath: '/mission/review'
+      preLoaderRoute: typeof ChatMissionReviewRouteImport
+      parentRoute: typeof ChatMissionRoute
+    }
+    '/_chat/mission/race': {
+      id: '/_chat/mission/race'
+      path: '/race'
+      fullPath: '/mission/race'
+      preLoaderRoute: typeof ChatMissionRaceRouteImport
+      parentRoute: typeof ChatMissionRoute
+    }
+    '/_chat/mission/fixture': {
+      id: '/_chat/mission/fixture'
+      path: '/fixture'
+      fullPath: '/mission/fixture'
+      preLoaderRoute: typeof ChatMissionFixtureRouteImport
+      parentRoute: typeof ChatMissionRoute
+    }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
       path: '/draft/$draftId'
@@ -960,6 +1053,24 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface ChatMissionRouteChildren {
+  ChatMissionFixtureRoute: typeof ChatMissionFixtureRoute
+  ChatMissionRaceRoute: typeof ChatMissionRaceRoute
+  ChatMissionReviewRoute: typeof ChatMissionReviewRoute
+  ChatMissionIndexRoute: typeof ChatMissionIndexRoute
+}
+
+const ChatMissionRouteChildren: ChatMissionRouteChildren = {
+  ChatMissionFixtureRoute: ChatMissionFixtureRoute,
+  ChatMissionRaceRoute: ChatMissionRaceRoute,
+  ChatMissionReviewRoute: ChatMissionReviewRoute,
+  ChatMissionIndexRoute: ChatMissionIndexRoute,
+}
+
+const ChatMissionRouteWithChildren = ChatMissionRoute._addFileChildren(
+  ChatMissionRouteChildren,
+)
 
 interface ChatSettingsRouteChildren {
   ChatSettingsAboutRoute: typeof ChatSettingsAboutRoute
@@ -1029,6 +1140,7 @@ const ChatSettingsRouteWithChildren = ChatSettingsRoute._addFileChildren(
 
 interface ChatRouteChildren {
   ChatIssuesRoute: typeof ChatIssuesRoute
+  ChatMissionRoute: typeof ChatMissionRouteWithChildren
   ChatNewRoute: typeof ChatNewRoute
   ChatPullRequestsRoute: typeof ChatPullRequestsRoute
   ChatSettingsRoute: typeof ChatSettingsRouteWithChildren
@@ -1042,6 +1154,7 @@ interface ChatRouteChildren {
 
 const ChatRouteChildren: ChatRouteChildren = {
   ChatIssuesRoute: ChatIssuesRoute,
+  ChatMissionRoute: ChatMissionRouteWithChildren,
   ChatNewRoute: ChatNewRoute,
   ChatPullRequestsRoute: ChatPullRequestsRoute,
   ChatSettingsRoute: ChatSettingsRouteWithChildren,
