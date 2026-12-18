@@ -94,8 +94,16 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
   );
 }
 
-export function ChildThreadApprovals({ threadRef }: { threadRef: ScopedThreadRef | null }) {
-  const approvals = useAtomValue(childThreadApprovalsAtom(threadRef));
+export function ChildThreadApprovals({
+  threadRef,
+  omit,
+}: {
+  threadRef: ScopedThreadRef | null;
+  omit?: (entry: ChildThreadApproval) => boolean;
+}) {
+  const approvals = useAtomValue(childThreadApprovalsAtom(threadRef)).filter(
+    (entry) => !omit?.(entry),
+  );
   if (approvals.length === 0) return null;
   return (
     <div className="mb-2 flex max-h-80 flex-col gap-2 overflow-auto">

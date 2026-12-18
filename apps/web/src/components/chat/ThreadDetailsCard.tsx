@@ -45,6 +45,7 @@ function forkRailWidthTargets(doc: Document, rail: HTMLElement | null): HTMLElem
   if (rail) targets.push(rail);
   const header = doc.querySelector<HTMLElement>("[data-chat-header]");
   if (header) targets.push(header);
+  targets.push(...doc.querySelectorAll<HTMLElement>("[data-panel-rail-controls]"));
   return targets;
 }
 
@@ -116,9 +117,10 @@ export function ThreadDetailsCard({
   const { environmentId, threadId } = threadRef;
   const { dockedDetailsRail, detailsRailWidth, detailsRailOpen } = useForkSettings();
   const isWideViewport = useMediaQuery("(min-width: 1680px)");
-  const railDockable = Boolean(
-    dockedDetailsRail && (placement || isWideViewport) && (!rightPanelOpen || isWideViewport),
-  );
+  // Docking narrows the canvas that `placement` is measured from, so using it here
+  // docks and undocks the rail forever. The window width does not change.
+  const fitsRail = useMediaQuery("(min-width: 1360px)");
+  const railDockable = dockedDetailsRail && fitsRail && (!rightPanelOpen || isWideViewport);
   const showDockedRail = railDockable && detailsRailOpen;
   // Re-measures when the density or measurement key changes, so each density's
   // height is measured once it renders. The docked rail always uses full density

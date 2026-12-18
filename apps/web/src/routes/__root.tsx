@@ -24,6 +24,7 @@ import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachine
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
 import { ThreadPopoutHost } from "../components/ThreadPopoutHost";
+import { LiveMissionProvider } from "../fork/mission/live";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
 import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
@@ -227,12 +228,14 @@ function RootRouteBranch() {
   );
   const appShell = (
     <CommandPalette>
-      {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
-      <AppSidebarLayout showSidebar={!isWelcome}>
-        <Outlet />
-      </AppSidebarLayout>
-      {/* Beside the layout, so a pop-out does not read the main window's sidebar state. */}
-      <ThreadPopoutHost />
+      <LiveMissionProvider>
+        {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
+        <AppSidebarLayout showSidebar={!isWelcome}>
+          <Outlet />
+        </AppSidebarLayout>
+        {/* Beside the layout, so a pop-out does not read the main window's sidebar state. */}
+        <ThreadPopoutHost />
+      </LiveMissionProvider>
     </CommandPalette>
   );
 

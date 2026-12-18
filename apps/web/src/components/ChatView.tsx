@@ -5,7 +5,7 @@ import {
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
-import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { RemainingApprovals } from "../fork/mission/graph/RemainingApprovals";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -469,6 +469,9 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
+import { ArtifactsRail } from "../fork/mission/artifacts/ArtifactsRail";
+import { AgentGraph } from "../fork/mission/graph/AgentGraph";
+import { TimelineDrawer } from "../fork/mission/timeline/TimelineDrawer";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
@@ -3963,16 +3966,23 @@ export default function ChatView(props: ChatViewProps) {
       .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
+  const agentGraphFooter = activeThreadKey ? (
+    <AgentGraph key={`graph:${activeThreadKey}`} threadKey={activeThreadKey} />
+  ) : null;
   const timelineFooter =
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns &&
     missingWorkspace === null ? (
-      pendingHandoff
+      <>
+        {pendingHandoff}
+        {agentGraphFooter}
+      </>
     ) : (
       <>
         {pendingHandoff}
+        {agentGraphFooter}
         <ThreadNow key={routeThreadKey} attention={attentionNow} work={workNow} goal={goalNow} />
         {threadStatusLine}
         {pendingGuestMessageCount > 0 && isServerThread && activeThread ? (
@@ -4114,6 +4124,7 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
+    threadKey: activeThreadKey,
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
@@ -4472,7 +4483,7 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    <ChildThreadApprovals threadRef={activeThreadRef} />
+                    <RemainingApprovals threadRef={activeThreadRef} />
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
@@ -4871,6 +4882,7 @@ export default function ChatView(props: ChatViewProps) {
                   }}
                   taskList={detailsTaskList}
                 />
+                {embedded ? null : <ArtifactsRail threadKey={activeThreadKey} />}
 
                 <PullRequestThreadDialogHost
                   threadKey={activeThreadKey}
@@ -4898,6 +4910,14 @@ export default function ChatView(props: ChatViewProps) {
             closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
             keybindings={keybindings}
             onAddTerminalContext={addTerminalContextToDraftStable}
+          />
+        )}
+        {embedded ? null : (
+          <TimelineDrawer
+            threadKey={activeThreadKey}
+            list={legendListRef}
+            history={threadHistoryControls}
+            rewind={onRevertTimelineTurnStable}
           />
         )}
         {activeThreadRef && !embedded ? (

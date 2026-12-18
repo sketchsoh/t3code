@@ -965,13 +965,16 @@ export function useThreadActions() {
     });
   };
 
-  const pinThread = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
+  const pinThread = async (
+    target: ScopedThreadRef,
+    opts: { orderKey?: string; silent?: boolean } = {},
+  ) => {
     const result = await sendPin(target, opts);
-    if (result._tag === "Success") announce(m(msg("Pinned 1 thread")));
+    if (result._tag === "Success" && opts.silent !== true) announce(m(msg("Pinned 1 thread")));
     return result;
   };
 
-  const unpinThread = async (target: ScopedThreadRef) => {
+  const unpinThread = async (target: ScopedThreadRef, opts: { silent?: boolean } = {}) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -989,7 +992,7 @@ export function useThreadActions() {
       environmentId: target.environmentId,
       input: { threadId: target.threadId },
     });
-    if (result._tag === "Success" && action.isCurrent()) {
+    if (result._tag === "Success" && action.isCurrent() && opts.silent !== true) {
       showThreadUndoNotice({
         action: "Unpinned",
         claim: action,
@@ -1002,7 +1005,7 @@ export function useThreadActions() {
     return result;
   };
 
-  const settleThread = async (target: ScopedThreadRef) => {
+  const settleThread = async (target: ScopedThreadRef, opts: { silent?: boolean } = {}) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1033,12 +1036,16 @@ export function useThreadActions() {
     if (wokeAt !== null) {
       markThreadVisited(scopedThreadKey(target), wokeAt);
     }
-    showThreadUndoNotice({
-      action: "Settled",
-      claim: action,
-      undo: () => runUndoPlan(target, undoPlan),
-      failureTitle: msg("Failed to undo settle"),
-    });
+    if (opts.silent === true) {
+      action.finish();
+    } else {
+      showThreadUndoNotice({
+        action: "Settled",
+        claim: action,
+        undo: () => runUndoPlan(target, undoPlan),
+        failureTitle: msg("Failed to undo settle"),
+      });
+    }
     return result;
   };
 
@@ -1138,7 +1145,11 @@ export function useThreadActions() {
     });
   };
 
-  const snoozeThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
+  const snoozeThread = async (
+    target: ScopedThreadRef,
+    snoozedUntil: string,
+    opts: { silent?: boolean } = {},
+  ) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1169,12 +1180,16 @@ export function useThreadActions() {
       action.finish();
       return result;
     }
-    showThreadUndoNotice({
-      action: "Snoozed",
-      claim: action,
-      undo: () => runUndoPlan(target, ThreadUndo.planThreadUndo("snooze")),
-      failureTitle: msg("Failed to wake thread"),
-    });
+    if (opts.silent === true) {
+      action.finish();
+    } else {
+      showThreadUndoNotice({
+        action: "Snoozed",
+        claim: action,
+        undo: () => runUndoPlan(target, ThreadUndo.planThreadUndo("snooze")),
+        failureTitle: msg("Failed to wake thread"),
+      });
+    }
     return result;
   };
 
@@ -1261,6 +1276,7 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
+    runUndoPlan,
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,

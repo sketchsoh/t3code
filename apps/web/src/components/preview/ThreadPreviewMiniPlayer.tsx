@@ -193,6 +193,7 @@ function BrowserMiniPlayer({
       miniPlayer={miniPlayer}
       sourceSize={sourceSize}
       label={gt`Floating browser preview`}
+      title={"title" in snapshot.navStatus ? snapshot.navStatus.title : null}
       recording={recording}
       onOpenInPanel={foreign ? undefined : openInPanel}
       pillActions={
@@ -321,6 +322,7 @@ function DeviceMiniPlayer({
       miniPlayer={miniPlayer}
       sourceSize={sourceSize}
       label={gt`Floating device preview`}
+      title={device?.name ?? source.name}
       onOpenInPanel={openInPanel}
       cornerRadius={cornerRadius}
     >
@@ -352,6 +354,7 @@ function MiniPlayerShell({
   miniPlayer,
   sourceSize,
   label,
+  title,
   onOpenInPanel,
   pillActions,
   recording = false,
@@ -362,6 +365,7 @@ function MiniPlayerShell({
   readonly miniPlayer: PreviewMiniPlayerState;
   readonly sourceSize: PreviewMiniPlayerSize;
   readonly label: string;
+  readonly title: string | null;
   /** Absent for another thread's browser, which the host's panel cannot hold. */
   readonly onOpenInPanel: (() => void) | undefined;
   readonly pillActions?: ReactNode;
@@ -498,7 +502,7 @@ function MiniPlayerShell({
             aria-label={label}
             data-preview-mini-player={sourceKey}
             data-preview-mini-player-minimized=""
-            className="pointer-events-auto absolute z-[49] flex h-8 max-w-[260px] select-none touch-none cursor-grab items-center gap-1 rounded-lg border border-border/80 bg-popover/95 px-2 shadow-lg/20 backdrop-blur-xl active:cursor-grabbing"
+            className="pointer-events-auto absolute z-[49] flex h-8 max-w-[260px] select-none touch-none cursor-grab items-center gap-2 pr-1 pl-2 active:cursor-grabbing"
             style={{ left: frame.x, top: frame.y }}
             onPointerDown={(event) => beginGesture(event, null)}
             onPointerMove={handlePointerMove}
@@ -506,7 +510,7 @@ function MiniPlayerShell({
             onPointerCancel={endGesture}
             onLostPointerCapture={handleLostCapture}
           >
-            <GripHorizontalIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+            <GripHorizontalIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/70" />
             {recording ? (
               <span
                 role="status"
@@ -516,7 +520,7 @@ function MiniPlayerShell({
                 <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
               </span>
             ) : null}
-            <span className="truncate text-xs font-medium text-foreground">{label}</span>
+            <span className="truncate text-xs font-medium text-foreground">{title || label}</span>
             <div className="ml-1 flex shrink-0 items-center gap-0.5">
               <SharedTooltipTrigger
                 render={
@@ -590,25 +594,24 @@ function MiniPlayerShell({
               borderRadius: radius,
             }}
           >
-            <div className="absolute inset-0 z-[47] rounded-[inherit] bg-muted shadow-2xl/35" />
+            <div
+              data-preview-mini-player-glass=""
+              className="absolute inset-0 z-[47] rounded-[inherit]"
+            />
             <div
               data-preview-mini-player-header=""
-              className="pointer-events-auto absolute inset-x-0 top-0 z-[49] flex touch-none cursor-grab items-center justify-between gap-1 border-b border-border/70 bg-popover/95 px-1.5 backdrop-blur-xl active:cursor-grabbing"
-              style={{
-                height: PREVIEW_MINI_PLAYER_HEADER_HEIGHT,
-                borderTopLeftRadius: radius,
-                borderTopRightRadius: radius,
-              }}
+              className="pointer-events-auto absolute inset-x-0 top-0 z-[49] flex touch-none cursor-grab items-center justify-between gap-2 pr-1 pl-2 active:cursor-grabbing"
+              style={{ height: PREVIEW_MINI_PLAYER_HEADER_HEIGHT }}
               onPointerDown={(event) => beginGesture(event, null)}
               onPointerMove={handlePointerMove}
               onPointerUp={endGesture}
               onPointerCancel={endGesture}
               onLostPointerCapture={handleLostCapture}
             >
-              <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-2">
                 <GripHorizontalIcon
                   aria-hidden
-                  className="size-3 shrink-0 text-muted-foreground/70"
+                  className="size-4 shrink-0 text-muted-foreground/70"
                 />
                 {recording ? (
                   <span
@@ -619,7 +622,12 @@ function MiniPlayerShell({
                     <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
                   </span>
                 ) : null}
-                <span className="truncate text-2xs font-medium text-muted-foreground">{label}</span>
+                <span
+                  data-preview-mini-player-title=""
+                  className="truncate text-xs font-medium text-foreground"
+                >
+                  {title || label}
+                </span>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
                 <SharedTooltipTrigger
@@ -693,7 +701,10 @@ function MiniPlayerShell({
                 height: Math.max(1, frame.height - PREVIEW_MINI_PLAYER_HEADER_HEIGHT),
               })}
             </div>
-            <div className="pointer-events-none absolute inset-0 z-[49] rounded-[inherit] ring-1 ring-inset ring-border/80" />
+            <div
+              data-preview-mini-player-edge=""
+              className="pointer-events-none absolute inset-0 z-[49] rounded-[inherit]"
+            />
             {RESIZE_HANDLES.map(({ direction, className }) => (
               <div
                 key={direction}

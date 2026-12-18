@@ -1,0 +1,30 @@
+:root:active-view-transition-type(mission-zoom) {
+  .mission-slot[data-zoom],
+  [data-chat-canvas] {
+    view-transition-name: mission-surface;
+  }
+
+  &::view-transition-group(*),
+  &::view-transition-old(*),
+  &::view-transition-new(*) {
+    animation-duration: calc(430ms * var(--mission-motion, 1));
+    animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  &::view-transition-old(mission-surface),
+  &::view-transition-new(mission-surface) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+}
+
+:root:active-view-transition-type(mission-swap) {
+  &::view-transition-group(*),
+  &::view-transition-old(*),
+  &::view-transition-new(*) {
+    animation-duration: calc(170ms * var(--mission-motion, 1));
+    animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+  }
+}

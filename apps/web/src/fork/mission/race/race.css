@@ -1,0 +1,571 @@
+@layer components {
+  .mission-race {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .mission-race-setup-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    width: min(760px, 100%);
+    margin: 0 auto;
+    padding: 28px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .mission-race-task {
+    width: 100%;
+    resize: none;
+    border-radius: 14px;
+    border: 1px solid var(--mission-gline);
+    background: var(--mission-gcard);
+    padding: 13px 16px;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--mission-foreground);
+    outline: 0;
+    font-family: inherit;
+  }
+  .mission-race-task:focus {
+    border-color: #61afef;
+  }
+  .mission-race-task::placeholder {
+    color: var(--mission-muted);
+    opacity: 1;
+  }
+  .mission-race-section {
+    display: flex;
+    flex-direction: column;
+  }
+  .mission-race-section h3 {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #e5c07b;
+    margin: 0 0 6px;
+  }
+  .mission-race-setup-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 44px;
+    border-top: 1px solid #abb2bf1f;
+    font-size: 0.875rem;
+    text-align: left;
+    background: transparent;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    color: var(--mission-foreground);
+    padding: 0;
+  }
+  .mission-race-setup-row b {
+    font-weight: 500;
+  }
+  .mission-race-setup-row .mission-ghost {
+    color: var(--mission-muted);
+    font-size: 0.875rem;
+    height: 32px;
+  }
+  .mission-race-setup-row .mission-ghost:hover {
+    color: var(--mission-foreground);
+  }
+  .mission-race-setup-row .mission-spacer {
+    flex: 1;
+  }
+  .mission-race-setup-row .mission-ghost:last-child {
+    margin-left: auto;
+    margin-right: -9px;
+  }
+  .mission-race-add-row {
+    cursor: pointer;
+    color: var(--mission-muted);
+    font-size: 0.875rem;
+  }
+  .mission-race-add-row:hover {
+    color: #8cc4f4;
+  }
+  .mission-race-add-row b {
+    font-weight: 500;
+  }
+  .mission-race-row-icon {
+    width: 18px;
+    height: 18px;
+    color: var(--mission-muted);
+  }
+  .mission-race-start {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .mission-race-start .mission-muted {
+    font-size: 0.8125rem;
+  }
+  .mission-race-setup .mission-race-setup-row .mission-icon {
+    color: var(--mission-muted);
+  }
+  .mission-arena-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 22px;
+    flex: none;
+  }
+  .mission-arena-toolbar .mission-ghost {
+    height: 32px;
+    font-size: 0.8125rem;
+    padding: 0 9px;
+  }
+  .mission-arena-toolbar .mission-ctl {
+    margin-right: -14px;
+  }
+  .mission-arena-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px 22px 22px;
+  }
+  .mission-arena-stage {
+    flex: 1;
+    min-height: 260px;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    position: relative;
+  }
+  .mission-arena-stage > .mission-muted {
+    margin: auto;
+    font-size: 0.875rem;
+    color: var(--mission-muted);
+  }
+  .mission-arena-wipe {
+    position: relative;
+    flex: 1;
+    min-height: 260px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--mission-gline);
+    background: #10141b;
+  }
+  .mission-arena-wipe-layer {
+    position: absolute;
+    inset: 0;
+  }
+  .mission-arena-wipe-right {
+    clip-path: inset(0 0 0 var(--x, 50%));
+  }
+  .mission-arena-wipe .mission-preview {
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0;
+  }
+  .mission-arena-wipe-label {
+    position: absolute;
+    bottom: 14px;
+    padding: 4px 11px;
+    border-radius: 99px;
+    background: #0a0e14b3;
+    font-size: 0.8125rem;
+    z-index: 3;
+  }
+  .mission-arena-wipe-left-label {
+    left: 14px;
+  }
+  .mission-arena-wipe-right-label {
+    right: 14px;
+  }
+  .mission-arena-wipe-range {
+    position: absolute;
+    top: 0;
+    left: var(--x);
+    transform: translateX(-50%);
+    width: 44px;
+    height: 100%;
+    opacity: 0;
+    z-index: 5;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .mission-arena-wipe-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 44px;
+    margin-left: -22px;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .mission-arena-wipe-handle::before {
+    content: "";
+    position: absolute;
+    inset: 0 21px;
+    background: #ffffffb3;
+  }
+  .mission-arena-wipe-handle .mission-icon {
+    position: relative;
+    box-sizing: content-box;
+    padding: 8px;
+    border-radius: 50%;
+    background: #eef0f4;
+    color: #1b1f27;
+  }
+  .mission-arena-empty {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 20px;
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+    text-align: center;
+  }
+  .mission-arena-two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    width: 100%;
+    min-height: 260px;
+  }
+  .mission-arena-file-col,
+  .mission-arena-checks {
+    min-width: 0;
+    overflow: auto;
+    scrollbar-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mission-arena-checks .mission-terminal-preview {
+    height: 100%;
+    min-height: 260px;
+    padding: 13px 15px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .mission-race-file-list {
+    display: grid;
+    gap: 2px;
+  }
+  .mission-race-file-list span,
+  .mission-diff-files span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px;
+    font-size: 0.8125rem;
+  }
+  .mission-race-file-list b:first-of-type {
+    margin-left: auto;
+  }
+  .mission-arena-judge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--mission-foreground);
+    max-width: 90ch;
+  }
+  .mission-race-table {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.8125rem;
+    flex: none;
+  }
+  .mission-race-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 2fr) 1fr 1fr 1fr 1fr 60px 60px 92px;
+    align-items: center;
+    min-height: 46px;
+    border-top: 1px solid #abb2bf1f;
+    font-variant-numeric: tabular-nums;
+  }
+  .mission-race-head {
+    min-height: 32px;
+    border: 0;
+    color: var(--mission-muted);
+  }
+  .mission-race-row > span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mission-race-row > span:first-child b {
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mission-race-row > span:first-child i {
+    font-style: normal;
+    color: var(--mission-muted);
+    font-size: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mission-race-row > span:nth-child(n + 6) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .mission-race-row > span:last-child {
+    justify-content: flex-end;
+  }
+  .mission-race-won {
+    background: linear-gradient(90deg, #98c37914, transparent);
+  }
+  .mission-race-letter {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #3e4451;
+    font-size: inherit;
+  }
+  .mission-race-radio {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid #abb2bf80;
+    background: transparent;
+    display: block;
+    cursor: pointer;
+  }
+  .mission-race-radio[aria-checked="true"] {
+    border: 5.5px solid #61afef;
+  }
+
+  .mission-race .mission-hd {
+    gap: 8px;
+  }
+  .mission-race .mission-hd .mission-ghost {
+    font-weight: 500;
+  }
+  .mission-race .mission-muted {
+    color: var(--mission-muted);
+  }
+  .mission-race-setup-row .mission-muted,
+  .mission-race .mission-race-setup-row .mission-ghost {
+    font-size: 0.8125rem;
+  }
+  .mission-race-setup-row .mission-ctl {
+    margin-right: -8px;
+  }
+  .mission-race-task {
+    flex: none;
+    margin-bottom: 7px;
+  }
+  .mission-race-setup-row:not(.mission-race-add-row),
+  .mission-race-row:not(.mission-race-head),
+  .mission-arena-wipe-label {
+    color: #f5f5f5;
+  }
+  .mission-race-radio {
+    position: relative;
+  }
+  .mission-race-radio::after {
+    position: absolute;
+    content: "";
+    inset: -10px;
+  }
+  .mission-arena-wipe-range:focus-visible + span svg,
+  .mission-race :is(button, select):focus-visible {
+    outline: 2px solid var(--mission-ring);
+    outline-offset: 2px;
+  }
+  .mission-race-start .mission-btn .mission-icon {
+    margin-inline: -0.125rem;
+  }
+  .mission-race-branch-select {
+    background: var(--mission-gcard);
+    color: var(--mission-foreground);
+    border: 1px solid var(--mission-gline);
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 0.8125rem;
+    font-family: inherit;
+  }
+  .mission-race-letter {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+  .mission-race-setup-footer,
+  .mission-arena-banners {
+    display: flex;
+    flex-direction: column;
+  }
+  .mission-arena-banners {
+    margin-top: -12px;
+  }
+  .mission-race-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      grid-template-rows calc(135ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      opacity calc(125ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(135ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-race-collapse[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      grid-template-rows calc(170ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      opacity calc(160ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(170ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-race-collapse-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .mission-race-error {
+    margin: 14px 0 0;
+  }
+  .mission-race-past-wins {
+    margin-top: 22px;
+  }
+  .mission-arena-error,
+  .mission-arena-banners .mission-arena-judge {
+    margin: 12px 0 0;
+  }
+  .mission-race-row-slot {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      grid-template-rows calc(170ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      opacity calc(160ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(170ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @starting-style {
+    .mission-race-row-slot {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  .mission-race-row-slot[data-leaving="true"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition-duration:
+      calc(130ms * var(--mission-motion, 1)), calc(120ms * var(--mission-motion, 1)),
+      calc(130ms * var(--mission-motion, 1));
+  }
+  .mission-race-row-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .mission-race-hint {
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @starting-style {
+    .mission-race-hint {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+  .mission-race [aria-haspopup="menu"] .mission-icon-trail {
+    transition: transform calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-race [aria-expanded="true"] .mission-icon-trail {
+    transform: rotate(180deg);
+  }
+  .mission-race-radio {
+    border: 1.5px solid #abb2bf80;
+    background: transparent;
+  }
+  .mission-race-radio::before {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 5.5px solid #61afef;
+    opacity: 0;
+    transform: scale(0.7);
+    transition:
+      opacity calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-race-radio[aria-checked="true"] {
+    border: 1.5px solid transparent;
+  }
+  .mission-race-radio[aria-checked="true"]::before {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .mission-race-row {
+    position: relative;
+    isolation: isolate;
+  }
+  .mission-race-row:not(.mission-race-head)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(90deg, #98c37914, transparent);
+    opacity: 0;
+    transition: opacity calc(180ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .mission-race-won {
+    background: transparent;
+  }
+  .mission-race-won::before {
+    opacity: 1;
+  }
+  .mission-race-winner {
+    display: inline-block;
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity calc(160ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(160ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @starting-style {
+    .mission-race-winner {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  .mission-race-row .mission-btn {
+    transition:
+      opacity calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+      transform calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mission-race-collapse,
+    .mission-race-row-slot,
+    .mission-race-hint,
+    .mission-race [aria-haspopup="menu"] .mission-icon-trail,
+    .mission-race-radio::before,
+    .mission-race-row:not(.mission-race-head)::before,
+    .mission-race-winner,
+    .mission-race-row .mission-btn {
+      transition: none;
+    }
+  }
+}
