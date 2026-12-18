@@ -111,12 +111,27 @@ async function verify(path, tag, base) {
   return sha;
 }
 
+// The first with quota left starts. The other takes over when that one's turn dies or cannot start.
+const models = [
+  { instanceId:"codex", model:"gpt-6.3-astra", options:[{id:"reasoningEffort",value:"low"}] },
+  { instanceId:"claudeAgent", model:"claude-opus-5-5", options:[{id:"effort",value:"medium"}] },
+];
+const t3 = join(homedir(), ".t3/bin/t3");
+const usageScript = join(homedir(), ".config/dern-code/scripts/quota/t3-usage.mjs");
+// Starting on a limited provider would also leave a thread that T3 resumes after the reset, which
+// repeats the whole job. Unknown usage counts as having quota.
+async function modelWithQuota() {
+  const { providers } = JSON.parse(await run("node", [usageScript, "--json", "--refresh"]));
+  const spent = window => window && window.usedPercent >= 90 && !(Date.parse(window.resetsAt) <= Date.now());
+  return Math.max(0, models.findIndex(({instanceId}) => !Object.values(providers?.[instanceId] ?? {}).some(spent)));
+}
+
 const Payload = Schema.Struct({
   tag: Schema.String, installed: Schema.optional(Schema.String), covers: Schema.optional(Schema.Array(Schema.String)),
   previous: Schema.optional(Schema.String),
 });
 const prepare = workflow("dern-frontend-prepare", {
-  version: 3, payload: Payload, concurrency: 1, asks: { implementation: "Frontend decision" },
+  version: 4, payload: Payload, concurrency: 1, asks: { implementation: "Frontend decision" },
 }, Effect.fn(function* ({tag, installed = "unknown", covers = [tag], previous}) {
   rank(tag);
   yield* title("Prepare custom frontend " + tag);
@@ -138,19 +153,38 @@ For external blockers return blocked with the same summary and details shapes, s
 After rebase, install dependencies with vp i if needed, run focused tests for the files you changed or that conflicted, commit any necessary fixes locally. In apps/web run npx effect-tsgo tsrs --noEmit -p tsconfig.json then vp build --outDir dist --emptyOutDir. Confirm dist/index.html, clean git status, and write exactly "${tag} <full HEAD SHA>" to apps/web/dist/.dern-prepared only after success. Return ready with details listing, per nightly, the upstream changes that touch fork areas and how each was handled, plus test evidence. Always return the absolute worktree root as path, and [] for options and links when not asking. On continuation resume from current state.`
     + (earlier.length ? "\nDern already answered these in superseded runs. Apply the same choice when the same issue appears, and do not ask again:\n"
       + earlier.map(d => `- ${d.tag}: ${d.issue} -> ${d.choice}${d.note ? " (" + d.note + ")" : ""}`).join("\n") : "");
-  let thread, instruction = "";
+  const first = yield* step.try("quota", {returns:Schema.Number}, Effect.tryPromise(modelWithQuota));
+  let thread, instruction = "", model = first.outcome === "failed" ? 0 : first.value, switched = false;
   for (let i = 0; ; i++) {
     const result = yield* agent.try("build-" + i, {
       ...(thread ? {thread} : { project: repo, workspace: { type:"worktree", baseRef: base, startFromOrigin:false },
-        model: {instanceId:"codex", model:"gpt-6.3-astra", options:[{id:"reasoningEffort",value:"low"}]},
+        model: models[model],
         title:"Frontend " + tag, interactionMode:"default" }),
       brief: brief + instruction, returns:Report, timeout:"1 hour",
     });
     thread = result.thread ?? thread;
     let summary, details, options = [], links = [], path = "";
     if (result.outcome === "failed") {
+      let switchFailure = "";
+      // A turn someone stopped, or that ran out of time, is for Dern to look at.
+      if (!switched && /^the agent('s turn was cut short| could not be started)/.test(result.reason)) {
+        switched = true;
+        model = (model + 1) % models.length;
+        const next = models[model];
+        // The same thread keeps the worktree and any half-done rebase, and leaving the limited
+        // provider also ends T3's automatic resume there.
+        const change = thread ? yield* step.try("backup-" + i, {returns:Schema.String}, Effect.tryPromise(() => run(t3,
+          ["thread","configure",thread.threadId,"--provider",next.instanceId,"--model",next.model,
+            ...next.options.flatMap(o => ["--option", o.id + "=" + o.value])]))) : undefined;
+        if (change?.outcome !== "failed") {
+          yield* notify("backup-notice-" + i,"T3 frontend switched to backup",tag + ": continuing on " + next.model + " after " + result.reason);
+          if (thread) instruction += "\nThe previous agent's turn ended early: " + result.reason + ". You are taking over its worktree. Check git status and any rebase in progress, then continue from there.";
+          continue;
+        }
+        switchFailure = "\n\nSwitching to " + next.model + " also failed:\n\n> " + change.reason;
+      }
       summary = "The preparation agent stopped before finishing";
-      details = "The agent failed with:\n\n> " + result.reason + "\n\nOpen the run to read the agent thread, fix the cause, then pick Retry.";
+      details = "The agent failed with:\n\n> " + result.reason + switchFailure + "\n\nOpen the run to read the agent thread, fix the cause, then pick Retry.";
     } else {
       const report = result.value;
       ({summary, details, path} = report);
@@ -182,6 +216,7 @@ After rebase, install dependencies with vp i if needed, run focused tests for th
     ];
     const answer = yield* ask("decision-" + i,{kind:"implementation", title:summary.slice(0,160), data:{body}, links, choices});
     if (Option.isNone(answer) || answer.value.choice === "Stop preparation") return yield* stop("Preparation stopped");
+    switched = false;
     const note = answer.value.reason?.trim() ?? "";
     if (options.length >= 2) yield* step("remember-" + i, {returns:Schema.Boolean}, Effect.gen(function* () {
       const kept = Option.getOrElse(yield* decisions.get, () => []);
