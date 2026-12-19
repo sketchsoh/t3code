@@ -36,7 +36,7 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import { WorkflowInbox } from "./WorkflowInbox";
-import { ForkMarkAllRead } from "~/fork/attention/ForkAttention";
+import { ForkMarkAllRead, ForkServerNeedsYou } from "~/fork/attention/ForkAttention";
 import {
   activeWorkflowPaneTab,
   toggleWorkflowPaneTab,
@@ -319,6 +319,7 @@ export function WorkflowsPage() {
                   {connected.map((environment) => (
                     <SelectItem key={environment.environmentId} value={environment.environmentId}>
                       {environment.label}
+                      <ForkServerNeedsYou environmentId={environment.environmentId} />
                     </SelectItem>
                   ))}
                 </SelectPopup>
