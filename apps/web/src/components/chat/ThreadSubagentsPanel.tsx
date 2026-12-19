@@ -74,6 +74,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
+import { SubagentsPanelViews } from "../../fork/mission/graph/SubagentsPanelViews";
 import { useOpenThreadFamily } from "../ThreadRouteView";
 import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -983,43 +984,51 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
         }}
       >
         <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">
-          <ScrollArea scrollFade className="min-h-0 flex-1">
-            <div className="flex flex-col p-1.5">
-              <ul aria-label={gt`Subagents`} className="m-0 flex list-none flex-col p-0">
-                {overview.rows.map((row) => (
-                  <SubagentRowItem key={row.key} row={row} />
-                ))}
-              </ul>
-              {familyReadState === "failed" ? (
-                <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-2 text-xs text-muted-foreground">
-                  <span className="min-w-0 truncate">
-                    <T>Could not load subagents</T>
-                  </span>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => threadFamilies.refresh(appAtomRegistry, environmentId, threadId)}
-                  >
-                    <T>Retry</T>
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          </ScrollArea>
+          <SubagentsPanelViews
+            threadRef={threadRef}
+            total={overview.totalCount}
+            focusAgent={focusOpenedPanelThread}
+          >
+            <ScrollArea scrollFade className="min-h-0 flex-1">
+              <div className="flex flex-col p-1.5">
+                <ul aria-label={gt`Subagents`} className="m-0 flex list-none flex-col p-0">
+                  {overview.rows.map((row) => (
+                    <SubagentRowItem key={row.key} row={row} />
+                  ))}
+                </ul>
+                {familyReadState === "failed" ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate">
+                      <T>Could not load subagents</T>
+                    </span>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        threadFamilies.refresh(appAtomRegistry, environmentId, threadId)
+                      }
+                    >
+                      <T>Retry</T>
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </ScrollArea>
 
-          <footer className="flex items-center justify-between border-t border-border/60 px-2.5 py-1.5 text-2xs text-muted-foreground">
-            <span className="min-w-0 truncate tabular-nums">
-              {summarizeSubagentStatuses(overview.statuses, m)}
-              {" · "}
-              {gt`${plural(
-                { count: overview.totalCount },
-                {
-                  one: part`${{ count: overview.totalCount }} subagent`,
-                  other: part`${{ count: overview.totalCount }} subagents`,
-                },
-              )}`}
-            </span>
-          </footer>
+            <footer className="flex items-center justify-between border-t border-border/60 px-2.5 py-1.5 text-2xs text-muted-foreground">
+              <span className="min-w-0 truncate tabular-nums">
+                {summarizeSubagentStatuses(overview.statuses, m)}
+                {" · "}
+                {gt`${plural(
+                  { count: overview.totalCount },
+                  {
+                    one: part`${{ count: overview.totalCount }} subagent`,
+                    other: part`${{ count: overview.totalCount }} subagents`,
+                  },
+                )}`}
+              </span>
+            </footer>
+          </SubagentsPanelViews>
         </div>
       </PanelCtx>
     </TooltipProvider>

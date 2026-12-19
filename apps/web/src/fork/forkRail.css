@@ -345,41 +345,40 @@
     color: var(--muted-foreground);
   }
 
-  /* Over an open rail, its two toggles stay put and the chat's toggles move left of its edge. */
-  [data-panel-rail-controls] {
+  /* The width is not inherited, so anything mounted after it was written reads the saved width here. */
+  [data-slot="sidebar-inset"],
+  [data-chat-header],
+  [data-fork-rail="true"] {
+    --fork-rail-width: var(--mission-rail-width, 268px);
+  }
+
+  /* The header toggles sit on an open rail. On one too narrow for all five, the chat's three move
+     left of its edge, so none ever straddles it. The panel's maximize toggle stays off the rail. */
+  [data-panel-titlebar-group] {
+    --rail-room: calc(var(--mission-rail-width, 268px) - var(--workspace-controls-right) - 1px);
+    display: flex;
+    justify-content: flex-end;
     min-width: 0;
   }
 
-  :root[data-fork-rail-active="true"]:not([data-fork-rail-closing="true"])
-    [data-panel-rail-controls],
-  :root[data-mission-rail="artifacts"] [data-panel-rail-controls] {
-    min-width: calc(var(--rail-controls-width) - var(--workspace-controls-right) + 3px);
-  }
-
-  :root[data-fork-rail-active="true"] [data-panel-rail-controls] {
-    --rail-controls-width: var(--fork-rail-width, 268px);
-  }
-
-  :root[data-mission-rail="artifacts"] [data-panel-rail-controls] {
-    --rail-controls-width: var(--mission-rail-width, 268px);
+  [data-panel-rail-controls] {
+    min-width: 0;
   }
 
   :root:is(
       [data-fork-rail-active="true"]:not([data-fork-rail-closing="true"]),
       [data-mission-rail="artifacts"]
     )
-    [data-panel-rail-divider] {
-    opacity: 0;
+    [data-panel-titlebar-group] {
+    min-width: calc(var(--rail-room) + 4px);
+
+    [data-panel-rail-controls] {
+      min-width: clamp(0px, (194px - var(--rail-room)) * 999, var(--rail-room) + 4px);
+    }
   }
 
-  /* Long titles end before the chat toggles, which sit left of an open rail. */
-  :root[data-fork-rail-active="true"] [data-chat-header] {
-    --header-title-inset: calc(
-      var(--fork-rail-width, 268px) + 117px - var(--workspace-controls-right)
-    );
-  }
-
-  :root[data-mission-rail="artifacts"] [data-chat-header] {
+  /* Long titles end before the chat toggles. */
+  :root:is([data-fork-rail-active="true"], [data-mission-rail="artifacts"]) [data-chat-header] {
     --header-title-inset: calc(
       var(--mission-rail-width, 268px) + 117px - var(--workspace-controls-right)
     );
@@ -388,12 +387,8 @@
   @media (prefers-reduced-motion: no-preference) {
     :root:not([data-fork-rail-resizing="true"])
       [data-panel-animations="true"]
-      [data-panel-rail-controls] {
+      :is([data-panel-rail-controls], [data-panel-titlebar-group]) {
       transition: min-width var(--panel-animation-duration, 200ms) ease-out;
-    }
-
-    [data-panel-animations="true"] [data-panel-rail-divider] {
-      transition: opacity var(--panel-animation-duration, 200ms) ease-out;
     }
   }
 }
