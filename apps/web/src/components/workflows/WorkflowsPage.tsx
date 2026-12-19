@@ -36,6 +36,7 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import { WorkflowInbox } from "./WorkflowInbox";
+import { ForkMarkAllRead } from "~/fork/attention/ForkAttention";
 import {
   activeWorkflowPaneTab,
   toggleWorkflowPaneTab,
@@ -288,6 +289,7 @@ export function WorkflowsPage() {
                 </>
               )}
             </WorkspaceBreadcrumb>
+            {editing ? null : <ForkMarkAllRead kind="workflows" size="sm" />}
             {(allServers && connected.length > 0) ||
             (connected.length > 1 && environmentId !== null) ||
             ((away !== null || turnedOff) && connected.length > 0) ? (

@@ -1,0 +1,301 @@
+/* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
+import { useAtomValue } from "@effect/atom-react";
+import { pullRequestProjectQueries } from "@t3tools/client-runtime/pull-request-list-merge";
+import type { IssueListInput, PullRequestListInput } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import * as Option from "effect/Option";
+import { CheckCheckIcon } from "lucide-react";
+import { createContext, use, useEffect, useRef, type ReactNode } from "react";
+
+import { Button } from "~/components/ui/button";
+import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnvironmentIds";
+import { useHiddenNavigationEntries } from "~/hooks/useHiddenNavigationEntries";
+import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { cn } from "~/lib/utils";
+import { useProjects } from "~/state/entities";
+import { useEnvironments } from "~/state/environments";
+import { useIssueList } from "~/state/issues";
+import { usePullRequestHostList } from "~/state/pullRequests";
+import { serverEnvironment } from "~/state/server";
+import {
+  isUnread,
+  issueAttentionItems,
+  pullRequestAttentionItems,
+  workflowAttentionItems,
+  type AttentionItem,
+  type AttentionKind,
+} from "./attention.logic";
+import { markSeen, startSeenTracking, useSeenState } from "./seenStore";
+
+interface Attention {
+  readonly items: ReadonlyMap<string, AttentionItem>;
+  readonly unread: ReadonlySet<string>;
+  readonly needsYou: number;
+}
+
+const NOTHING: Attention = { items: new Map(), unread: new Set(), needsYou: 0 };
+const AttentionContext = createContext<Readonly<Record<AttentionKind, Attention>>>({
+  workflows: NOTHING,
+  pullRequests: NOTHING,
+  issues: NOTHING,
+});
+
+/** The pages' own page sizes, so an unfiltered page and its badge share one read. */
+const PULL_REQUEST_LIMIT = 99;
+const ISSUE_LIMIT = 50;
+
+function useWorkflowItems() {
+  const environmentIds = useWorkflowEnvironmentIds();
+  const snapshots = useAtomValue(
+    serverEnvironment.workflowsLiveAcross(JSON.stringify(environmentIds)),
+  );
+  return snapshots.flatMap(({ environmentId, result }) => {
+    const snapshot = Option.getOrUndefined(AsyncResult.value(result));
+    return snapshot === undefined ? [] : workflowAttentionItems(environmentId, snapshot);
+  });
+}
+
+function usePullRequestItems(hidden: boolean) {
+  const { environments } = useEnvironments();
+  const environmentIds = hidden
+    ? []
+    : environments
+        .filter((environment) => environment.serverConfig !== null)
+        .map((environment) => environment.environmentId)
+        .toSorted((left, right) => left.localeCompare(right));
+  const projects = useProjects().filter(
+    (project) => !project.isScratch && environmentIds.includes(project.environmentId),
+  );
+  const queries = pullRequestProjectQueries(projects, environmentIds);
+  const targets = (involvement: "authored" | "reviewing") =>
+    queries.map(({ environmentId, projectIds }) => ({
+      environmentId,
+      input: {
+        state: "open",
+        involvement,
+        limit: PULL_REQUEST_LIMIT,
+        ...(projectIds ? { projectIds } : {}),
+      } satisfies PullRequestListInput,
+    }));
+  const authored = usePullRequestHostList(targets("authored"));
+  const reviewing = usePullRequestHostList(targets("reviewing"));
+  useLiveRefresh(
+    () => {
+      if (authored.isPending || reviewing.isPending) return false;
+      authored.refresh();
+      reviewing.refresh();
+    },
+    { enabled: queries.length > 0, key: "fork-attention-pull-requests" },
+  );
+  return pullRequestAttentionItems({
+    authored: authored.data?.entries ?? [],
+    reviewing: reviewing.data?.entries ?? [],
+  });
+}
+
+function useIssueItems(hidden: boolean) {
+  const { environments } = useEnvironments();
+  const environmentIds = hidden
+    ? []
+    : environments
+        .filter((environment) => environment.serverConfig?.environment.capabilities.issues === true)
+        .map((environment) => environment.environmentId);
+  const targets = (involvement: "assigned" | "authored" | "mentioned") =>
+    environmentIds.map((environmentId) => ({
+      environmentId,
+      input: { state: "open", involvement, limit: ISSUE_LIMIT } satisfies IssueListInput,
+    }));
+  const assigned = useIssueList(targets("assigned"));
+  const authored = useIssueList(targets("authored"));
+  const mentioned = useIssueList(targets("mentioned"));
+  useLiveRefresh(
+    () => {
+      if (assigned.isPending || authored.isPending || mentioned.isPending) return false;
+      assigned.reload();
+      authored.reload();
+      mentioned.reload();
+    },
+    { enabled: environmentIds.length > 0, key: "fork-attention-issues" },
+  );
+  const entriesOf = (list: typeof assigned) => list.answers.flatMap(([, answer]) => answer.entries);
+  return issueAttentionItems({
+    assigned: entriesOf(assigned),
+    involved: [...entriesOf(authored), ...entriesOf(mentioned)],
+  });
+}
+
+type AttentionItems = Readonly<Record<AttentionKind, ReadonlyArray<AttentionItem>>>;
+
+export function AttentionItemsProvider({
+  items,
+  children,
+}: {
+  readonly items: AttentionItems;
+  readonly children: ReactNode;
+}) {
+  const seen = useSeenState();
+  const attention = (kind: AttentionKind): Attention => ({
+    items: new Map(items[kind].map((item) => [item.id, item])),
+    unread: new Set(
+      items[kind].filter((item) => isUnread(seen, kind, item)).map((item) => item.id),
+    ),
+    needsYou: items[kind].filter((item) => item.needsYou).length,
+  });
+  return (
+    <AttentionContext
+      value={{
+        workflows: attention("workflows"),
+        pullRequests: attention("pullRequests"),
+        issues: attention("issues"),
+      }}
+    >
+      {children}
+    </AttentionContext>
+  );
+}
+
+export function ForkAttentionProvider({ children }: { readonly children: ReactNode }) {
+  const [hiddenEntries] = useHiddenNavigationEntries();
+  const items = {
+    workflows: useWorkflowItems(),
+    pullRequests: usePullRequestItems(hiddenEntries.includes("pullRequests")),
+    issues: useIssueItems(hiddenEntries.includes("issues")),
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the read/unread record in localStorage
+  useEffect(startSeenTracking, []);
+  return <AttentionItemsProvider items={items}>{children}</AttentionItemsProvider>;
+}
+
+const useAttention = (kind: AttentionKind) => use(AttentionContext)[kind];
+
+/** The entry's name with what waits behind it, for its tooltip and for screen readers. */
+export function useAttentionLabel(kind: AttentionKind, label: string): string {
+  const { needsYou, unread } = useAttention(kind);
+  const counts = [
+    ...(needsYou > 0 ? [`${needsYou} ${needsYou === 1 ? "needs" : "need"} you`] : []),
+    ...(unread.size > 0 ? [`${unread.size} unread`] : []),
+  ];
+  return counts.length === 0 ? label : `${label} (${counts.join(", ")})`;
+}
+
+export function ForkAttentionBadge({ kind }: { readonly kind: AttentionKind }) {
+  const { needsYou, unread } = useAttention(kind);
+  return (
+    <>
+      {needsYou > 0 ? (
+        <span
+          aria-hidden
+          data-attention="needs-you"
+          className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-0.5 text-2xs leading-none font-semibold text-black tabular-nums ring-2 ring-sidebar"
+        >
+          {needsYou > 9 ? "9+" : needsYou}
+        </span>
+      ) : null}
+      {unread.size > 0 ? (
+        <span
+          aria-hidden
+          data-attention="unread"
+          className="pointer-events-none absolute right-1 bottom-1 size-2 rounded-full bg-info ring-2 ring-sidebar"
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function ForkUnreadDot({
+  kind,
+  ids,
+  className,
+}: {
+  readonly kind: AttentionKind;
+  readonly ids: ReadonlyArray<string>;
+  readonly className?: string;
+}) {
+  const { unread } = useAttention(kind);
+  if (!ids.some((id) => unread.has(id))) return null;
+  return (
+    <span
+      role="img"
+      aria-label="Unread"
+      className={cn("size-2 shrink-0 rounded-full bg-info", className)}
+    />
+  );
+}
+
+export function ForkMarkAllRead({
+  kind,
+  size = "default",
+}: {
+  readonly kind: AttentionKind;
+  readonly size?: "default" | "sm";
+}) {
+  const { items, unread } = useAttention(kind);
+  if (unread.size === 0) return null;
+  return (
+    <Button
+      size={size}
+      variant="outline"
+      onClick={() => markSeen(kind, [...items.values()])}
+      aria-label={`Mark all ${unread.size} read`}
+    >
+      <CheckCheckIcon />
+      <span className="hidden sm:inline">Mark all read</span>
+    </Button>
+  );
+}
+
+/**
+ * Put inside an item's detail: the item is seen once this is on screen in the focused window.
+ * A detail kept mounted behind another panel, or open in a window in the background, is not.
+ */
+export function ForkSeenMarker({
+  kind,
+  id,
+  version,
+}: {
+  readonly kind: AttentionKind;
+  readonly id: string;
+  readonly version: number;
+}) {
+  const marker = useRef<HTMLSpanElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- watches whether the detail is on screen and its window focused, and records that in localStorage
+  useEffect(() => {
+    const element = marker.current;
+    if (element === null) return;
+    const document = element.ownerDocument;
+    const view = document.defaultView ?? window;
+    let onScreen = false;
+    const look = () => {
+      if (
+        onScreen &&
+        document.visibilityState === "visible" &&
+        document.hasFocus() &&
+        element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      ) {
+        markSeen(kind, [{ id, version }]);
+      }
+    };
+    // Reports once on observing, so a new version of an item already open is looked at too.
+    const observer = new view.IntersectionObserver((entries) => {
+      onScreen = entries.at(-1)?.isIntersecting === true;
+      look();
+    });
+    observer.observe(element);
+    view.addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      observer.disconnect();
+      view.removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [kind, id, version]);
+  return <span ref={marker} aria-hidden className="block h-px w-full shrink-0 -mb-px" />;
+}
+
+/** Workflow details carry no version of their own; the live list the badge reads has it. */
+export function ForkWorkflowSeenMarker({ id }: { readonly id: string }) {
+  const item = useAttention("workflows").items.get(id);
+  return item === undefined ? null : (
+    <ForkSeenMarker kind="workflows" id={id} version={item.version} />
+  );
+}

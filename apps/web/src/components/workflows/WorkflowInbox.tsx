@@ -101,6 +101,8 @@ import {
   type WorkflowInboxLinks,
   type WorkflowInboxRow,
 } from "./workflowInbox.logic";
+import { ForkUnreadDot, ForkWorkflowSeenMarker } from "~/fork/attention/ForkAttention";
+import { workflowAttentionId } from "~/fork/attention/attention.logic";
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 
@@ -372,6 +374,7 @@ export function WorkflowInbox({
     }
     return node?.run.runId ?? runId;
   };
+  const attentionId = (runId: string) => workflowAttentionId(environmentId, rootOf(runId));
   const skipped = snapshot === undefined ? 0 : listedWorkflowRuns(snapshot.runs, false).skipped;
   const workflowNames = groups?.workflows.filter((section) => !section.neverRan) ?? [];
   const section = workflowNames.find((candidate) => candidate.name === workflow) ?? null;
@@ -1391,6 +1394,7 @@ export function WorkflowInbox({
                   if ("group" in item) {
                     return (
                       <HistoryHeader
+                        unreadIds={item.group.rows.map((row) => attentionId(row.runId))}
                         item={item}
                         nodes={nodeById}
                         nowMs={nowMs}
@@ -1408,6 +1412,7 @@ export function WorkflowInbox({
                     if (!node) return null;
                     const run = (
                       <HistoryRun
+                        unreadId={attentionId(row.runId)}
                         node={node}
                         item={item}
                         focused={focusedGroup === null && current?.key === row.key}
@@ -1433,6 +1438,7 @@ export function WorkflowInbox({
                   const askKey = row.ask?.key ?? "";
                   return (
                     <InboxRowItem
+                      unreadId={attentionId(row.runId)}
                       row={row}
                       index={index}
                       count={queue.length}
@@ -1473,6 +1479,12 @@ export function WorkflowInbox({
           aria-label={allRuns ? gt`The picked run` : gt`The picked question`}
           className={cn("min-h-0 min-w-0 flex-1 flex-col", previewHidden ? "hidden" : "flex")}
         >
+          {selected === null ? null : (
+            <ForkWorkflowSeenMarker
+              key={attentionId(selected.runId)}
+              id={attentionId(selected.runId)}
+            />
+          )}
           {snapshot === undefined ? (
             <div className="flex-1" />
           ) : viewer !== null && (namedMissing || selected === null) ? (
@@ -1577,12 +1589,14 @@ export function WorkflowInbox({
 }
 
 function HistoryHeader({
+  unreadIds,
   item,
   nodes,
   nowMs,
   focused,
   onToggle,
 }: {
+  readonly unreadIds: ReadonlyArray<string>;
   readonly item: Extract<WorkflowListItem, { expanded: boolean }>;
   readonly nodes: ReadonlyMap<string, WorkflowRunNode>;
   readonly nowMs: number;
@@ -1627,12 +1641,14 @@ function HistoryHeader({
         <span className="line-clamp-2 text-sm font-medium wrap-anywhere">{title || workflow}</span>
         <span className="block text-xs text-muted-foreground">{summary}</span>
       </span>
+      <ForkUnreadDot kind="workflows" ids={unreadIds} />
       <RowAge value={rows[0]?.run?.updatedAt ?? null} nowMs={nowMs} />
     </div>
   );
 }
 
 function HistoryRun({
+  unreadId,
   node,
   item,
   focused,
@@ -1641,6 +1657,7 @@ function HistoryRun({
   nowMs,
   onPick,
 }: {
+  readonly unreadId: string;
   readonly node: WorkflowRunNode;
   readonly item: Extract<WorkflowListItem, { row: WorkflowInboxRow }>;
   readonly focused: boolean;
@@ -1695,6 +1712,7 @@ function HistoryRun({
           {phase.text}
         </span>
       </span>
+      <ForkUnreadDot kind="workflows" ids={[unreadId]} />
       {item.parent && Number.isFinite(updatedMs) ? (
         <time
           dateTime={node.run.updatedAt}
@@ -1767,6 +1785,7 @@ function InboxList({
  * and since when. A row with a question open says the question's kind, in the colour of waiting.
  */
 function InboxRowItem({
+  unreadId,
   row,
   index,
   count,
@@ -1780,6 +1799,7 @@ function InboxRowItem({
   failed,
   onPick,
 }: {
+  readonly unreadId: string;
   readonly row: WorkflowInboxRow;
   readonly index: number;
   readonly count: number;
@@ -1826,6 +1846,7 @@ function InboxRowItem({
       >
         {title}
       </span>
+      <ForkUnreadDot kind="workflows" ids={[unreadId]} />
       {node === null ? null : <WorkflowRunTrack node={node} className="hidden sm:flex" />}
       {answered !== null || pending !== null || asks || node === null ? (
         <>

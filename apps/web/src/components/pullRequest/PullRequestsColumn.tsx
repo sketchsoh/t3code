@@ -18,6 +18,7 @@ import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { PullRequestCompactFilterMenu } from "./PullRequestCompactFilterMenu";
 import type { PullRequestFilterOption } from "./PullRequestListFilters";
 import { isPullRequestSearchShortcut } from "./pullRequestList.logic";
+import { ForkMarkAllRead } from "~/fork/attention/ForkAttention";
 import { INVOLVEMENT_TABS, resolveFilterOptions, STATE_TABS } from "./pullRequestListOptions";
 
 function ExpandableSearch({
@@ -274,6 +275,7 @@ export function PullRequestsColumn({
                 <div className={cn("flex", condensed && "invisible")}>
                   <PullRequestRefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 </div>
+                <ForkMarkAllRead kind="pullRequests" />
               </div>
             </div>
             <div ref={markerRef} aria-hidden className="-mt-3 h-px w-full" />

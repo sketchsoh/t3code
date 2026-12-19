@@ -35,6 +35,8 @@ import {
   reviewDecisionPresentation,
 } from "./pullRequestPresentation";
 import type { PullRequestGlyphIcon } from "./pullRequestIcons";
+import { ForkUnreadDot } from "~/fork/attention/ForkAttention";
+import { linkAttentionId } from "~/fork/attention/attention.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const LABEL_SLOTS = [
@@ -263,9 +265,12 @@ function PullRequestRowImpl({
           }
           title={entry.title}
           signals={
-            entry.visibility === "private" ? (
-              <PullRequestPrivateMark className="size-3 text-muted-foreground" />
-            ) : null
+            <>
+              {entry.visibility === "private" ? (
+                <PullRequestPrivateMark className="size-3 text-muted-foreground" />
+              ) : null}
+              <ForkUnreadDot kind="pullRequests" ids={[linkAttentionId(entry.url)]} />
+            </>
           }
           status={
             <>

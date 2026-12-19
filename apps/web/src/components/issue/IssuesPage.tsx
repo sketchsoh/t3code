@@ -124,6 +124,7 @@ import { readPagePanelRef } from "~/state/pagePanel";
 import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
+import { ForkMarkAllRead } from "~/fork/attention/ForkAttention";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
 
 export interface IssuesSearch extends IssueListPreferences {
@@ -895,6 +896,7 @@ export function IssuesPage() {
                 >
                   <RefreshIcon size="md" refreshing={list.isPending} />
                 </Button>
+                <ForkMarkAllRead kind="issues" />
               </div>
               {listBody}
             </WorkspacePageContainer>
