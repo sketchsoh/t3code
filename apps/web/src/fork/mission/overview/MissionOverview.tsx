@@ -63,7 +63,7 @@ import {
 } from "../ui";
 import { useMissionTestResult } from "../testResults";
 import { createFlipController, type FlipController, type FlipMode } from "../flip";
-import { missionPage, missionSwap } from "../zoom";
+import { missionSwap } from "../zoom";
 import { useKeptHarnesses, usePresence, usePresenceValue, useSwapExit } from "./presence";
 import "./overview.css";
 
@@ -556,7 +556,7 @@ function OverviewCard({
       ],
       0,
     );
-    void navigate({ to: "/mission/review", viewTransition: missionPage() });
+    void navigate({ to: "/mission/review" });
   };
 
   // A thread that failed or was stopped may try again where it was. Otherwise the point is to move it.
@@ -1859,7 +1859,7 @@ export function MissionOverview() {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (comparison.length) {
-        if (e.key === "Escape") missionSwap(() => setComparison([]));
+        if (e.key === "Escape") missionSwap(() => setComparison([]), ".mission-overview-scroll");
         return;
       }
       if (
@@ -1959,7 +1959,7 @@ export function MissionOverview() {
           <button
             type="button"
             aria-label="Back to overview"
-            onClick={() => missionSwap(() => setComparison([]))}
+            onClick={() => missionSwap(() => setComparison([]), ".mission-overview-scroll")}
           >
             <MissionIcon name="x" />
           </button>
@@ -1984,7 +1984,7 @@ export function MissionOverview() {
               variant="secondary"
               onClick={() => {
                 useMissionStore.getState().openReview(reviewQueue, 0);
-                void navigate({ to: "/mission/review", viewTransition: missionPage() });
+                void navigate({ to: "/mission/review" });
               }}
             >
               Review {reviewable}{" "}
@@ -2349,7 +2349,7 @@ export function MissionOverview() {
                     missionSwap(() => {
                       setComparison(selectedKeys);
                       clearSelection();
-                    });
+                    }, ".mission-compare");
                   }}
                 >
                   Side by side

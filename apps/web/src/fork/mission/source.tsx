@@ -239,7 +239,7 @@ export type MissionArtifactPreviewState =
       readonly gone?: true;
     };
 
-export type MissionArtifactKind = "image" | "page" | "document" | "diff" | "report";
+export type MissionArtifactKind = "image" | "video" | "page" | "document" | "diff" | "report";
 
 export interface MissionArtifactVersion {
   readonly id: string;

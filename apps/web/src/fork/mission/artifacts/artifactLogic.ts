@@ -133,9 +133,10 @@ export function classifyArtifactImageTarget(
 
 export function unavailableArtifactMessage(kind: MissionArtifactKind): string {
   if (kind === "image") return "This image was deleted from disk.";
-  if (kind === "page") return "This page is stored on the host and cannot be previewed here.";
+  if (kind === "video") return "This video was deleted from disk.";
+  if (kind === "page") return "This page was deleted from disk.";
   if (kind === "diff") return "This checkpoint has no diff the server can load.";
-  return "This document is stored on the host and cannot be previewed here.";
+  return "This document was deleted from disk.";
 }
 
 export interface ArtifactMessage {
@@ -312,4 +313,45 @@ export function reuseEqualArtifacts(
   next: readonly MissionArtifact[],
 ): readonly MissionArtifact[] {
   return sameArtifacts(previous, next) ? previous : next;
+}
+
+/** The first cells of a delimited file. Quoted cells may hold the separator and line breaks. */
+export function parseRows(
+  text: string,
+  separator: string,
+  maxRows: number,
+  maxColumns: number,
+): readonly (readonly string[])[] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  const endRow = () => {
+    row.push(cell);
+    if (row.some((value) => value !== "")) rows.push(row.slice(0, maxColumns));
+    row = [];
+    cell = "";
+  };
+  for (let index = 0; index < text.length && rows.length < maxRows; index += 1) {
+    const char = text[index];
+    if (quoted) {
+      if (char !== '"') cell += char;
+      else if (text[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else quoted = false;
+    } else if (char === '"' && cell === "") quoted = true;
+    else if (char === separator) {
+      row.push(cell);
+      cell = "";
+    } else if (char === "\n") endRow();
+    else if (char !== "\r") cell += char;
+  }
+  if (rows.length < maxRows && (cell !== "" || row.length > 0)) endRow();
+  const columns = Math.max(0, ...rows.map((value) => value.length));
+  return rows.map((value) => [...value, ...Array<string>(columns - value.length).fill("")]);
+}
+
+export function isVideoPath(path: string): boolean {
+  return /\.(?:mp4|m4v|mov|webm|ogv)(?:[?#].*)?$/i.test(path);
 }

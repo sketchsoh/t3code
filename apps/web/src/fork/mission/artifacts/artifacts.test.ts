@@ -14,6 +14,7 @@ import {
   extractArtifactTextSignature,
   hostFileLinks,
   markdownImages,
+  parseRows,
   resolveDiffFromResult,
   reuseEqualArtifacts,
   sameArtifacts,
@@ -230,6 +231,17 @@ describe("markdown images", () => {
     expect(markdownImages(text)).toEqual([
       { alt: "Core tab", target: "/tmp/with space/core.png" },
       { alt: "Plain", target: "/tmp/plain.png" },
+    ]);
+  });
+});
+
+describe("table rows", () => {
+  it("keeps separators and line breaks inside quotes, and evens out short rows", () => {
+    const text = 'name,note\r\n"Doe, J","two\nlines"\nonly\n';
+    expect(parseRows(text, ",", 8, 5)).toEqual([
+      ["name", "note"],
+      ["Doe, J", "two\nlines"],
+      ["only", ""],
     ]);
   });
 });

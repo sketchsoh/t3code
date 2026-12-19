@@ -7,7 +7,8 @@ import { create } from "zustand";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 
 import type { MissionThread } from "../model";
-import { missionPage, missionSwap } from "../zoom";
+import { missionSwap } from "../zoom";
+import { canShowDocument, ReviewDocument } from "./ReviewDocument";
 import {
   artifactFileKey,
   useMissionActions,
@@ -308,7 +309,7 @@ export function MissionReview() {
   const exit = () => {
     useMissionStore.getState().closeReview();
     if (router.history.canGoBack()) router.history.back();
-    else void router.navigate({ to: "/mission", viewTransition: missionPage() });
+    else void router.navigate({ to: "/mission" });
   };
   const goRelative = (delta: number) => {
     if (queue.length < 2 || busy) return;
@@ -322,7 +323,7 @@ export function MissionReview() {
       useMissionStore
         .getState()
         .openReview(queue, (queueIndex + delta + queue.length) % queue.length, browse);
-    });
+    }, ".mission-review-piece");
   };
   /** A result can hold several files. This steps through them without leaving the result. */
   const goFile = (delta: number) => {
@@ -345,7 +346,7 @@ export function MissionReview() {
         queueIndex,
         browse,
       );
-    });
+    }, ".mission-review-piece");
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- review shortcuts also work when focus is outside the stage
   useEffect(() => {
@@ -393,7 +394,7 @@ export function MissionReview() {
       setError("");
       setLeavingPins([]);
       useMissionStore.getState().openReview(next, queueIndex % next.length);
-    });
+    }, ".mission-review-piece");
   };
   if (thread === null || artifact === undefined) {
     const loading =
@@ -534,6 +535,10 @@ export function MissionReview() {
     preview !== null && !["diff", "scene", "window", "table"].includes(preview.type);
   // Sandboxed without its origin, so a page an agent wrote cannot reach this app.
   const pageUrl = preview?.type === "link" && artifact.kind === "page" ? preview.url : null;
+  const documentUrl =
+    preview?.type === "link" && artifact.kind === "document" && canShowDocument(preview.url)
+      ? preview.url
+      : null;
   const isCode = preview?.type === "diff" || preview?.type === "text";
   const addPin = (x: number, y: number, line?: string) => {
     if (busy) return;
@@ -580,7 +585,7 @@ export function MissionReview() {
                         setVersion(index);
                         setCompare(false);
                         setLeavingPins([]);
-                      });
+                      }, ".mission-review-piece");
                     }}
                   >
                     Version {index + 1}
@@ -596,7 +601,7 @@ export function MissionReview() {
                         setCompare(!compare);
                         setWipe(50);
                         setLeavingPins([]);
-                      });
+                      }, ".mission-review-piece");
                     }}
                   >
                     Compare
@@ -732,7 +737,13 @@ export function MissionReview() {
             </div>
           ) : (
             <>
-              {pageUrl !== null ? (
+              {documentUrl !== null ? (
+                <div className="mission-review-page mission-review-document">
+                  <ReviewDocument url={documentUrl} name={artifact.name} />
+                </div>
+              ) : preview?.type === "link" && artifact.kind === "video" ? (
+                <video className="mission-review-video" src={preview.url} controls />
+              ) : pageUrl !== null ? (
                 <iframe
                   className="mission-review-page"
                   src={pageUrl}
