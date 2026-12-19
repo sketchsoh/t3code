@@ -25,6 +25,8 @@ import {
 interface MissionFocusProps {
   readonly groupName: string;
   readonly members: readonly EnvironmentThreadShell[];
+  /** Members in environments the sidebar filter hides. Group actions leave them out. */
+  readonly hiddenMembers: number;
   readonly environmentLabels: ReadonlyMap<string, string>;
   readonly selectedThreadKey?: string | null;
   readonly onOpenThread: (member: EnvironmentThreadShell) => void;
@@ -56,6 +58,7 @@ const ACTION_BUTTON_CLASS =
 export function ForkMissionFocusView({
   groupName,
   members,
+  hiddenMembers,
   environmentLabels,
   selectedThreadKey,
   onOpenThread,
@@ -174,6 +177,14 @@ export function ForkMissionFocusView({
                 )}
               </div>
             </div>
+          )}
+
+          {hiddenMembers > 0 && (
+            <p className="text-2xs text-sidebar-muted-foreground">
+              {hiddenMembers === 1
+                ? "1 thread is hidden by your environment filter and gets no group actions."
+                : `${hiddenMembers} threads are hidden by your environment filter and get no group actions.`}
+            </p>
           )}
 
           {members.length > 1 && (

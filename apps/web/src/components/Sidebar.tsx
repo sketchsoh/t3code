@@ -1291,7 +1291,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showRecentSearches = recentSearchesOpen && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   useSpaceTransition(view, sidebarContentRef);
-  const threads = useQuietThreadShells(isSearchingThreads || missionFocusGroupId !== null);
+  const allThreads = useQuietThreadShells(isSearchingThreads || missionFocusGroupId !== null);
+  const threads =
+    excludedEnvironmentIds.size === 0
+      ? allThreads
+      : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1600,6 +1604,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const projectFilter = (
     <SidebarProjectScopeMenu
       triggerRef={projectScopeTriggerRef}
+      environments={environments}
+      excludedEnvironmentIds={excludedEnvironmentIds}
+      onChangeEnvironmentFilter={changeEnvironmentFilter}
       scopeGroups={scopeGroups}
       scopedProjectGroups={scopedProjectGroups}
       projectScopeKeys={projectScopeKeys}
@@ -4026,23 +4033,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
     : null;
 
+  const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
+  const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
+  const canReuseCurrentProject = shouldCreateNewThreadInCurrentProject(
+    hasEnvironmentFilter,
+    scopeGroups.length,
+    projectGroups.length,
+  );
   const scopedCreationProjectRef = resolveScopedNewThreadProjectRef({
     shiftKey: false,
     // The folder sidebar's header button always opens the picker.
-    scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
-    viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
+    scopedProjectGroups:
+      hasEnvironmentFilter && scopeGroups.length === 1
+        ? scopeGroups
+        : boringSidebarEnabled
+          ? []
+          : scopedProjectGroups,
+    viewed,
   });
 
+  const scratchProjects = projects.filter(
+    (project) =>
+      project.isScratch &&
+      project.archivedAt == null &&
+      !excludedEnvironmentIds.has(project.environmentId),
+  );
   const scratchProject =
-    projects.find(
-      (project) =>
-        project.isScratch &&
-        project.archivedAt == null &&
-        project.environmentId === primaryEnvironmentId,
-    ) ?? projects.find((project) => project.isScratch && project.archivedAt == null);
+    scratchProjects.find((project) => project.environmentId === primaryEnvironmentId) ??
+    scratchProjects[0];
 
   const activeCreationProjects = [
-    ...projects.filter((project) => project.archivedAt == null && !project.isScratch),
+    ...projects.filter(
+      (project) =>
+        project.archivedAt == null &&
+        !project.isScratch &&
+        !excludedEnvironmentIds.has(project.environmentId),
+    ),
     ...(scratchProject ? [scratchProject] : []),
   ];
   const creationBaseLabelCounts = new Map<string, number>();
@@ -4075,11 +4101,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       void handleNewThread(readNewThreadProjectRef(scopedProjectRef));
       return;
     }
-    if (
-      event?.shiftKey ||
-      (creationProjectOptions.length <= 1 &&
-        shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length))
-    ) {
+    if (event?.shiftKey || (creationProjectOptions.length <= 1 && canReuseCurrentProject)) {
       if (isMobile) setOpenMobile(false);
       // With no current or open project, such as when every project is archived, pick one.
       void startNewThreadFromContext({
@@ -4133,6 +4155,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const {
     missionGroup,
     missionMembers,
+    hiddenMissionMembers,
     newMissionThread,
     briefMission,
     settleMission,
@@ -4141,6 +4164,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useForkMissionFocus({
     missionFocusGroupId,
     threads,
+    allThreads,
     sidebarContentRef,
     scrollSidebarToTop,
     projectByKey,
@@ -4162,6 +4186,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             key={missionGroup.id}
             groupName={missionGroup.name}
             members={missionMembers}
+            hiddenMembers={hiddenMissionMembers}
             environmentLabels={environmentLabelById}
             selectedThreadKey={routeRowThreadKey}
             onOpenThread={openMissionThread}
@@ -4268,17 +4293,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 }
               />
             )}
-            {(view === "projects" || projectScopeKeys.length > 0) && (
+            {(view === "projects" || projectScopeKeys.length > 0 || hasEnvironmentFilter) && (
               <div className="mt-1 flex items-center gap-2 text-xs text-sidebar-muted-foreground">
-                {view === "projects" && projectFilter}
+                {(view === "projects" || hasEnvironmentFilter) && projectFilter}
                 <span className="truncate">
-                  {projectScopeKeys.length ? gt`Filtered projects` : gt`All projects`}
+                  {projectScopeKeys.length || hasEnvironmentFilter
+                    ? gt`Filtered projects`
+                    : gt`All projects`}
                 </span>
-                {projectScopeKeys.length > 0 && (
+                {(projectScopeKeys.length > 0 || hasEnvironmentFilter) && (
                   <button
                     type="button"
                     className="ml-auto px-2"
-                    onClick={() => setProjectScopeKeys([])}
+                    onClick={() => {
+                      if (hasEnvironmentFilter) changeEnvironmentFilter(new Set());
+                      setProjectScopeKeys([]);
+                    }}
                   >{gt`Clear`}</button>
                 )}
               </div>

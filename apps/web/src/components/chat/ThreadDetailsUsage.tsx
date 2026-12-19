@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
@@ -89,6 +88,10 @@ export function ThreadDetailsUsage({
   readonly cwd: string | null;
 }) {
   const gt = useGT();
+  const providers = resolveProvidersForCwd(
+    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
+    cwd,
+  );
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
   const defaultUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
