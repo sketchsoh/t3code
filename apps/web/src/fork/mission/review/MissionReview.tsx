@@ -213,7 +213,7 @@ export function MissionReview() {
     queue.length > 0 ? queue[Math.min(queueIndex, queue.length - 1)] : undefined;
   const threadKey = currentQueueItem?.threadKey ?? null;
   const thread: MissionThread | null = useMissionThread(threadKey);
-  const artifacts = useMissionArtifacts(threadKey, true);
+  const artifacts = useMissionArtifacts(threadKey, true, browse);
   const history = useMissionHistory(threadKey);
   const fileKey = currentQueueItem?.fileKey;
   const artifactIndex =

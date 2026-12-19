@@ -58,6 +58,7 @@ import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.a
 import { Route as ChatMissionReviewRouteImport } from './routes/_chat.mission.review'
 import { Route as ChatMissionRaceRouteImport } from './routes/_chat.mission.race'
 import { Route as ChatMissionFixtureRouteImport } from './routes/_chat.mission.fixture'
+import { Route as ChatMissionArtifactsRouteImport } from './routes/_chat.mission.artifacts'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
@@ -311,6 +312,11 @@ const ChatMissionFixtureRoute = ChatMissionFixtureRouteImport.update({
   path: '/fixture',
   getParentRoute: () => ChatMissionRoute,
 } as any)
+const ChatMissionArtifactsRoute = ChatMissionArtifactsRouteImport.update({
+  id: '/artifacts',
+  path: '/artifacts',
+  getParentRoute: () => ChatMissionRoute,
+} as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
   path: '/draft/$draftId',
@@ -349,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/mission/artifacts': typeof ChatMissionArtifactsRoute
   '/mission/fixture': typeof ChatMissionFixtureRoute
   '/mission/race': typeof ChatMissionRaceRoute
   '/mission/review': typeof ChatMissionReviewRoute
@@ -401,6 +408,7 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/mission/artifacts': typeof ChatMissionArtifactsRoute
   '/mission/fixture': typeof ChatMissionFixtureRoute
   '/mission/race': typeof ChatMissionRaceRoute
   '/mission/review': typeof ChatMissionReviewRoute
@@ -456,6 +464,7 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/_chat/mission/artifacts': typeof ChatMissionArtifactsRoute
   '/_chat/mission/fixture': typeof ChatMissionFixtureRoute
   '/_chat/mission/race': typeof ChatMissionRaceRoute
   '/_chat/mission/review': typeof ChatMissionReviewRoute
@@ -511,6 +520,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/mission/artifacts'
     | '/mission/fixture'
     | '/mission/race'
     | '/mission/review'
@@ -563,6 +573,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/mission/artifacts'
     | '/mission/fixture'
     | '/mission/race'
     | '/mission/review'
@@ -617,6 +628,7 @@ export interface FileRouteTypes {
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
+    | '/_chat/mission/artifacts'
     | '/_chat/mission/fixture'
     | '/_chat/mission/race'
     | '/_chat/mission/review'
@@ -1010,6 +1022,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatMissionFixtureRouteImport
       parentRoute: typeof ChatMissionRoute
     }
+    '/_chat/mission/artifacts': {
+      id: '/_chat/mission/artifacts'
+      path: '/artifacts'
+      fullPath: '/mission/artifacts'
+      preLoaderRoute: typeof ChatMissionArtifactsRouteImport
+      parentRoute: typeof ChatMissionRoute
+    }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
       path: '/draft/$draftId'
@@ -1035,6 +1054,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface ChatMissionRouteChildren {
+  ChatMissionArtifactsRoute: typeof ChatMissionArtifactsRoute
   ChatMissionFixtureRoute: typeof ChatMissionFixtureRoute
   ChatMissionRaceRoute: typeof ChatMissionRaceRoute
   ChatMissionReviewRoute: typeof ChatMissionReviewRoute
@@ -1042,6 +1062,7 @@ interface ChatMissionRouteChildren {
 }
 
 const ChatMissionRouteChildren: ChatMissionRouteChildren = {
+  ChatMissionArtifactsRoute: ChatMissionArtifactsRoute,
   ChatMissionFixtureRoute: ChatMissionFixtureRoute,
   ChatMissionRaceRoute: ChatMissionRaceRoute,
   ChatMissionReviewRoute: ChatMissionReviewRoute,

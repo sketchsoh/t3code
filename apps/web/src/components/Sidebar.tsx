@@ -187,7 +187,10 @@ import {
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
-import { MissionSidebarButton } from "../fork/mission/sidebar/MissionSidebarButton";
+import {
+  ArtifactsSidebarButton,
+  MissionSidebarButton,
+} from "../fork/mission/sidebar/MissionSidebarButton";
 import { ForkMissionFocusView } from "../fork/sidebar/ForkMissionFocusView";
 import { useForkMissionFocus } from "../fork/sidebar/useForkMissionFocus";
 import { useForkRaceLauncher } from "../fork/sidebar/useForkRaceLauncher";
@@ -3945,6 +3948,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             <MissionSidebarButton />
+            <ArtifactsSidebarButton />
             {!isSearchingThreads && (
               <MeridianTabs
                 waitingCount={recent.waiting.length}

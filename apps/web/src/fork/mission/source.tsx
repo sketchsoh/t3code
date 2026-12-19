@@ -15,7 +15,7 @@ import type { MissionFamily, MissionThread } from "./model";
 import { useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { vcsEnvironment } from "../../state/vcs";
-import { useMissionStore, type MissionRaceSurfaceMode } from "./stores";
+import type { MissionRaceSurfaceMode } from "./stores";
 
 export interface MissionHarnessLimitWindow {
   readonly id: string;
@@ -232,7 +232,12 @@ export type MissionArtifactPreviewState =
   | { readonly status: "idle" }
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly preview: MissionArtifactPreview }
-  | { readonly status: "unavailable"; readonly reason: string };
+  | {
+      readonly status: "unavailable";
+      readonly reason: string;
+      /** The host answered that it has no such file and no copy of it. */
+      readonly gone?: true;
+    };
 
 export type MissionArtifactKind = "image" | "page" | "document" | "diff" | "report";
 
@@ -247,6 +252,8 @@ export interface MissionArtifact {
   readonly threadKey: string;
   readonly name: string;
   readonly kind: MissionArtifactKind;
+  /** The user attached it. Results and reviews only count what agents made. */
+  readonly mine?: true;
   /** ISO timestamp. */
   readonly createdAt: string | null;
   readonly runId: string | null;
@@ -492,6 +499,7 @@ export interface MissionSourceValue {
   readonly getArtifactStore: (
     key: string,
     enabled: boolean,
+    whole?: boolean,
   ) => MissionDetailStore<readonly MissionArtifact[]>;
   readonly getEventStore: (
     key: string,
@@ -617,14 +625,19 @@ export function useMissionPending(key: string | null, enabled: boolean): Mission
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
 
+/** `whole` also reads messages the chat has not loaded, and includes files the user attached. */
 export function useMissionArtifacts(
   key: string | null,
   enabled: boolean,
+  whole = false,
 ): readonly MissionArtifact[] {
   const source = useMissionSource();
   const active = key !== null && key !== "" && enabled;
-  const store = active ? source.getArtifactStore(key, true) : EMPTY_ARTIFACT_STORE;
-  return useSyncExternalStore(store.subscribe, store.get, store.get);
+  const store = active ? source.getArtifactStore(key, true, whole) : EMPTY_ARTIFACT_STORE;
+  const artifacts = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return whole || !artifacts.some((artifact) => artifact.mine)
+    ? artifacts
+    : artifacts.filter((artifact) => !artifact.mine);
 }
 
 export function useMissionEvents(key: string | null, enabled: boolean): readonly MissionEvent[] {
@@ -676,11 +689,12 @@ export function useMissionArtifactPreview(
     : state;
 }
 
-export function useMissionArtifactIndex(scope: MissionArtifactScope): readonly MissionArtifact[] {
+export function useMissionArtifactIndex(
+  scope: MissionArtifactScope,
+  enabled: boolean,
+): readonly MissionArtifact[] {
   const source = useMissionSource();
-  const rail = useMissionStore((state) => state.rail);
-  const store =
-    rail === "artifacts" ? source.getArtifactIndexStore(scope) : EMPTY_ARTIFACT_INDEX_STORE;
+  const store = enabled ? source.getArtifactIndexStore(scope) : EMPTY_ARTIFACT_INDEX_STORE;
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
 
