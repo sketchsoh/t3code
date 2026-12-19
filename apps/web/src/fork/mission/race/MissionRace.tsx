@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type UIEv
 
 import { useMissionTestResult } from "../testResults";
 import { agoLabel, pluralize, resetAtLabel, type MissionThread } from "../model";
-import { missionPage, missionSwap } from "../zoom";
+import { missionSwap } from "../zoom";
 import {
   useMissionActions,
   useMissionMode,
@@ -532,7 +532,7 @@ export function MissionRace() {
         setLeavingRows([]);
         setRowKeyState({ keys: [], next: rowKeyState.next + 1 });
         setRaceState({ projectId: project.key, selections: [] });
-      });
+      }, ".mission-race-section");
     },
   }));
   const judgeItems: readonly MissionMenuItem[] = [
@@ -608,7 +608,7 @@ export function MissionRace() {
           const next = [...selections];
           next[index] = { harnessId: selection.harnessId, model: model.slug };
           setRaceState({ selections: next });
-        });
+        }, ".mission-race-section");
       },
     }));
   };
@@ -620,10 +620,7 @@ export function MissionRace() {
         aria-label="Race setup"
       >
         <header className="mission-hd">
-          <GhostButton
-            icon="arrow-left"
-            onClick={() => void navigate({ to: "/mission", viewTransition: missionPage() })}
-          >
+          <GhostButton icon="arrow-left" onClick={() => void navigate({ to: "/mission" })}>
             Back
           </GhostButton>
           <nav aria-label="Breadcrumb">
@@ -926,10 +923,7 @@ export function MissionRace() {
       aria-label="Race Arena"
     >
       <header className="mission-hd">
-        <GhostButton
-          icon="arrow-left"
-          onClick={() => void navigate({ to: "/mission", viewTransition: missionPage() })}
-        >
+        <GhostButton icon="arrow-left" onClick={() => void navigate({ to: "/mission" })}>
           Back
         </GhostButton>
         <nav aria-label="Breadcrumb">
@@ -950,13 +944,15 @@ export function MissionRace() {
           onChange={(value) => {
             missionSwap(() => {
               setRaceState({ view: value as "preview" | "files" | "checks" });
-            });
+            }, ".mission-arena-stage");
           }}
         />
         <GhostButton
           icon="eye"
           aria-pressed={race.blind}
-          onClick={() => missionSwap(() => setRaceState({ blind: !race.blind }))}
+          onClick={() =>
+            missionSwap(() => setRaceState({ blind: !race.blind }), ".mission-arena-stage")
+          }
         >
           {race.blind ? "Show names" : "Hide names"}
         </GhostButton>
@@ -998,12 +994,14 @@ export function MissionRace() {
         <GhostButton
           icon="plus"
           onClick={() =>
-            missionSwap(() =>
-              openRace({
-                raceId: activeRaceId,
-                mode: "setup",
-                prompt: race.prompt,
-              }),
+            missionSwap(
+              () =>
+                openRace({
+                  raceId: activeRaceId,
+                  mode: "setup",
+                  prompt: race.prompt,
+                }),
+              ".mission-race",
             )
           }
         >
@@ -1202,13 +1200,15 @@ export function MissionRace() {
                     aria-checked={leftRun?.key === run.key}
                     aria-label={`Show run ${index + 1} on the left`}
                     onClick={() =>
-                      missionSwap(() =>
-                        setRaceState({
-                          leftRunKey: run.key,
-                          ...(run.key === rightRun?.key && runs.length > 1
-                            ? { rightRunKey: leftRun?.key ?? null }
-                            : {}),
-                        }),
+                      missionSwap(
+                        () =>
+                          setRaceState({
+                            leftRunKey: run.key,
+                            ...(run.key === rightRun?.key && runs.length > 1
+                              ? { rightRunKey: leftRun?.key ?? null }
+                              : {}),
+                          }),
+                        ".mission-arena-stage",
                       )
                     }
                   />
@@ -1221,13 +1221,15 @@ export function MissionRace() {
                     aria-checked={rightRun?.key === run.key}
                     aria-label={`Show run ${index + 1} on the right`}
                     onClick={() =>
-                      missionSwap(() =>
-                        setRaceState({
-                          rightRunKey: run.key,
-                          ...(run.key === leftRun?.key && runs.length > 1
-                            ? { leftRunKey: rightRun?.key ?? null }
-                            : {}),
-                        }),
+                      missionSwap(
+                        () =>
+                          setRaceState({
+                            rightRunKey: run.key,
+                            ...(run.key === leftRun?.key && runs.length > 1
+                              ? { leftRunKey: rightRun?.key ?? null }
+                              : {}),
+                          }),
+                        ".mission-arena-stage",
                       )
                     }
                   />

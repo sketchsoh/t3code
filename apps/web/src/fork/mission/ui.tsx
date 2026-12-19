@@ -85,6 +85,7 @@ import { PullRequestGlyph } from "../../components/pullRequest/pullRequestIcons"
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { useProjects } from "../../state/entities";
 import { MeridianLandscape } from "../MeridianLandscape";
+import { knownThumb, useThumb } from "./artifacts/thumbs";
 import type { MissionTone } from "./model";
 import {
   useMissionDismissToast,
@@ -1215,6 +1216,36 @@ export function MissionArtifactPreview(props: MissionArtifactPreviewProps) {
   );
 }
 
+/** A card draws the thumbnail. A full view holds its size with it until the original is ready. */
+function ImagePreview({
+  url,
+  alt,
+  small,
+}: {
+  readonly url: string;
+  readonly alt: string;
+  readonly small: boolean;
+}) {
+  const thumb = useThumb(small ? url : null, "image");
+  if (small && thumb === null) return null;
+  const known = small ? null : knownThumb(url);
+  return (
+    <img
+      className="mission-image-preview"
+      src={small && thumb !== null && thumb !== "failed" ? thumb.src : url}
+      alt={alt}
+      decoding="async"
+      {...(known
+        ? {
+            width: known.width,
+            height: known.height,
+            style: { background: `center / contain no-repeat url("${known.src}")` },
+          }
+        : {})}
+    />
+  );
+}
+
 function ArtifactPreviewBody({
   state,
   width,
@@ -1324,14 +1355,7 @@ function ArtifactPreviewBody({
       content = <pre className="mission-text-preview">{preview.text}</pre>;
       break;
     case "image":
-      content = (
-        <img
-          className="mission-image-preview"
-          src={preview.url}
-          alt={preview.alt ?? ""}
-          decoding="async"
-        />
-      );
+      content = <ImagePreview url={preview.url} alt={preview.alt ?? ""} small={!natural} />;
       break;
     case "link":
       content = (

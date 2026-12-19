@@ -2,12 +2,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { create } from "zustand";
 
+import { observeResize } from "../../../lib/observeResize";
 import {
-  ArtifactIndexStatus,
   ArtifactKinds,
   ArtifactThread,
   GoneNote,
-  GROUP_PAGE,
   moveFocus,
   useArtifactList,
   type ArtifactKindFilter,
@@ -26,6 +25,10 @@ import { missionSwap } from "../zoom";
 import "../overview/overview.css";
 
 const EVERYTHING: MissionArtifactScope = { kind: "all", key: "all" };
+const THREADS = 8;
+const TILE_WIDTH = 280;
+const TILE_GAP = 20;
+const FEED = ".mission-artifacts-feed";
 
 /** Outlives the page, so coming back from a file lands where you left. */
 const usePageState = create<{
@@ -33,11 +36,17 @@ const usePageState = create<{
   kind: ArtifactKindFilter;
   project: string | null;
   shown: number;
+  columns: number;
   scrollTop: number;
-}>(() => ({ query: "", kind: null, project: null, shown: GROUP_PAGE, scrollTop: 0 }));
+}>(() => ({ query: "", kind: null, project: null, shown: THREADS, columns: 4, scrollTop: 0 }));
+
+function show(change: { readonly kind: ArtifactKindFilter } | { readonly project: string | null }) {
+  missionSwap(() => usePageState.setState({ ...change, shown: THREADS, scrollTop: 0 }), FEED);
+  document.querySelector(".mission-artifacts-page > .mission-overview-scroll")?.scrollTo(0, 0);
+}
 
 export function ArtifactsPage() {
-  const { query, kind, project, shown } = usePageState();
+  const { query, kind, project, shown, columns } = usePageState();
   const threads = useMissionThreads();
   const actions = useMissionActions();
   const activeThreadKey = useMissionStore((state) => state.activeThreadKey);
@@ -45,6 +54,7 @@ export function ArtifactsPage() {
   const [projectAnchor, setProjectAnchor] = useState<HTMLElement | null>(null);
   const [projectOpen, setProjectOpen] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
+  const feed = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
 
   const indexed = useMissionArtifactIndex(EVERYTHING, true);
@@ -83,12 +93,27 @@ export function ArtifactsPage() {
     restored.current = node.scrollTop >= scrollTop - 1 || !loading;
   }, [visible.length, loading]);
 
-  const canReadSettled =
-    progress !== undefined &&
-    !loading &&
-    progress.notLoaded === 0 &&
-    progress.older === 0 &&
-    olderThreads.unloaded > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one row per thread needs the number of tiles the browser fits in it
+  useLayoutEffect(() => {
+    const node = feed.current;
+    if (node === null) return;
+    const measure = () => {
+      const fit = Math.floor((node.clientWidth + TILE_GAP) / (TILE_WIDTH + TILE_GAP));
+      const next = Math.max(2, Math.min(8, fit));
+      if (usePageState.getState().columns !== next) usePageState.setState({ columns: next });
+    };
+    measure();
+    return observeResize(node, measure);
+  }, []);
+
+  const hidden = groups.length - visible.length;
+  const unread = (progress?.older ?? 0) > 0 || olderThreads.unloaded > 0;
+  const older = () => {
+    usePageState.setState({ shown: shown + THREADS });
+    if (hidden >= THREADS) return;
+    if ((progress?.older ?? 0) > 0) progress?.readOlder();
+    else if (olderThreads.unloaded > 0 && !olderThreads.loading) olderThreads.more();
+  };
 
   return (
     <section
@@ -122,23 +147,8 @@ export function ArtifactsPage() {
             }}
           />
         </label>
-        <ArtifactKinds
-          kinds={kinds}
-          value={activeKind}
-          onChange={(next) => usePageState.setState({ kind: next, shown: GROUP_PAGE })}
-        />
+        <ArtifactKinds kinds={kinds} value={activeKind} onChange={(next) => show({ kind: next })} />
         <span className="mission-toolbar-spacer" />
-        <ArtifactIndexStatus indexed={indexed} />
-        {canReadSettled ? (
-          <button
-            type="button"
-            className="mission-toolbar-menu"
-            disabled={olderThreads.loading}
-            onClick={olderThreads.more}
-          >
-            {olderThreads.loading ? "Reading older threads" : "Read older"}
-          </button>
-        ) : null}
         {projects.size > 1 ? (
           <button
             type="button"
@@ -168,42 +178,56 @@ export function ArtifactsPage() {
         onKeyDown={moveFocus}
         onScroll={(event) => usePageState.setState({ scrollTop: event.currentTarget.scrollTop })}
       >
-        {visible.length === 0 ? (
-          <div className="mission-empty">
-            <h2>
-              {query.trim().length > 0
-                ? "Nothing matches"
-                : loading
+        <div
+          ref={feed}
+          className="mission-artifacts-feed"
+          style={{ "--columns": columns } as React.CSSProperties}
+        >
+          {visible.length === 0 ? (
+            <div className="mission-empty">
+              <h2>
+                {loading
                   ? "Reading threads"
-                  : "Nothing here"}
-            </h2>
-            <p>
-              {loading
-                ? "Files show up as each thread is read."
-                : "Pictures and files from your threads show up here."}
-            </p>
-          </div>
-        ) : (
-          visible.map((group) => (
-            <ArtifactThread
-              key={group.threadKey}
-              group={group}
-              scoped={false}
-              projectMark
-              onReview={review}
-            />
-          ))
-        )}
-        {groups.length > shown ? (
-          <button
-            type="button"
-            className="mission-artifact-more"
-            onClick={() => missionSwap(() => usePageState.setState({ shown: shown + GROUP_PAGE }))}
-          >
-            {groups.length - shown} more threads
-          </button>
-        ) : null}
-        <GoneNote count={goneCount} />
+                  : query.trim().length > 0
+                    ? "Nothing matches"
+                    : "Nothing here"}
+              </h2>
+              <p>
+                {loading
+                  ? "Files show up as each thread is read."
+                  : "Pictures and files from your threads show up here."}
+              </p>
+            </div>
+          ) : (
+            visible.map((group) => (
+              <ArtifactThread
+                key={group.threadKey}
+                group={group}
+                scoped={false}
+                limit={columns}
+                prompt={false}
+                onReview={review}
+              />
+            ))
+          )}
+          <footer>
+            {progress !== undefined && progress.notLoaded > 0 ? (
+              <button type="button" className="mission-artifact-more" onClick={progress.retry}>
+                {progress.notLoaded === 1
+                  ? "1 thread did not load. Try again"
+                  : `${progress.notLoaded} threads did not load. Try again`}
+              </button>
+            ) : null}
+            {hidden > 0 || (unread && !loading) ? (
+              <button type="button" className="mission-artifact-more" onClick={older}>
+                Show older threads
+              </button>
+            ) : loading && visible.length > 0 ? (
+              <p>Reading older threads</p>
+            ) : null}
+            {loading ? null : <GoneNote count={goneCount} />}
+          </footer>
+        </div>
       </div>
       <MissionMenu
         open={projectOpen}
@@ -215,8 +239,7 @@ export function ArtifactsPage() {
             label: "Every project",
             icon: "folder",
             checked: selected === undefined,
-            onSelect: () =>
-              missionSwap(() => usePageState.setState({ project: null, shown: GROUP_PAGE })),
+            onSelect: () => show({ project: null }),
           },
           ...[...projects].map(([key, entry]) => ({
             key,
@@ -225,8 +248,7 @@ export function ArtifactsPage() {
               <MissionProjectMark project={entry} environmentId={entry.environmentId} size={16} />
             ),
             checked: key === project,
-            onSelect: () =>
-              missionSwap(() => usePageState.setState({ project: key, shown: GROUP_PAGE })),
+            onSelect: () => show({ project: key }),
           })),
         ]}
         onClose={() => setProjectOpen(false)}
