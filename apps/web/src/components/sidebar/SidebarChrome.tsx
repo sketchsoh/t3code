@@ -54,6 +54,7 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
+import { ForkAttentionBadge, useAttentionLabel } from "~/fork/attention/ForkAttention";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
@@ -266,6 +267,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
+  const pullRequestsLabel = useAttentionLabel("pullRequests", gt`Pull requests`);
+  const issuesLabel = useAttentionLabel(
+    "issues",
+    gt({ context: "sidebar link to the list of issues" })`Issues`,
+  );
+  const workflowsLabel = useAttentionLabel("workflows", gt`Workflows`);
   const isOnWorkflows = /^\/workflows\/?$/.test(pathname);
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -340,23 +347,38 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           />
           {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem
-              icon={<PullRequestGlyph.pullRequest />}
-              label={gt`Pull requests`}
+              icon={
+                <>
+                  <PullRequestGlyph.pullRequest />
+                  <ForkAttentionBadge kind="pullRequests" />
+                </>
+              }
+              label={pullRequestsLabel}
               onClick={handlePullRequestsClick}
             />
           ) : null}
           {issuesSupported && !hiddenEntries.includes("issues") ? (
             <SidebarUtilityItem
-              icon={<IssueGlyph.issue />}
-              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+              icon={
+                <>
+                  <IssueGlyph.issue />
+                  <ForkAttentionBadge kind="issues" />
+                </>
+              }
+              label={issuesLabel}
               onClick={handleIssuesClick}
             />
           ) : null}
           {workflowsReachable ? (
             <SidebarUtilityItem
               active={isOnWorkflows}
-              icon={<WorkflowIcon className={cn(isOnWorkflows && "stroke-primary/85")} />}
-              label={gt`Workflows`}
+              icon={
+                <>
+                  <WorkflowIcon className={cn(isOnWorkflows && "stroke-primary/85")} />
+                  <ForkAttentionBadge kind="workflows" />
+                </>
+              }
+              label={workflowsLabel}
               onClick={handleWorkflowsClick}
             />
           ) : null}
