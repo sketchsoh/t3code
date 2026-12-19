@@ -33,6 +33,7 @@ function threadShellKey(thread: Pick<EnvironmentThreadShell, "environmentId" | "
 export function useForkMissionFocus({
   missionFocusGroupId,
   threads,
+  allThreads,
   sidebarContentRef,
   scrollSidebarToTop,
   projectByKey,
@@ -46,6 +47,8 @@ export function useForkMissionFocus({
 }: {
   readonly missionFocusGroupId: string | null;
   readonly threads: readonly EnvironmentThreadShell[];
+  /** Includes the environments hidden by the sidebar filter. */
+  readonly allThreads: readonly EnvironmentThreadShell[];
   readonly sidebarContentRef: RefObject<HTMLDivElement | null>;
   readonly scrollSidebarToTop: (pane: HTMLDivElement) => void;
   readonly projectByKey: ReadonlyMap<string, EnvironmentProject>;
@@ -68,12 +71,11 @@ export function useForkMissionFocus({
 }) {
   const startMissionTurn = useOrchestrationCommand(threadEnvironment.startTurn);
   const panelAnimations = usePanelAnimationSettings();
-  const missionMembers =
-    missionFocusGroupId === null
-      ? EMPTY_THREADS
-      : threads.filter(
-          (thread) => thread.group?.id === missionFocusGroupId && thread.archivedAt === null,
-        );
+  const isMember = (thread: EnvironmentThreadShell) =>
+    thread.group?.id === missionFocusGroupId && thread.archivedAt === null;
+  const missionMembers = missionFocusGroupId === null ? EMPTY_THREADS : threads.filter(isMember);
+  const hiddenMissionMembers =
+    missionFocusGroupId === null ? 0 : allThreads.filter(isMember).length - missionMembers.length;
   const missionGroup = missionMembers[0]?.group ?? null;
   const visibleMissionId = missionGroup?.id ?? null;
   const previousMissionId = useRef(visibleMissionId);
@@ -203,6 +205,7 @@ export function useForkMissionFocus({
   return {
     missionGroup,
     missionMembers,
+    hiddenMissionMembers,
     newMissionThread,
     briefMission,
     settleMission,
