@@ -404,7 +404,6 @@ function Panel({
           usage={{
             providerInstanceId: null,
             model: null,
-            providers: [],
             sources: [],
             contextWindow: null,
           }}

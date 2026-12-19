@@ -35,6 +35,7 @@ function setup() {
   const props = {
     groupName,
     members,
+    hiddenMembers: 0,
     environmentLabels: new Map([[running.environmentId, "Build Server"]]),
     onOpenThread: vi.fn(),
     onNewThreadInGroup: vi.fn(),
