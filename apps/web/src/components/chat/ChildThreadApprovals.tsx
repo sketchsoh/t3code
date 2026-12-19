@@ -24,7 +24,6 @@ import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 function ChildApproval({
   entry,
   onOpenThread,
-  omit,
 }: {
   entry: ChildThreadApproval;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
@@ -116,7 +115,6 @@ export function ChildThreadApprovals({
 }: {
   threadRef: ScopedThreadRef | null;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
-}) {
   omit?: (entry: ChildThreadApproval) => boolean;
 }) {
   const approvals = useAtomValue(childThreadApprovalsAtom(threadRef)).filter(

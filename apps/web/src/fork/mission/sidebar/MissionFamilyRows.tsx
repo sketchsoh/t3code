@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { useParams } from "@tanstack/react-router";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { resolveThreadRouteRef } from "../../../threadRoutes";
 import {
   isMissionThreadComplete,
@@ -10,25 +10,9 @@ import {
   type MissionThread,
   type MissionFamily,
 } from "../model";
-import {
-  useMissionActions,
-  useMissionFamilies,
-  useMissionHarnesses,
-  useMissionSource,
-  useMissionThreads,
-} from "../source";
+import { useMissionActions, useMissionHarnesses, useMissionThreads } from "../source";
 import { MissionIcon, ProviderMark } from "../ui";
 import "./sidebar.css";
-
-const leadIndexes = new WeakMap<readonly MissionFamily[], Map<string, MissionFamily>>();
-function familyAt(families: readonly MissionFamily[], key: string) {
-  let index = leadIndexes.get(families);
-  if (!index) {
-    index = new Map(families.filter((f) => f.members.length > 1).map((f) => [f.lead, f]));
-    leadIndexes.set(families, index);
-  }
-  return index.get(key);
-}
 
 function membersOf(family: MissionFamily, threads: ReadonlyMap<string, MissionThread>) {
   return family.members.flatMap((key) => {
@@ -41,43 +25,6 @@ export function familyProgress(family: MissionFamily, threads: ReadonlyMap<strin
   if (family.kind === "race") return `${family.members.length} runs`;
   const kids = membersOf(family, threads);
   return `${kids.filter(isMissionThreadComplete).length} of ${family.members.length - 1} agents done`;
-}
-
-export function useSidebarFamily(key: string) {
-  const source = useMissionSource();
-  const family = useSyncExternalStore(
-    source.subscribe,
-    () => familyAt(source.getFamilies(), key) ?? null,
-    () => null,
-  );
-  const progress = useSyncExternalStore(
-    source.subscribe,
-    () => (family ? familyProgress(family, source.getThreads()) : ""),
-    () => "",
-  );
-  const open = useParams({
-    strict: false,
-    select: (params) => {
-      const ref = family ? resolveThreadRouteRef(params) : null;
-      return ref !== null && (family?.members.includes(scopedThreadKey(ref)) ?? false);
-    },
-  });
-  return family ? { family, progress, open } : null;
-}
-
-export function MissionRaceMembers({
-  groupId,
-  environmentId,
-}: {
-  groupId: string;
-  environmentId: string | undefined;
-}) {
-  const threads = useMissionThreads();
-  const family = useMissionFamilies().find((f) => {
-    const lead = threads.get(f.lead);
-    return f.kind === "race" && lead?.groupId === groupId && lead.environmentId === environmentId;
-  });
-  return family ? <MissionMembers family={family} /> : null;
 }
 
 export function MissionMembers({

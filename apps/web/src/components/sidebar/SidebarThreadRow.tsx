@@ -2,8 +2,11 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { isDefaultGitBranch } from "../../fork/sidebar/sidebarMissionState";
 import { resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
-import { MissionMembers, useSidebarFamily } from "../../fork/mission/sidebar/MissionFamilyRows";
-
+import {
+  ForkChildTreeToggle,
+  ForkSidebarChildTree,
+  useHasForkChildren,
+} from "../../fork/sidebar/ForkSidebarChildTree";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -1062,8 +1065,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   } = props;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
-  const familyRow = useSidebarFamily(threadKey);
   const forkAttention = resolveThreadAttention(thread);
+  const hasForkChildren = useHasForkChildren(threadRef);
   const usesDefaultLayout = useClientSettings(
     (settings) => Object.keys(settings.sidebarRowLayout).length === 0,
   );
@@ -1648,14 +1651,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
   const statusNode =
-    familyRow?.family.bucket === "you" ? (
-      <span
-        data-sidebar-status=""
-        className={`mission-scope mission-tone-${familyRow.family.statusTone} text-xs font-medium`}
-      >
-        {familyRow.family.statusLabel}
-      </span>
-    ) : pendingSync && !urgentStatus ? (
+    pendingSync && !urgentStatus ? (
       <PendingSyncLabel />
     ) : visibleStatus ? (
       <span
@@ -1747,10 +1743,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         );
       case "branch":
-        if (familyRow)
-          return (
-            <span className="truncate text-secondary-label text-xs">{familyRow.progress}</span>
-          );
         if (!branch) return null;
         return token.form === "compact" ? (
           compactBranch
@@ -1768,7 +1760,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return familyRow ? null : subagentsBadge;
+        return hasForkChildren ? <ForkChildTreeToggle parentRef={threadRef} /> : subagentsBadge;
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -1945,9 +1937,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const forkChildTree =
-    props.section !== "settled" && familyRow?.open ? (
-      <MissionMembers family={familyRow.family} />
-    ) : null;
+    props.section === "settled" ? null : <ForkSidebarChildTree parentRef={threadRef} />;
+  const forkChildToggleOutsideLines =
+    props.section === "settled" ||
+    (["top", "middle", "bottom"] as const).some((line) =>
+      tokensFor(line).some((token) => token.id === "subagents"),
+    ) ? null : (
+      <ForkChildTreeToggle parentRef={threadRef} />
+    );
+
   const canToggleSettlement =
     variantAction === "unsnooze" ? props.snoozeSupported : props.settlementSupported;
   const actionLabel =
@@ -2173,6 +2171,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
+            {forkChildToggleOutsideLines}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -2294,6 +2293,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
+            {forkChildToggleOutsideLines}
             {sortable?.isDragging ? (
               dragDestination
             ) : (

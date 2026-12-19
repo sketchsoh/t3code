@@ -6,17 +6,19 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ChevronDownIcon, CircleCheckIcon, CircleDashedIcon, NetworkIcon } from "lucide-react";
 import {
+  useEffect,
   useState,
   useSyncExternalStore,
   type MouseEvent,
-  type ReactNode,
   type SyntheticEvent,
 } from "react";
 
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
 import { useSidebarMobile } from "../../components/ui/sidebar";
 import { cn } from "../../lib/utils";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useThreadShell } from "../../state/entities";
+import { threadFamilies } from "../../state/threads";
 import { EnvironmentMachineIcon } from "../../components/EnvironmentMachineIcon";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
 import { sidebarProviderEntriesAtom } from "../../state/sidebarProviderEntries";
@@ -125,19 +127,16 @@ function useChildTreeCollapse(parentKey: string) {
 
 const stopRowGesture = (event: SyntheticEvent) => event.stopPropagation();
 
+export function useHasForkChildren(parentRef: ScopedThreadRef): boolean {
+  return useAtomValue(forkChildRollupAtom(threadKey(parentRef))).count > 0;
+}
+
 /** The parent card's child count. It opens and closes the tree under the card. */
-export function ForkChildTreeToggle({
-  parentRef,
-  fallback = null,
-}: {
-  parentRef: ScopedThreadRef;
-  /** Shown instead when the thread has no orchestrator children. */
-  fallback?: ReactNode;
-}) {
+export function ForkChildTreeToggle({ parentRef }: { parentRef: ScopedThreadRef }) {
   const parentKey = threadKey(parentRef);
   const rollup = useAtomValue(forkChildRollupAtom(parentKey));
   const [collapsed, toggle] = useChildTreeCollapse(parentKey);
-  if (rollup.count === 0) return fallback;
+  if (rollup.count === 0) return null;
   const noun = rollup.count === 1 ? "child thread" : "child threads";
   return (
     <button
@@ -272,6 +271,14 @@ function ChildRow({
 /** Orchestrator children under their parent card, with settled ones folded into one line. */
 export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef }) {
   const parentKey = threadKey(parentRef);
+  // The server leaves long-settled children out of the list, so without this the count would drop
+  // to the few still listed once the parent is closed.
+  const { environmentId, threadId } = parentRef;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the parent's family in the thread family registry while its card is listed
+  useEffect(
+    () => threadFamilies.mount(appAtomRegistry, environmentId, threadId),
+    [environmentId, threadId],
+  );
   const rows = useAtomValue(forkChildTreeRowsAtom(parentKey));
   const [collapsed] = useChildTreeCollapse(parentKey);
   const [showSettled, setShowSettled] = useState(false);
