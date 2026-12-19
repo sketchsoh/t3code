@@ -6,11 +6,18 @@ import { readPreparedConnection } from "~/state/session";
 import { resolveAssetUrl } from "~/assets/assetUrls";
 import {
   artifactIndexProgress,
+  artifactRetries,
   previewRetryHandlers,
   threadsRead,
 } from "./artifacts/indexProgress";
+import { readWholeThread, type WholeThread } from "./artifacts/wholeThread";
+import { useArtifactStatus } from "./artifacts/indexProgress";
+import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
 import {
   hostFileLinks,
+  markdownImages,
+  mergeArtifactSources,
+  type ArtifactSource,
   artifactProjectionSignature,
   awaitAsyncResultValue,
   classifyArtifactImageTarget,
@@ -39,6 +46,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   ProviderInstanceId,
   RuntimeRequestId,
+  type AssetResource,
   type EnvironmentId,
   type ModelSelection,
   type OrchestrationGetTurnDiffResult,
@@ -427,6 +435,8 @@ interface ArtifactMeta {
   readonly title: string | null;
   readonly checkpointOrdinal: number | null;
   readonly filePath: string | null;
+  /** The picture's address as the answer wrote it. */
+  readonly source?: string;
   readonly additions: number;
   readonly deletions: number;
 }
@@ -441,7 +451,7 @@ function basenameOf(url: string): string {
 
 function deriveArtifactsForProjection(
   key: string,
-  projection: OrchestrationV2ThreadProjection | null,
+  projection: ArtifactSource | null,
 ): readonly MissionArtifact[] {
   if (projection === null) return EMPTY_ARTIFACTS;
   const ref = refOf(key);
@@ -451,7 +461,8 @@ function deriveArtifactsForProjection(
   const artifacts: MissionArtifact[] = [];
   const seenUrls = new Set<string>();
   for (const message of projection.messages) {
-    if (message.role === "user") continue;
+    const mine = message.role === "user";
+    if (message.role !== "assistant" && !mine) continue;
     const messageId = String(message.id);
     const runId = message.runId === null ? null : String(message.runId);
     const createdAt = toIso(message.createdAt);
@@ -480,8 +491,12 @@ function deriveArtifactsForProjection(
       artifacts.push({
         id,
         threadKey: key,
-        name: attachment.name,
+        name:
+          mine && /^(?:image|pasted-image)\.\w+$/i.test(attachment.name)
+            ? `Yours, ${DateTime.toDate(message.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
+            : attachment.name,
         kind,
+        ...(mine ? { mine } : {}),
         createdAt,
         runId,
         messageId,
@@ -491,17 +506,12 @@ function deriveArtifactsForProjection(
         versions: [{ id: "v1", label: "Attachment", preview: { status: "idle" } }],
       });
     }
+    if (mine) continue;
     const text = message.text;
-    const imagePattern = /!\[([^\]]*)\]\((\S+?)(?:\s+"[^"]*")?\)/g;
-    for (const match of text.matchAll(imagePattern)) {
-      const url = match[2] ?? "";
-      if (url.length === 0) continue;
-      const dedupe = `${messageId}:${url}`;
-      if (seenUrls.has(dedupe)) continue;
-      seenUrls.add(dedupe);
-      const name = match[1]?.trim() || basenameOf(url);
-      const id = `${key}:image:${messageId}:${url}`;
-      const imageTarget = classifyArtifactImageTarget(url, null);
+    for (const { alt, target } of markdownImages(text)) {
+      const name = alt || basenameOf(target);
+      const id = `${key}:image:${target}`;
+      const imageTarget = classifyArtifactImageTarget(target, null);
       artifactMeta.set(id, {
         kind: "image",
         artifactKind: "image",
@@ -512,6 +522,7 @@ function deriveArtifactsForProjection(
         title: null,
         checkpointOrdinal: null,
         filePath: imageTarget.kind === "host-file" ? imageTarget.path : null,
+        source: target,
         additions: 0,
         deletions: 0,
       });
@@ -603,7 +614,9 @@ function deriveArtifactsForProjection(
   const grouped = new Map<string, MissionArtifact>();
   for (const artifact of artifacts) {
     const group = artifact.kind === "diff" ? artifact.name : artifact.id;
-    const previous = grouped.get(group);
+    const previous = artifact.kind === "diff" ? grouped.get(group) : undefined;
+    // A picture shown twice is one file. It sits where it was shown last.
+    grouped.delete(group);
     const versions = [
       ...(previous?.versions ?? []),
       ...artifact.versions.map((version) => ({ ...version, id: artifact.id })),
@@ -808,6 +821,7 @@ interface LiveEngine {
   readonly getArtifactStore: (
     key: string,
     enabled: boolean,
+    whole?: boolean,
   ) => MissionDetailStore<readonly MissionArtifact[]>;
   readonly getEventStore: (
     key: string,
@@ -928,6 +942,7 @@ function createLiveEngine(): LiveEngine {
       indexStores.clear();
       previewStates.clear();
       artifactMeta.clear();
+      wholeThreads.clear();
       snapshot = EMPTY_SNAPSHOT;
     },
     onMainActivate: () => {
@@ -945,6 +960,7 @@ function createLiveEngine(): LiveEngine {
     readonly initial: T;
   }): {
     readonly store: MissionDetailStore<T>;
+    readonly refresh: () => void;
     readonly dispose: () => void;
   } => {
     let value = options.initial;
@@ -988,6 +1004,11 @@ function createLiveEngine(): LiveEngine {
     };
     return {
       store: { subscribe, get: () => value },
+      refresh: () => {
+        if (!attached) return;
+        lastAtomValue = Symbol("stale");
+        readAndMaybeNotify(true);
+      },
       dispose: () => {
         if (attached) {
           attached = false;
@@ -1087,24 +1108,66 @@ function createLiveEngine(): LiveEngine {
     return store;
   };
 
-  const getArtifactStore = (key: string, enabled: boolean) => {
+  const wholeThreads = new Map<
+    string,
+    { readonly at: number; readonly thread: Promise<WholeThread | null> }
+  >();
+  const wholeThread = (key: string, ref: ScopedThreadRef, since = 0) => {
+    const known = wholeThreads.get(key);
+    if (known !== undefined && known.at >= since) return known.thread;
+    const read = { at: Date.now(), thread: readWholeThread(ref) };
+    wholeThreads.set(key, read);
+    void read.thread.then((result) => {
+      if (result === null && wholeThreads.get(key) === read) wholeThreads.delete(key);
+    });
+    return read.thread;
+  };
+
+  const getArtifactStore = (key: string, enabled: boolean, whole = false) => {
     if (!enabled) return EMPTY_ARTIFACT_STORE;
-    const cached = artifactStores.get(key);
+    const cacheKey = whole ? `whole:${key}` : key;
+    const cached = artifactStores.get(cacheKey);
     if (cached !== undefined) return cached;
     const ref = refOf(key);
     if (ref === null) return EMPTY_ARTIFACT_STORE;
     let lastSignature: string | null = null;
     let lastArtifacts: readonly MissionArtifact[] = EMPTY_ARTIFACTS;
     let subscribers = 0;
+    let older: WholeThread | null = null;
+    let reading = false;
+    let failedAt = 0;
+    const readOlder = () => {
+      if (reading || subscribers === 0) return;
+      reading = true;
+      useArtifactStatus.getState().setReading(key, "reading");
+      void wholeThread(key, ref, Date.now()).then((result) => {
+        reading = false;
+        failedAt = result === null ? Date.now() : 0;
+        useArtifactStatus.getState().setReading(key, result === null ? "failed" : null);
+        if (result === null) return;
+        older = result;
+        lastSignature = null;
+        handle.refresh();
+      });
+    };
     const handle = makeAtomStore<readonly MissionArtifact[]>({
       atomFor: () => environmentThreadDetails.stateAtom(ref),
       derive: (raw) => {
         const state = raw as EnvironmentThreadState;
         const projection = Option.getOrNull(state.data);
+        // The chat can load a window that starts after the last full read.
+        const first = projection?.messages[0];
+        if (
+          older !== null &&
+          first !== undefined &&
+          !older.messageIds.has(String(first.id)) &&
+          Date.now() - failedAt > 10_000
+        )
+          queueMicrotask(readOlder);
         const signature = artifactProjectionSignature(projection);
         if (signature === lastSignature) return lastArtifacts;
         lastSignature = signature;
-        const next = deriveArtifactsForProjection(key, projection);
+        const next = deriveArtifactsForProjection(key, mergeArtifactSources(older, projection));
         lastArtifacts = reuseEqualArtifacts(lastArtifacts, next);
         return lastArtifacts;
       },
@@ -1114,19 +1177,23 @@ function createLiveEngine(): LiveEngine {
     const wrapped: MissionDetailStore<readonly MissionArtifact[]> = {
       subscribe: (listener) => {
         subscribers += 1;
-        artifactStores.set(key, wrapped);
+        artifactStores.set(cacheKey, wrapped);
         const unsubscribe = handle.store.subscribe(listener);
+        if (whole && older === null) readOlder();
         return () => {
           unsubscribe();
           subscribers = Math.max(0, subscribers - 1);
-          if (subscribers === 0 && artifactStores.get(key) === wrapped) {
-            artifactStores.delete(key);
+          // Stopping the engine drops the file details, so the next reader derives them again.
+          if (subscribers === 0) lastSignature = null;
+          if (subscribers === 0 && artifactStores.get(cacheKey) === wrapped) {
+            artifactStores.delete(cacheKey);
           }
         };
       },
       get: () => handle.store.get(),
     };
-    artifactStores.set(key, wrapped);
+    artifactRetries.set(key, readOlder);
+    artifactStores.set(cacheKey, wrapped);
     return wrapped;
   };
 
@@ -1291,6 +1358,8 @@ function createLiveEngine(): LiveEngine {
     const id = previewKey(artifactId, versionIndex);
     previewStates.set(id, state);
     previewSetAt.set(id, Date.now());
+    if (state.status === "unavailable" && state.gone)
+      useArtifactStatus.getState().setGone(artifactId, true);
     previewStores.get(id)?.notify();
   };
 
@@ -1305,6 +1374,67 @@ function createLiveEngine(): LiveEngine {
           candidate.environmentId === shell.environmentId && candidate.id === shell.projectId,
       );
     return project?.workspaceRoot ?? null;
+  };
+
+  type HostAnswer = { readonly url: string } | "gone" | "unreachable";
+  const mintUrl = async (ref: ScopedThreadRef, resource: AssetResource): Promise<HostAnswer> => {
+    const connection = readPreparedConnection(ref.environmentId);
+    if (!connection) return "unreachable";
+    const result = await executeAtomQuery(
+      appAtomRegistry,
+      assetEnvironment.createUrl({ environmentId: ref.environmentId, input: { resource } }),
+      { label: "Artifact file", reportFailure: false, refresh: true },
+    );
+    if (result._tag === "Success") {
+      const url = resolveAssetUrl(connection.httpBaseUrl, result.value.relativeUrl);
+      return url ? { url } : "unreachable";
+    }
+    const error = squashAtomCommandFailure(result);
+    const tag =
+      typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "";
+    return /^Asset(?!SigningKey)/.test(tag) ? "gone" : "unreachable";
+  };
+
+  const RETRY_DELAYS_MS = [1_500, 4_000, 10_000];
+  const loadHostFile = (
+    artifactId: string,
+    versionIndex: number,
+    meta: ArtifactMeta,
+    ref: ScopedThreadRef,
+    resources: readonly AssetResource[],
+    show: (url: string) => void,
+    attempt = 0,
+  ) => {
+    const id = previewKey(artifactId, versionIndex);
+    if (attempt === 0) setPreviewState(artifactId, versionIndex, { status: "loading" });
+    const run = async (): Promise<HostAnswer> => {
+      for (const resource of resources) {
+        const answer = await mintUrl(ref, resource);
+        if (answer !== "gone") return answer;
+      }
+      return "gone";
+    };
+    void run()
+      .catch((): HostAnswer => "unreachable")
+      .then((answer) => {
+        if (typeof answer === "object") return show(answer.url);
+        const delay = answer === "unreachable" ? RETRY_DELAYS_MS[attempt] : undefined;
+        if (delay !== undefined && previewStores.has(id)) {
+          window.setTimeout(
+            () => loadHostFile(artifactId, versionIndex, meta, ref, resources, show, attempt + 1),
+            delay,
+          );
+          return;
+        }
+        setPreviewState(artifactId, versionIndex, {
+          status: "unavailable",
+          reason:
+            answer === "gone"
+              ? unavailableArtifactMessage(meta.artifactKind)
+              : "The host did not answer. Try again in a moment.",
+          ...(answer === "gone" ? { gone: true as const } : {}),
+        });
+      });
   };
 
   const loadArtifactPreview = (artifactId: string, versionIndex: number) => {
@@ -1322,89 +1452,46 @@ function createLiveEngine(): LiveEngine {
       environmentId: meta.environmentId as EnvironmentId,
       threadId: meta.threadId as ThreadId,
     };
+    const showUrl = (url: string) =>
+      setPreviewState(artifactId, versionIndex, {
+        status: "ready",
+        preview:
+          meta.kind === "image"
+            ? { type: "image", url, alt: meta.alt }
+            : { type: "link", url, title: meta.title ?? meta.alt },
+      });
     if (meta.attachmentId) {
-      const connection = readPreparedConnection(ref.environmentId);
-      const unavailable = () =>
-        setPreviewState(artifactId, versionIndex, {
-          status: "unavailable",
-          reason: "The host could not provide an attachment link.",
-        });
-      if (!connection) return unavailable();
-      setPreviewState(artifactId, versionIndex, { status: "loading" });
-      void executeAtomQuery(
-        appAtomRegistry,
-        assetEnvironment.createUrl({
-          environmentId: ref.environmentId,
-          input: { resource: { _tag: "attachment", attachmentId: meta.attachmentId } },
-        }),
-        { label: "Artifact attachment", reportFailure: false },
-      )
-        .then((result) => {
-          if (result._tag !== "Success") return unavailable();
-          const url = resolveAssetUrl(connection.httpBaseUrl, result.value.relativeUrl);
-          if (!url) return unavailable();
-          setPreviewState(artifactId, versionIndex, {
-            status: "ready",
-            preview:
-              meta.kind === "image"
-                ? { type: "image", url, alt: meta.alt }
-                : { type: "link", url, title: meta.alt },
-          });
-        })
-        .catch(unavailable);
+      const resource: AssetResource = { _tag: "attachment", attachmentId: meta.attachmentId };
+      loadHostFile(artifactId, versionIndex, meta, ref, [resource], showUrl);
       return;
     }
-    if (meta.kind === "image" || (meta.kind === "link" && meta.filePath !== null)) {
-      if (meta.url !== null) {
+    if (meta.source !== undefined) {
+      const media = resolveMediaSource(meta.source, {
+        threadId: ref.threadId,
+        workspaceRoot: readThreadWorkspaceRoot(ref),
+        imageEmbed: true,
+      });
+      if (media?.access === "direct") return showUrl(media.uri);
+      if (media?.access !== "environment") {
         setPreviewState(artifactId, versionIndex, {
-          status: "ready",
-          preview: { type: "image", url: meta.url, alt: meta.alt },
+          status: "unavailable",
+          reason: unavailableArtifactMessage(meta.artifactKind),
+          gone: true,
         });
         return;
       }
-      if (meta.filePath !== null) {
-        const connection = readPreparedConnection(ref.environmentId);
-        const target = classifyArtifactImageTarget(meta.filePath, readThreadWorkspaceRoot(ref));
-        const unavailable = () =>
-          setPreviewState(artifactId, versionIndex, {
-            status: "unavailable",
-            reason: unavailableArtifactMessage(meta.artifactKind),
-          });
-        if (!connection || target.kind !== "host-file") return unavailable();
-        setPreviewState(artifactId, versionIndex, { status: "loading" });
-        void executeAtomQuery(
-          appAtomRegistry,
-          assetEnvironment.createUrl({
-            environmentId: ref.environmentId,
-            input: {
-              resource: {
-                _tag: target.insideWorkspace ? "workspace-file" : "media-file",
-                threadId: ref.threadId,
-                path: target.path,
-              },
-            },
-          }),
-          { label: "Artifact file", reportFailure: false },
-        )
-          .then((result) => {
-            if (result._tag !== "Success") return unavailable();
-            const url = resolveAssetUrl(connection.httpBaseUrl, result.value.relativeUrl);
-            if (!url) return unavailable();
-            setPreviewState(artifactId, versionIndex, {
-              status: "ready",
-              preview:
-                meta.kind === "image"
-                  ? { type: "image", url, alt: meta.alt }
-                  : { type: "link", url, title: meta.title },
-            });
-          })
-          .catch(unavailable);
-        return;
-      }
-      setPreviewState(artifactId, versionIndex, {
-        status: "unavailable",
-        reason: unavailableArtifactMessage(meta.artifactKind),
-      });
+      loadHostFile(artifactId, versionIndex, meta, ref, [media.resource], showUrl);
+      return;
+    }
+    if (meta.kind === "link" && meta.filePath !== null) {
+      const target = classifyArtifactImageTarget(meta.filePath, readThreadWorkspaceRoot(ref));
+      if (target.kind !== "host-file") return showUrl(target.url);
+      const resource: AssetResource = {
+        _tag: target.insideWorkspace ? "workspace-file" : "media-file",
+        threadId: ref.threadId,
+        path: target.path,
+      };
+      loadHostFile(artifactId, versionIndex, meta, ref, [resource], showUrl);
       return;
     }
     if (meta.kind === "link") {
@@ -1499,7 +1586,6 @@ function createLiveEngine(): LiveEngine {
     let unsubMain: (() => void) | null = null;
     const storeListeners = new Set<() => void>();
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    const cleanups = new Set<() => void>();
     let queue: string[] = [];
     let limit = ARTIFACT_THREAD_PAGE;
     let older = 0;
@@ -1522,7 +1608,8 @@ function createLiveEngine(): LiveEngine {
       pump();
     };
     const rebuildValue = () => {
-      value = [...collected.values()].flat();
+      // Threads finish loading out of order. The list stays newest first.
+      value = [...queuedOrSeen].flatMap((key) => collected.get(key) ?? []);
       threadsRead.set(value, collected.size);
       artifactIndexProgress.set(value, {
         read: collected.size,
@@ -1548,10 +1635,7 @@ function createLiveEngine(): LiveEngine {
       }, 150);
       timers.add(timer);
     };
-    const addThreadArtifacts = (
-      key: string,
-      projection: OrchestrationV2ThreadProjection | null,
-    ) => {
+    const addThreadArtifacts = (key: string, projection: ArtifactSource | null) => {
       failedKeys.delete(key);
       const artifacts = deriveArtifactsForProjection(key, projection);
       collected.set(key, artifacts);
@@ -1580,40 +1664,12 @@ function createLiveEngine(): LiveEngine {
         finishLoad();
         return;
       }
-      const stateAtom = environmentThreadDetails.stateAtom(ref);
-      const initial = appAtomRegistry.get(stateAtom);
-      const projection = Option.getOrNull(initial.data);
-      if (projection !== null) {
-        addThreadArtifacts(key, projection);
-        finishLoad();
-        return;
-      }
-      const unmount = appAtomRegistry.mount(stateAtom);
-      let done = false;
-      let unsubscribe: (() => void) | null = null;
-      const timer = setTimeout(() => {
-        timers.delete(timer);
-        cleanup();
-        failedKeys.add(key);
-        scheduleRebuild();
-        finishLoad();
-      }, 10_000);
-      timers.add(timer);
-      const cleanup = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        timers.delete(timer);
-        unsubscribe?.();
-        unmount();
-        cleanups.delete(cleanup);
-      };
-      cleanups.add(cleanup);
-      unsubscribe = appAtomRegistry.subscribe(stateAtom, (state: EnvironmentThreadState) => {
-        const loaded = Option.getOrNull(state.data);
-        if (loaded === null) return;
-        cleanup();
-        addThreadArtifacts(key, loaded);
+      void wholeThread(key, ref, engine.getThread(key)?.updatedAt ?? 0).then((thread) => {
+        if (stopped || !queuedOrSeen.has(key)) return;
+        if (thread === null) {
+          failedKeys.add(key);
+          scheduleRebuild();
+        } else addThreadArtifacts(key, thread);
         finishLoad();
       });
     };
@@ -1678,8 +1734,6 @@ function createLiveEngine(): LiveEngine {
             unsubMain = null;
             for (const timer of timers) clearTimeout(timer);
             timers.clear();
-            for (const cleanup of cleanups) cleanup();
-            cleanups.clear();
             scheduled = false;
             rebuildScheduled = false;
             activeLoads = 0;

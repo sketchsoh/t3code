@@ -356,7 +356,7 @@
 
   .mission-page-header-actions {
     position: absolute;
-    right: 22px;
+    right: var(--mission-hd-end, 22px);
     top: 10px;
     display: flex;
     align-items: center;
@@ -1069,7 +1069,22 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 22px;
+    /* The desktop app draws its window buttons over the top right corner. */
+    --mission-hd-end: max(22px, calc(var(--workspace-controls-right, 0px) + 6px));
+    padding: 0 var(--mission-hd-end) 0 22px;
+  }
+  /* With the sidebar closed its toggle, and the Mac window buttons, sit over the top left corner. */
+  :is(
+      [data-sidebar-state="collapsed"]:not([data-sidebar-drag-state="expanded"]),
+      [data-sidebar-drag-state="collapsed"]
+    )
+    .mission-hd {
+    padding-left: var(--workspace-titlebar-content-left, 22px);
+  }
+  @media (max-width: 767px) {
+    [data-sidebar-state] .mission-hd {
+      padding-left: var(--workspace-titlebar-content-left, 22px);
+    }
   }
   .mission-hd > nav {
     display: flex;
@@ -1108,7 +1123,7 @@
   }
   .mission-hd-actions {
     position: absolute;
-    right: 22px;
+    right: var(--mission-hd-end, 22px);
     top: 10px;
     display: flex;
     align-items: center;

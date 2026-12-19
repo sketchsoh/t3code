@@ -13,6 +13,36 @@ import { missionPage, missionZoom } from "../zoom";
 import { useMissionFamilies } from "../source";
 import "./sidebar.css";
 
+const ARTIFACTS_PATH = "/mission/artifacts";
+
+/** Files from every thread. Pressing it again goes back, like Mission Control. */
+export function ArtifactsSidebarButton() {
+  const current = useLocation({ select: (location) => location.pathname === ARTIFACTS_PATH });
+  const navigate = useNavigate();
+  const actions = useMissionActions();
+  const ref = resolveThreadRouteRef(useParams({ strict: false }));
+  return (
+    <button
+      type="button"
+      className="mission-scope mission-mcb mission-mcb-next"
+      aria-current={current ? "page" : undefined}
+      onClick={() => {
+        const store = useMissionStore.getState();
+        if (current) {
+          if (store.activeThreadKey) void actions.open(store.activeThreadKey);
+          else void navigate({ to: "/", viewTransition: missionPage() });
+          return;
+        }
+        if (ref) store.setActiveThreadKey(scopedThreadKey(ref));
+        void navigate({ to: ARTIFACTS_PATH, viewTransition: missionPage() });
+      }}
+    >
+      <MissionIcon name="images" />
+      <span>Artifacts</span>
+    </button>
+  );
+}
+
 export function MissionSidebarButton({
   fixtureCurrent,
   onFixtureClick,
@@ -23,7 +53,8 @@ export function MissionSidebarButton({
   const pathname = useLocation({ select: (location) => location.pathname });
   const navigate = useNavigate();
   const families = useMissionFamilies();
-  const current = fixtureCurrent ?? pathname.startsWith("/mission");
+  const current =
+    fixtureCurrent ?? (pathname.startsWith("/mission") && pathname !== ARTIFACTS_PATH);
   const ref = resolveThreadRouteRef(useParams({ strict: false }));
   const actions = useMissionActions();
   function toggle() {
