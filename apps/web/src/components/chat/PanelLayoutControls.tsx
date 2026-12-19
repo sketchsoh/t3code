@@ -191,7 +191,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           className="flex items-center justify-end gap-1"
           data-panel-rail-controls={showRightPanelControl ? "" : undefined}
         >
-          <span className="mx-0.5 h-[18px] w-px bg-border" data-panel-rail-divider aria-hidden />
+          <span className="mx-0.5 h-[18px] w-px bg-border" aria-hidden />
           <ArtifactsRailButton threadKey={threadKey} />
           {threadPanelControl}
         </div>
@@ -317,7 +317,9 @@ export function WorkspaceTitlebarControls(props: {
           />
         </span>
       ) : null}
-      <div className="pointer-events-auto flex h-full items-center">{props.children}</div>
+      <div className="pointer-events-auto h-full items-center" data-panel-titlebar-group>
+        {props.children}
+      </div>
     </div>
   );
 }

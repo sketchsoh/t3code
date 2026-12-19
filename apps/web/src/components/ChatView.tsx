@@ -7,7 +7,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { useThreadTitle } from "../state/threadTitles";
-import { RemainingApprovals } from "../fork/mission/graph/RemainingApprovals";
+import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -505,7 +505,6 @@ import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { ArtifactsRail } from "../fork/mission/artifacts/ArtifactsRail";
-import { AgentGraph } from "../fork/mission/graph/AgentGraph";
 import { TimelineDrawer } from "../fork/mission/timeline/TimelineDrawer";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
@@ -4168,9 +4167,6 @@ export default function ChatView(props: ChatViewProps) {
       .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
-  const agentGraphFooter = activeThreadKey ? (
-    <AgentGraph key={`graph:${activeThreadKey}`} threadKey={activeThreadKey} />
-  ) : null;
   const timelineFooter =
     !mergeBackPending &&
     !hasThreadNow &&
@@ -4178,9 +4174,7 @@ export default function ChatView(props: ChatViewProps) {
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns &&
     missingWorkspace === null ? (
-      <>
-        {agentGraphFooter}
-      </>
+      null
     ) : (
       <>
         {mergeBackPending ? (
@@ -4188,7 +4182,6 @@ export default function ChatView(props: ChatViewProps) {
             <PendingMergeBackRow />
           </div>
         ) : null}
-        {agentGraphFooter}
         <ThreadNow
           key={routeThreadKey}
           attention={attentionNow}
@@ -4724,7 +4717,7 @@ export default function ChatView(props: ChatViewProps) {
                         quietKeys={activePendingUserInput !== null}
                       />
                     ) : (
-                      <RemainingApprovals
+                      <ChildThreadApprovals
                         threadRef={activeThreadRef}
                         onOpenThread={onOpenRelatedThreadStable}
                       />

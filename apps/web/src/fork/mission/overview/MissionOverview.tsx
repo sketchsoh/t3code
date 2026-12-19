@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 
 import {
   enabledMissionHarnesses,
+  groupMissionHarnesses,
   agoLabel,
   missionStateTone,
   missionStateIcon,
@@ -2038,8 +2039,8 @@ export function MissionOverview() {
           className="mission-toolbar-status"
         />
         <div className="mission-toolbar-harnesses" role="group" aria-label="Harness">
-          {instances
-            .filter(
+          {groupMissionHarnesses(
+            instances.filter(
               (h) =>
                 (h.enabled && !h.removed) ||
                 (mode === "fixture" &&
@@ -2047,16 +2048,18 @@ export function MissionOverview() {
                   threadList.some(
                     (t) => t.providerInstanceId === h.providerInstanceId && t.state !== "settled",
                   )),
-            )
-            .map((harness) => (
+            ),
+          ).map(({ first: harness, ids }) => {
+            const available = instances.some((h) => ids.includes(h.id) && h.enabled && h.available);
+            return (
               <button
                 key={harness.id}
                 type="button"
-                aria-pressed={filters.harnessIds.includes(harness.id)}
-                aria-label={`${harness.label}${harness.removed ? ", removed" : !harness.enabled ? ", off" : !harness.available ? ", unavailable" : ""}`}
+                aria-pressed={ids.some((id) => filters.harnessIds.includes(id))}
+                aria-label={`${harness.label}${harness.removed ? ", removed" : available ? "" : ", unavailable"}`}
                 onClick={() => {
                   markFlip();
-                  toggleHarnessFilter(harness.id);
+                  toggleHarnessFilter(...ids);
                 }}
               >
                 <ProviderMark
@@ -2064,10 +2067,11 @@ export function MissionOverview() {
                   label={harness.label}
                   size={16}
                   removed={harness.removed}
-                  enabled={harness.enabled && harness.available}
+                  enabled={available}
                 />
               </button>
-            ))}
+            );
+          })}
           <button
             ref={manageHarnessesRef}
             type="button"

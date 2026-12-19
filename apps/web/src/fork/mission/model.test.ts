@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  agentRounds,
+  agentSteps,
   agoLabel,
   enabledMissionHarnesses,
+  groupMissionHarnesses,
   buildMissionFamilies,
   buildMissionFamily,
   changeTotal,
@@ -67,6 +70,9 @@ function makeThread(id: string, overrides: Partial<MissionThread> = {}): Mission
     afterKeys: [],
     tests: null,
     workedFor: null,
+    startedAt: null,
+    endedAt: null,
+    outcome: null,
     tokens: null,
     artifactCount: null,
     updatedAt: null,
@@ -102,6 +108,18 @@ describe("missionThreadKey", () => {
         { ...offline, removed: true },
       ]),
     ).toEqual([offline]);
+  });
+  it("shows a harness once when several machines run it, and keeps two accounts apart", () => {
+    const claude = { driverKind: "claudeAgent", label: "Claude" };
+    const groups = groupMissionHarnesses([
+      { id: "Desktop:claude", ...claude },
+      { id: "Desktop:work", ...claude, label: "Claude (work)" },
+      { id: "Laptop:claude", ...claude },
+    ]);
+    expect(groups.map((group) => group.ids)).toEqual([
+      ["Desktop:claude", "Laptop:claude"],
+      ["Desktop:work"],
+    ]);
   });
   it("keys harnesses by environment and provider", () => {
     expect(missionHarnessKey("Desktop", "claude")).toBe("Desktop:claude");
@@ -510,6 +528,9 @@ describe("null data stays null", () => {
     lastError: null,
     tests: null,
     workedFor: null,
+    startedAt: null,
+    endedAt: null,
+    outcome: null,
     tokens: null,
     artifactCount: null,
     updatedAt: null,
@@ -569,5 +590,73 @@ describe("labels and formatting", () => {
     expect(leadOfThread(new Map(), "missing")).toBeNull();
     expect(buildMissionFamily(new Map(), "missing")).toBeNull();
     expect(frontKeyOf(new Map(), "missing")).toBeNull();
+  });
+});
+
+describe("agentSteps", () => {
+  const ids = (agents: readonly [string, number | null, number | null][]) =>
+    agentSteps(agents.map(([id, startedAt, endedAt]) => ({ id, startedAt, endedAt }))).map((step) =>
+      step.map((agent) => agent.id),
+    );
+
+  it("puts side-by-side agents in one step and later agents in the next", () => {
+    expect(
+      ids([
+        ["review", 30, 40],
+        ["b", 11, 25],
+        ["a", 10, 20],
+        ["base", 0, 9],
+      ]),
+    ).toEqual([["base"], ["a", "b"], ["review"]]);
+  });
+
+  it("starts a step after the first report even while another agent still runs", () => {
+    expect(
+      ids([
+        ["long", 0, null],
+        ["short", 1, 5],
+        ["review", 6, 8],
+        ["queued", null, null],
+        ["queued-2", null, null],
+      ]),
+    ).toEqual([["long", "short"], ["review"], ["queued", "queued-2"]]);
+  });
+});
+
+describe("agentRounds", () => {
+  it("links each reviewer to the work since the last review", () => {
+    const agent = (
+      title: string,
+      startedAt: number,
+      branch: string,
+      outcome: MissionThread["outcome"] = "done",
+    ) => makeThread(title, { title, startedAt, endedAt: startedAt + 5, branch, outcome });
+    const rounds = agentRounds(
+      [
+        agent("Base", 0, "mission/base", "stopped"),
+        agent("Base again", 10, "mission/base"),
+        agent("Gate review", 20, "main"),
+        agent("Review fixes", 30, "main"),
+        agent("Base: recheck", 40, "main"),
+        agent("Part 3: Review", 50, "mission/review"),
+        agent("Part 4: Race", 51, "mission/race"),
+        agent("Combined review", 60, "main"),
+        agent("Polish", 70, "mission/polish"),
+      ],
+      "main",
+    );
+    expect(
+      rounds.map((round) => [
+        round.steps.map((step) => step.map((item) => item.title)),
+        round.reviewers.map((item) => item.title),
+      ]),
+    ).toEqual([
+      [[["Base"]], []],
+      [[["Base again"]], ["Gate review"]],
+      [[["Review fixes"]], ["Base: recheck"]],
+      [[["Part 3: Review", "Part 4: Race"]], ["Combined review"]],
+      [[["Polish"]], []],
+    ]);
+    expect(rounds.map((round) => round.followsReview)).toEqual([false, false, true, false, false]);
   });
 });

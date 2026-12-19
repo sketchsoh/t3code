@@ -134,7 +134,6 @@ export function ChildThreadApprovals({
 }: {
   threadRef: ScopedThreadRef | null;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
-}) {
   omit?: (entry: ChildThreadApproval) => boolean;
 }) {
   const approvals = useAtomValue(childThreadApprovalsAtom(threadRef)).filter(

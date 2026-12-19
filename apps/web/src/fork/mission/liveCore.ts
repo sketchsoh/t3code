@@ -300,6 +300,17 @@ function waitingTextFor(state: MissionState): string | null {
   }
 }
 
+function runOutcome(
+  status: NonNullable<RuntimeThreadShell["latestRun"]>["status"] | undefined,
+): MissionThread["outcome"] {
+  if (status === "completed") return "done";
+  if (status === "failed") return "failed";
+  if (status === "interrupted" || status === "cancelled" || status === "rolled_back") {
+    return "stopped";
+  }
+  return null;
+}
+
 function workedFor(shell: RuntimeThreadShell): string | null {
   const started = toMs(shell.latestRun?.startedAt);
   const completed = toMs(shell.latestRun?.completedAt);
@@ -379,6 +390,9 @@ function buildLiveThread(
     afterKeys: EMPTY_AFTER_KEYS,
     tests: null,
     workedFor: workedFor(shell),
+    startedAt: toMs(shell.latestRun?.startedAt),
+    endedAt: toMs(shell.latestRun?.completedAt),
+    outcome: runOutcome(shell.latestRun?.status),
     tokens: null,
     artifactCount: null,
     updatedAt: toMs(shell.updatedAt),
@@ -444,6 +458,9 @@ function sameThread(left: MissionThread, right: MissionThread): boolean {
     left.won === right.won &&
     left.tests === right.tests &&
     left.workedFor === right.workedFor &&
+    left.startedAt === right.startedAt &&
+    left.endedAt === right.endedAt &&
+    left.outcome === right.outcome &&
     left.tokens === right.tokens &&
     left.artifactCount === right.artifactCount &&
     left.updatedAt === right.updatedAt &&

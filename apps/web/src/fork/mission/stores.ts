@@ -63,7 +63,7 @@ export interface MissionState {
   readonly activeThreadKey: string | null;
   setFilters: (patch: Partial<MissionFilters>) => void;
   setStatusFilter: (status: MissionStatusFilter) => void;
-  toggleHarnessFilter: (harnessId: string) => void;
+  toggleHarnessFilter: (...harnessIds: readonly string[]) => void;
   clearHarnessFilters: () => void;
   setEnvironmentFilter: (environment: string | null) => void;
   setQuery: (query: string) => void;
@@ -130,12 +130,11 @@ export const useMissionStore = create<MissionState>((set) => ({
     set((state) => ({
       overview: { ...state.overview, scrollY: 0, filters: { ...state.overview.filters, status } },
     })),
-  toggleHarnessFilter: (harnessId) =>
+  toggleHarnessFilter: (...toggled) =>
     set((state) => {
       const current = state.overview.filters.harnessIds;
-      const harnessIds = current.includes(harnessId)
-        ? current.filter((id) => id !== harnessId)
-        : [...current, harnessId];
+      const rest = current.filter((id) => !toggled.includes(id));
+      const harnessIds = rest.length < current.length ? rest : [...current, ...toggled];
       return {
         overview: {
           ...state.overview,
