@@ -89,7 +89,7 @@
     }
   }
 
-  [data-fork-rail="true"] [data-fork-rail-resizer] {
+  [data-fork-rail-resizer] {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -100,7 +100,7 @@
     z-index: 40;
   }
 
-  [data-fork-rail="true"] [data-fork-rail-resizer]::after {
+  [data-fork-rail-resizer]::after {
     content: "";
     position: absolute;
     top: 0;
@@ -111,8 +111,8 @@
     transition: background-color 120ms ease;
   }
 
-  [data-fork-rail="true"] [data-fork-rail-resizer]:hover::after,
-  :root[data-fork-rail-resizing="true"] [data-fork-rail="true"] [data-fork-rail-resizer]::after {
+  [data-fork-rail-resizer]:hover::after,
+  :root[data-fork-rail-resizing="true"] [data-fork-rail-resizer]::after {
     background: color-mix(in srgb, var(--primary) 60%, transparent);
   }
 

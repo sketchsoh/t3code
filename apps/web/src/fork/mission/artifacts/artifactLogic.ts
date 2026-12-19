@@ -1,6 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
+import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
 import type {
+  ChatAttachment,
   OrchestrationGetTurnDiffResult,
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
@@ -119,7 +121,9 @@ export function classifyArtifactImageTarget(
   if (trimmed.startsWith("//")) {
     return { kind: "url", url: `https:${trimmed}` };
   }
-  const filePath = stripFileProtocol(trimmed);
+  const filePath = trimmed.startsWith("file://")
+    ? stripFileProtocol(trimmed)
+    : safeDecodeURIComponent(trimmed);
   const insideWorkspace =
     workspaceRoot !== null &&
     workspaceRoot !== undefined &&
@@ -128,14 +132,59 @@ export function classifyArtifactImageTarget(
 }
 
 export function unavailableArtifactMessage(kind: MissionArtifactKind): string {
-  if (kind === "image")
-    return "This image could not be opened. The file may have been moved or deleted.";
+  if (kind === "image") return "This image was deleted from disk.";
   if (kind === "page") return "This page is stored on the host and cannot be previewed here.";
   if (kind === "diff") return "This checkpoint has no diff the server can load.";
   return "This document is stored on the host and cannot be previewed here.";
 }
 
-const IMAGE_PATTERN = /!\[([^\]]*)\]\((\S+?)(?:\s+"[^"]*")?\)/g;
+export interface ArtifactMessage {
+  readonly id: string;
+  readonly role: OrchestrationV2ThreadProjection["messages"][number]["role"];
+  readonly runId: OrchestrationV2ThreadProjection["messages"][number]["runId"];
+  readonly createdAt: OrchestrationV2ThreadProjection["messages"][number]["createdAt"];
+  readonly text: string;
+  readonly attachments?: readonly ChatAttachment[] | undefined;
+}
+
+export type ArtifactSource = {
+  readonly messages: readonly ArtifactMessage[];
+  readonly checkpoints: OrchestrationV2ThreadProjection["checkpoints"];
+};
+
+/** Adds what the open chat has not loaded. The loaded copy of a message wins. */
+export function mergeArtifactSources(
+  whole: ArtifactSource | null,
+  loaded: ArtifactSource | null,
+): ArtifactSource | null {
+  if (whole === null || loaded === null) return loaded ?? whole;
+  const byId = <T extends { readonly id: string }>(older: readonly T[], newer: readonly T[]) => [
+    ...new Map([...older, ...newer].map((entry) => [entry.id, entry])).values(),
+  ];
+  return {
+    messages: byId(
+      whole.messages,
+      loaded.messages.map((message) => ({ ...message, id: String(message.id) })),
+    ),
+    checkpoints: byId(whole.checkpoints, loaded.checkpoints),
+  };
+}
+
+const CODE_PATTERN =
+  /(^|\n)[ \t]*(```+|~~~+)[\s\S]*?(?:\n[ \t]*\2|$)|(`+)(?!`)[^\n]*?[^`\n]\3(?!`)/g;
+const IMAGE_PATTERN = /!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^)]*)?\)/g;
+
+/** Pictures an answer shows. Syntax quoted as code is an example, not a picture. */
+export function markdownImages(
+  text: string,
+): readonly { readonly alt: string; readonly target: string }[] {
+  if (!text.includes("![")) return [];
+  return [...text.replace(CODE_PATTERN, "$1").matchAll(IMAGE_PATTERN)].map((match) => ({
+    alt: match[1]?.trim() ?? "",
+    target: match[2] ?? match[3] ?? "",
+  }));
+}
+
 const HOST_LINK_PATTERN =
   /(?<!!)\[([^\]]+)\]\((?:<((?:file:\/\/)?\/[^>]+)>|((?:file:\/\/)?\/[^)\s]+))\)/g;
 
@@ -178,9 +227,7 @@ export function extractArtifactTextSignature(text: string): string {
   const cached = textSignatureCache.get(text);
   if (cached !== undefined) return cached;
   const parts: string[] = [];
-  for (const match of text.matchAll(IMAGE_PATTERN)) {
-    parts.push(`i:${match[1] ?? ""}:${match[2] ?? ""}`);
-  }
+  for (const image of markdownImages(text)) parts.push(`i:${image.alt}:${image.target}`);
   for (const link of hostFileLinks(text)) parts.push(`l:${link.label}:${link.path}`);
   const signature = parts.join("\0");
   if (textSignatureCache.size >= MAX_TEXT_CACHE) textSignatureCache.clear();
@@ -188,9 +235,7 @@ export function extractArtifactTextSignature(text: string): string {
   return signature;
 }
 
-export function artifactProjectionSignature(
-  projection: OrchestrationV2ThreadProjection | null,
-): string {
+export function artifactProjectionSignature(projection: ArtifactSource | null): string {
   if (projection === null) return "null";
   const parts: string[] = [];
   for (const message of projection.messages) {

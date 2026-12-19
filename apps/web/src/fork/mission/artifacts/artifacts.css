@@ -191,10 +191,6 @@
     }
   }
 }
-.mission-rail-artifacts {
-  --mission-add: var(--diff-addition-foreground, #61afef);
-  --mission-del: var(--diff-deletion-foreground, #d19a66);
-}
 .mission-rail-artifacts .mission-rh h3 {
   font-size: 0.6875rem;
   font-weight: 600;
@@ -455,7 +451,8 @@
 }
 .mission-artifact-tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two across at the default rail width, more as it widens. */
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 12px 8px;
 }
 .mission-artifact-mark {
@@ -514,19 +511,6 @@
     white-space: nowrap;
     color: var(--mission-muted);
   }
-  button > span {
-    flex: none;
-    display: flex;
-    gap: 5px;
-    margin-left: auto;
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    font-variant-numeric: tabular-nums;
-    transition: opacity calc(120ms * var(--mission-motion, 1)) ease-out;
-  }
-  em {
-    font-style: normal;
-  }
   > .mission-ctl {
     position: absolute;
     top: 3px;
@@ -538,9 +522,6 @@
   }
   &:is(:hover, :focus-within) > .mission-ctl {
     opacity: 1;
-  }
-  &:is(:hover, :focus-within) button > span {
-    opacity: 0;
   }
   > p {
     margin: 0;
@@ -556,9 +537,6 @@
   .mission-artifact-file > button:first-child {
     height: 40px;
     padding-right: 36px;
-  }
-  .mission-artifact-file:is(:hover, :focus-within) button > span {
-    opacity: 1;
   }
 }
 .mission-artifact-files > .mission-artifact-more {
@@ -642,4 +620,75 @@
   grid-template-rows: 1fr;
   padding: 2px 0 10px;
   opacity: 1;
+}
+
+.mission-artifact-gone {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--mission-muted);
+}
+/* The rail clips its sliding panel, so the handle sits just inside the edge. */
+.mission-rail > [data-fork-rail-resizer] {
+  left: 0;
+  width: 8px;
+}
+.mission-rail > [data-fork-rail-resizer]::after {
+  left: 0;
+}
+.mission-artifacts-page {
+  .mission-artifact-kinds {
+    gap: 2px;
+    margin: 0;
+    button {
+      height: 32px;
+      padding: 0 9px;
+      border-radius: 8px;
+      font-size: 0.8125rem;
+    }
+  }
+  .mission-index-status {
+    margin: 0;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    small {
+      font-size: inherit;
+    }
+  }
+  container-type: inline-size;
+  @container (max-width: 860px) {
+    .mission-toolbar {
+      flex-wrap: wrap;
+      height: auto;
+      row-gap: 4px;
+    }
+    .mission-toolbar-search {
+      flex: 1 1 100%;
+    }
+  }
+  .mission-artifact-thread {
+    margin-bottom: 18px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 220px;
+    /* Overview group headings start at the same edge. */
+    > header {
+      position: relative;
+      width: fit-content;
+      max-width: 100%;
+    }
+  }
+  .mission-artifact-thread[data-open] > .mission-artifact-fold {
+    padding: 6px 0 8px;
+  }
+  .mission-artifact-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+    gap: 16px 12px;
+  }
+  .mission-artifact-thumb {
+    height: auto;
+    aspect-ratio: 16 / 10;
+  }
+  .mission-artifact-files {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    column-gap: 12px;
+  }
 }

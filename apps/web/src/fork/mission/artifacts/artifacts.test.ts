@@ -13,6 +13,7 @@ import {
   classifyArtifactImageTarget,
   extractArtifactTextSignature,
   hostFileLinks,
+  markdownImages,
   resolveDiffFromResult,
   reuseEqualArtifacts,
   sameArtifacts,
@@ -213,5 +214,22 @@ describe("host file links", () => {
       { label: "Sheet", path: "/work/a b.csv", kind: "document" },
     ]);
     expect(extractArtifactTextSignature("Done.")).not.toBe(extractArtifactTextSignature(text));
+  });
+});
+
+describe("markdown images", () => {
+  it("reads bracketed targets and skips examples in code", () => {
+    const text = [
+      "![Core tab](</tmp/with space/core.png>)",
+      "`![inline](/tmp/inline.png)`",
+      "```md",
+      "![fenced](/tmp/fenced.png)",
+      "```",
+      "![Plain](/tmp/plain.png)",
+    ].join("\n");
+    expect(markdownImages(text)).toEqual([
+      { alt: "Core tab", target: "/tmp/with space/core.png" },
+      { alt: "Plain", target: "/tmp/plain.png" },
+    ]);
   });
 });

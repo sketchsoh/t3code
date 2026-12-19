@@ -1324,7 +1324,14 @@ function ArtifactPreviewBody({
       content = <pre className="mission-text-preview">{preview.text}</pre>;
       break;
     case "image":
-      content = <img className="mission-image-preview" src={preview.url} alt={preview.alt ?? ""} />;
+      content = (
+        <img
+          className="mission-image-preview"
+          src={preview.url}
+          alt={preview.alt ?? ""}
+          decoding="async"
+        />
+      );
       break;
     case "link":
       content = (

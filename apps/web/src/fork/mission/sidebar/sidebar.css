@@ -6,6 +6,9 @@
     background-color calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
     color calc(140ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
 }
+.mission-mcb.mission-mcb-next {
+  margin-top: 1px;
+}
 .mission-mcb-badge {
   display: inline-flex;
   align-items: center;
