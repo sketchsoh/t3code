@@ -92,6 +92,8 @@ import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { IssueGlyph, issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
+import { ForkSeenMarker } from "~/fork/attention/ForkAttention";
+import { linkAttentionId } from "~/fork/attention/attention.logic";
 
 function IssueReactionBar({
   reactions,
@@ -728,6 +730,11 @@ export function IssueDetailPanel({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
+      <ForkSeenMarker
+        kind="issues"
+        id={linkAttentionId(detail.url)}
+        version={Date.parse(detail.updatedAt)}
+      />
       <div
         ref={scrollRef}
         onScroll={(event) => {

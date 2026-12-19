@@ -206,6 +206,8 @@ import { guideRunKey, useGuideRunStore } from "./guide/guideRunStore";
 import { useReviewGuideWriter } from "./guide/useReviewGuideWriter";
 
 import { changeRequestTermKind, type ChangeRequestTermKind } from "./changeRequestTerm";
+import { ForkSeenMarker } from "~/fork/attention/ForkAttention";
+import { linkAttentionId } from "~/fork/attention/attention.logic";
 
 const actionFailureLabels = (
   term: ChangeRequestTermKind,
@@ -1805,6 +1807,13 @@ export function PullRequestDetailPanel({
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
+      {detail ? (
+        <ForkSeenMarker
+          kind="pullRequests"
+          id={linkAttentionId(detail.url)}
+          version={Date.parse(detail.updatedAt)}
+        />
+      ) : null}
       {threadPickerOpen && detail ? (
         <PullRequestThreadLinks
           key={`${environmentId}:${detail.url}`}

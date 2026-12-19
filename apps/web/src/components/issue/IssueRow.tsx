@@ -18,6 +18,8 @@ import {
   PullRequestActorAvatar,
 } from "../pullRequest/pullRequestPresentation";
 import { IssueStateGlyph, issueTrackerPresentation } from "./issuePresentation";
+import { ForkUnreadDot } from "~/fork/attention/ForkAttention";
+import { linkAttentionId } from "~/fork/attention/attention.logic";
 
 export type IssueRowTarget = Pick<
   EnvironmentIssueEntry,
@@ -80,6 +82,7 @@ function IssueRowImpl({
         <PullRequestRowLines
           number={<span className={PULL_REQUEST_ROW_NUMBER_CLASS}>{entry.displayKey}</span>}
           title={entry.title}
+          signals={<ForkUnreadDot kind="issues" ids={[linkAttentionId(entry.url)]} />}
           status={
             <>
               {entry.assignees.length > 0 ? (
