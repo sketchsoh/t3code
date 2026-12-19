@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useAtomValue } from "@effect/atom-react";
 import { pullRequestProjectQueries } from "@t3tools/client-runtime/pull-request-list-merge";
-import type { IssueListInput, PullRequestListInput } from "@t3tools/contracts";
+import type { EnvironmentId, IssueListInput, PullRequestListInput } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { CheckCheckIcon } from "lucide-react";
@@ -13,13 +13,14 @@ import { useHiddenNavigationEntries } from "~/hooks/useHiddenNavigationEntries";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { cn } from "~/lib/utils";
 import { useProjects } from "~/state/entities";
-import { useEnvironments } from "~/state/environments";
+import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { useIssueList } from "~/state/issues";
 import { usePullRequestHostList } from "~/state/pullRequests";
 import { serverEnvironment } from "~/state/server";
 import {
   isUnread,
   issueAttentionItems,
+  needsYouByEnvironment,
   pullRequestAttentionItems,
   workflowAttentionItems,
   type AttentionItem,
@@ -176,6 +177,32 @@ export function useAttentionLabel(kind: AttentionKind, label: string): string {
     ...(unread.size > 0 ? [`${unread.size} unread`] : []),
   ];
   return counts.length === 0 ? label : `${label} (${counts.join(", ")})`;
+}
+
+/**
+ * The Workflows page shows one server at a time, so its entry opens the queue of one that has
+ * something waiting: the usual server if it does, else the first that does.
+ */
+export function useWorkflowsDestination(): {
+  readonly env?: EnvironmentId;
+  readonly view?: "queue";
+} {
+  const counts = needsYouByEnvironment(useAttention("workflows").items.values());
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const env =
+    primaryEnvironmentId !== null && counts.has(primaryEnvironmentId)
+      ? primaryEnvironmentId
+      : counts.keys().next().value;
+  return env === undefined ? {} : { env, view: "queue" };
+}
+
+export function ForkServerNeedsYou({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const count = needsYouByEnvironment(useAttention("workflows").items.values()).get(environmentId);
+  return count === undefined ? null : (
+    <span className="ms-2 text-xs text-warning-foreground tabular-nums">
+      {count} {count === 1 ? "needs" : "need"} you
+    </span>
+  );
 }
 
 export function ForkAttentionBadge({ kind }: { readonly kind: AttentionKind }) {

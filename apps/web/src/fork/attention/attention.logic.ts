@@ -2,6 +2,7 @@ import type {
   EnvironmentId,
   IssueListEntry,
   PullRequestListEntry,
+  WorkflowRun,
   WorkflowRunsSnapshot,
 } from "@t3tools/contracts";
 
@@ -28,6 +29,23 @@ export const linkAttentionId = (url: string) => url.replace(/[?#].*$/, "").toLow
 
 export const workflowAttentionId = (environmentId: EnvironmentId, rootRunId: string) =>
   `${environmentId}:${rootRunId}`;
+
+/** A paused run with `resumesAt` is still retrying by itself. */
+export const runWaitsForPerson = (run: Pick<WorkflowRun, "status" | "resumesAt">) =>
+  run.status === "paused" && run.resumesAt === null;
+
+/** How many workflows need you on each server. */
+export function needsYouByEnvironment(
+  items: Iterable<AttentionItem>,
+): ReadonlyMap<EnvironmentId, number> {
+  const counts = new Map<EnvironmentId, number>();
+  for (const { id, needsYou } of items) {
+    if (!needsYou) continue;
+    const environmentId = id.slice(0, id.indexOf(":")) as EnvironmentId;
+    counts.set(environmentId, (counts.get(environmentId) ?? 0) + 1);
+  }
+  return counts;
+}
 
 /**
  * One item per piece of work: what its invoked runs ask or fail at counts for the run that
@@ -61,7 +79,7 @@ export function workflowAttentionItems(
   };
   for (const question of snapshot.questions) add(question.runId, question.askedAt, true);
   for (const run of snapshot.runs) {
-    if (run.status === "paused" && run.resumesAt === null) add(run.runId, run.updatedAt, true);
+    if (runWaitsForPerson(run)) add(run.runId, run.updatedAt, true);
     else if (run.parentRunId === null && (run.status === "completed" || run.status === "stopped"))
       add(run.runId, run.endedAt ?? run.updatedAt, false);
   }

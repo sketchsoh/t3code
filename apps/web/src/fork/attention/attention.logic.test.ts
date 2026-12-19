@@ -5,6 +5,7 @@ import {
   isUnread,
   issueAttentionItems,
   linkAttentionId,
+  needsYouByEnvironment,
   pullRequestAttentionItems,
   withSeen,
   workflowAttentionItems,
@@ -64,6 +65,17 @@ describe("workflowAttentionItems", () => {
       ]),
     ).toEqual([{ id: "laptop:root", version: ms(5), needsYou: true }]);
   });
+});
+
+it("counts what needs you per server, leaving out servers with only news", () => {
+  const item = (id: string, needsYou: boolean) => ({ id, version: 1, needsYou });
+  expect([
+    ...needsYouByEnvironment([
+      item("server:a", true),
+      item("server:b", true),
+      item("mac:c", false),
+    ]),
+  ]).toEqual([["server", 2]]);
 });
 
 const pull = (number: number, over: object = {}) =>

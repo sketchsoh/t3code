@@ -258,6 +258,43 @@ describe("WorkflowInbox", () => {
       .toHaveAttribute("aria-selected", "true");
   });
 
+  it("lists a crashed run under Needs you, and not one still retrying by itself", async () => {
+    setup();
+    await using _ = await desktop();
+    state.snapshot = {
+      workflows: [],
+      runs: [
+        { ...run("crashed", "Weekly harvest"), status: "paused" },
+        { ...run("retrying", "Nightly audit"), status: "paused", resumesAt: at(5) },
+      ],
+      questions: [],
+    };
+    await using screen = await render(
+      <div className="flex h-screen w-full">
+        <WorkflowInbox
+          environmentId={environmentId}
+          scope="needs-you"
+          selectedRunId={null}
+          runOpen={false}
+          onOpenRunDetail={vi.fn()}
+          onCloseRunDetail={vi.fn()}
+          onOpenRun={vi.fn()}
+          shownTab={null}
+          onOpenReference={vi.fn()}
+          onCloseLinked={vi.fn()}
+          onOpenThread={vi.fn()}
+          onOpenDefinitions={vi.fn()}
+        />
+      </div>,
+    );
+    await expect
+      .element(screen.getByRole("option", { name: /Weekly harvest/ }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect.element(screen.getByText("Run detail Weekly harvest")).toBeVisible();
+    await expect.element(screen.getByText("1 waiting")).toBeVisible();
+    expect(screen.getByRole("option").elements()).toHaveLength(1);
+  });
+
   it("answers only on confirm, stays put on failure, advances on success, and ends clear", async () => {
     setup();
     await using _ = await desktop();

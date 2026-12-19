@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts/workflow";
 import { foldSearchText } from "@t3tools/shared/path";
 import { parseUrl } from "@t3tools/shared/url";
+import { runWaitsForPerson } from "~/fork/attention/attention.logic";
 
 /** A question open on a run: what a row is decided by. */
 export interface WorkflowInboxAsk {
@@ -69,11 +70,18 @@ const itemOf = (run: WorkflowRun | null): WorkflowInboxRow["item"] => {
 
 export function workflowInboxRows(snapshot: WorkflowRunsSnapshot): ReadonlyArray<WorkflowInboxRow> {
   const runs = new Map(snapshot.runs.map((run) => [run.runId, run]));
-  return snapshot.questions.map((question) => {
+  const questions = snapshot.questions.map((question) => {
     const run = runs.get(question.runId) ?? null;
     const ask = workflowInboxAsk(question);
     return { key: ask.key, runId: question.runId, run, ask, item: itemOf(run) };
   });
+  const asking = new Set(snapshot.questions.map((question) => question.runId));
+  const crashed = snapshot.runs.flatMap((run) =>
+    runWaitsForPerson(run) && !asking.has(run.runId)
+      ? [{ key: `run:${run.runId}`, runId: run.runId, run, ask: null, item: itemOf(run) }]
+      : [],
+  );
+  return [...questions, ...crashed];
 }
 
 const firstQuestion = (node: WorkflowRunNode): WorkflowQuestion | undefined => {
@@ -220,14 +228,13 @@ export function workflowInboxQueue(
   const rows = [...open, ...answered.filter((row) => !openKeys.has(row.key))];
   const matches = (row: WorkflowInboxRow) =>
     (filter.kind === null || row.ask?.kind === filter.kind) && matchesText(row, filter.text);
+  const since = (row: WorkflowInboxRow) => row.ask?.question.askedAt ?? row.run?.updatedAt ?? "";
   const direction = filter.sort === "oldest" ? 1 : -1;
   return rows
     .filter(matches)
     .toSorted(
       (left, right) =>
-        direction *
-          (left.ask?.question.askedAt ?? "").localeCompare(right.ask?.question.askedAt ?? "") ||
-        left.key.localeCompare(right.key),
+        direction * since(left).localeCompare(since(right)) || left.key.localeCompare(right.key),
     );
 }
 
