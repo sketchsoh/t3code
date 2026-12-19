@@ -237,11 +237,7 @@ function FixtureThreadView({ threadKey }: { readonly threadKey: string | null })
               ))}
             </button>
           ) : null}
-          <AgentGraph
-            key={thread.key}
-            threadKey={thread.key}
-            initiallyOpen={thread.threadId === "draft"}
-          />
+          <AgentGraph key={thread.key} threadKey={thread.key} />
           {pendingKey !== null ? <GraphPendingCard threadKey={pendingKey} /> : null}
           {diff !== null ? (
             <div className="mission-thread-diff">

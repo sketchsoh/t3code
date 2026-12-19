@@ -169,6 +169,11 @@ export interface MissionThread {
   readonly afterKeys: readonly string[];
   readonly tests: string | null;
   readonly workedFor: string | null;
+  /** Epoch milliseconds of the latest run; null when it has not started or ended. */
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
+  /** How the latest run ended. Settling a thread replaces `state`, so this keeps the result. */
+  readonly outcome: "done" | "failed" | "stopped" | null;
   readonly tokens: string | null;
   readonly artifactCount: number | null;
   /** Epoch milliseconds. */
@@ -883,6 +888,101 @@ export function clockLabel(moment: number | string): string {
   return `${hour % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+/**
+ * Groups agents into the order they ran. An agent opens a new step when it started after an agent
+ * of the current step had already ended, so agents that ran side by side share a step. Agents that
+ * have not started come last.
+ */
+export function agentSteps<T extends Pick<MissionThread, "startedAt" | "endedAt">>(
+  agents: readonly T[],
+): readonly (readonly T[])[] {
+  const at = (agent: T) => agent.startedAt ?? Number.POSITIVE_INFINITY;
+  const steps: T[][] = [];
+  let firstEnd = Number.NEGATIVE_INFINITY;
+  for (const agent of [...agents].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)))) {
+    const end = agent.endedAt ?? Number.POSITIVE_INFINITY;
+    const current = steps.at(-1);
+    const waiting = agent.startedAt === null && current?.[0]?.startedAt !== null;
+    if (current === undefined || waiting || (agent.startedAt ?? 0) >= firstEnd) {
+      steps.push([agent]);
+      firstEnd = end;
+    } else {
+      current.push(agent);
+      firstEnd = Math.min(firstEnd, end);
+    }
+  }
+  return steps;
+}
+
+const FIX_TITLE = /\bfix(es|ing)?\b/i;
+
+type GraphAgent = Pick<
+  MissionThread,
+  "startedAt" | "endedAt" | "title" | "branch" | "state" | "outcome"
+>;
+
+/** Work that ran, in step order, and the agents that reviewed it. */
+export interface AgentRound<T> {
+  readonly steps: readonly (readonly T[])[];
+  readonly reviewers: readonly T[];
+  /** The work fixes what the previous round's reviewers found. */
+  readonly followsReview: boolean;
+}
+
+/**
+ * T3 does not record who an agent reviewed. A reviewer reads the main thread's checkout, while an
+ * agent that was given its own branch is changing code, even when its title mentions a review.
+ */
+function isReviewAgent(agent: GraphAgent, leadBranch: string | null): boolean {
+  return (
+    agent.branch === leadBranch &&
+    /\b(re-?)?(review|check|audit|verif)/i.test(agent.title) &&
+    !FIX_TITLE.test(agent.title)
+  );
+}
+
+/** Pairs each reviewer with the work that ran since the previous review. */
+export function agentRounds<T extends GraphAgent>(
+  agents: readonly T[],
+  leadBranch: string | null,
+): readonly AgentRound<T>[] {
+  const rounds: AgentRound<T>[] = [];
+  const add = (steps: AgentRound<T>["steps"], reviewers: readonly T[]) =>
+    rounds.push({
+      steps,
+      reviewers,
+      followsReview:
+        (rounds.at(-1)?.reviewers.length ?? 0) > 0 &&
+        (steps[0] ?? []).every((agent) => FIX_TITLE.test(agent.title)),
+    });
+  let open: (readonly T[])[] = [];
+  const endedEarly = (agent: T) =>
+    agent.outcome === "failed" || agent.outcome === "stopped" || agent.state === "stopped";
+  for (const step of agentSteps(agents)) {
+    const reviewers = step.filter((agent) => isReviewAgent(agent, leadBranch));
+    const work = step.filter((agent) => !reviewers.includes(agent));
+    if (reviewers.length > 0) {
+      const last = rounds.at(-1);
+      if (open.length > 0) {
+        const from = open.findIndex((earlier) => !earlier.every(endedEarly));
+        if (from === -1) add([...open, reviewers], []);
+        else {
+          if (from > 0) add(open.slice(0, from), []);
+          add(open.slice(from), reviewers);
+        }
+        open = [];
+      } else if (last !== undefined && last.reviewers.length > 0) {
+        rounds[rounds.length - 1] = { ...last, reviewers: [...last.reviewers, ...reviewers] };
+      } else {
+        add([reviewers], []);
+      }
+    }
+    if (work.length > 0) open.push(work);
+  }
+  if (open.length > 0) add(open, []);
+  return rounds;
+}
+
 /** Local calendar date and clock time, e.g. `Dec 18, 3:20`. */
 export function dateTimeLabel(moment: number | string): string {
   const date = typeof moment === "number" ? new Date(moment) : new Date(moment);
@@ -956,4 +1056,18 @@ export function enabledMissionHarnesses<
   T extends { readonly enabled: boolean; readonly removed: boolean },
 >(instances: readonly T[]): T[] {
   return instances.filter((instance) => instance.enabled && !instance.removed);
+}
+
+/** One entry per harness: the same account set up on several machines shows once. */
+export function groupMissionHarnesses<
+  T extends { readonly id: string; readonly driverKind: string; readonly label: string },
+>(instances: readonly T[]): readonly { readonly first: T; readonly ids: readonly string[] }[] {
+  const groups = new Map<string, { first: T; ids: string[] }>();
+  for (const instance of instances) {
+    const key = `${instance.driverKind}:${instance.label}`;
+    const group = groups.get(key);
+    if (group) group.ids.push(instance.id);
+    else groups.set(key, { first: instance, ids: [instance.id] });
+  }
+  return [...groups.values()];
 }

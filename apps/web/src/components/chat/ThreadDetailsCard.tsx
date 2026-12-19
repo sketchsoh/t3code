@@ -73,7 +73,6 @@ function forkRailWidthTargets(doc: Document, rail: HTMLElement | null): HTMLElem
   if (rail) targets.push(rail);
   const header = doc.querySelector<HTMLElement>("[data-chat-header]");
   if (header) targets.push(header);
-  targets.push(...doc.querySelectorAll<HTMLElement>("[data-panel-rail-controls]"));
   return targets;
 }
 

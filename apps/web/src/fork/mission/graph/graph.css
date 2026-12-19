@@ -1,85 +1,183 @@
 .mission-graph {
-  max-width: 760px;
+  container-type: inline-size;
   display: grid;
   gap: 0;
   color: #f5f5f5;
   grid-template-columns: minmax(0, 1fr);
 }
-.mission-graph-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows calc(135ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    opacity calc(120ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+.mission-graph-frame {
+  margin-top: 16px;
+  overflow: auto hidden;
 }
-.mission-graph-collapse[data-open] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition-duration:
-    calc(180ms * var(--mission-motion, 1)), calc(150ms * var(--mission-motion, 1));
+.mission-graph-canvas {
+  position: relative;
+  margin-inline: auto;
 }
-.mission-graph-collapse-inner {
-  overflow: hidden;
-  min-height: 0;
+.mission-graph-canvas > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
 }
-.mission-graph-fold-row {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  margin-top: 0;
-  transition:
-    grid-template-rows calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    opacity calc(115ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    margin-top calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
-}
-.mission-graph-fold-row[data-open] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  margin-top: 14px;
-  transition-duration:
-    calc(160ms * var(--mission-motion, 1)), calc(140ms * var(--mission-motion, 1)),
-    calc(160ms * var(--mission-motion, 1));
-}
-.mission-graph-fold-inner {
-  overflow: hidden;
-  min-height: 0;
-}
-.mission-graph-wrap {
-  overflow: auto;
-  max-height: 480px;
-  margin-top: 14px;
-  transform: translateY(-4px);
-  transition:
-    transform calc(135ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    height calc(170ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
-}
-.mission-graph-collapse[data-open] .mission-graph-wrap {
-  transform: translateY(0);
-  transition-duration:
-    calc(180ms * var(--mission-motion, 1)), calc(170ms * var(--mission-motion, 1));
-}
-.mission-graph-wrap .mission-graph-node {
-  transition:
-    transform calc(170ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
-}
-.mission-graph-wrap .mission-graph-node rect {
-  transition:
-    fill calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    stroke calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
-}
-.mission-graph-wrap path {
+.mission-graph-canvas > svg > path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--mission-foreground) 30%, transparent);
+  stroke-width: 1.5;
   transition:
     stroke calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
-    opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+    opacity calc(130ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
 }
-.mission-graph-wrap .mission-nd {
-  transform-origin: center;
-  transition: transform calc(110ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+.mission-graph-canvas > svg > path[data-kind="review"],
+.mission-graph-canvas > svg > path[data-kind="fix"] {
+  stroke: color-mix(in srgb, var(--mission-primary) 70%, transparent);
 }
-.mission-graph-wrap g[role]:active .mission-nd {
-  transform: scale(0.98);
+.mission-graph-canvas > svg > path[data-kind="fix"] {
+  stroke: color-mix(in srgb, var(--mission-warn) 75%, transparent);
+}
+.mission-graph-canvas > svg > path[data-kind="ended"] {
+  stroke-dasharray: 3 4;
+}
+.mission-graph-canvas[data-hovering] > svg > path:not([data-lit]) {
+  opacity: 0.35;
+}
+.mission-graph-canvas > svg > path[data-lit] {
+  stroke-width: 2;
+}
+.mission-graph-node,
+.mission-graph-main {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.mission-graph-node {
+  --ring: color-mix(in srgb, var(--mission-foreground) 34%, transparent);
+  width: 38px;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mission-foreground);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+.mission-graph-node[data-state="done"] {
+  --ring: color-mix(in srgb, var(--mission-good) 75%, transparent);
+}
+.mission-graph-node[data-state="running"] {
+  --ring: var(--mission-primary);
+}
+.mission-graph-node:is([data-state="ask"], [data-state="permit"], [data-state="plan"]) {
+  --ring: var(--mission-warn);
+}
+.mission-graph-node[data-state="failed"] {
+  --ring: var(--mission-bad);
+}
+.mission-graph-disc {
+  position: absolute;
+  top: -19px;
+  left: -19px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid var(--ring);
+  border-radius: 50%;
+  background: var(--mission-gcard);
+  transition:
+    background-color calc(120ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1),
+    transform calc(120ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+}
+.mission-graph-node[data-kind="review"] .mission-graph-disc {
+  border-radius: 11px;
+}
+.mission-graph-node[data-state="stopped"] .mission-graph-disc {
+  border-style: dashed;
+}
+.mission-graph-node:hover .mission-graph-disc {
+  background: color-mix(in srgb, var(--mission-foreground) 16%, transparent);
+}
+.mission-graph-node:active .mission-graph-disc {
+  transform: scale(0.96);
+}
+.mission-graph-node:focus-visible .mission-graph-disc {
+  outline: 2px solid var(--mission-ring);
+  outline-offset: 2px;
+}
+.mission-graph-label {
+  position: absolute;
+  top: 25px;
+  left: 0;
+  width: 100%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.mission-graph-label b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.mission-graph-label i {
+  display: block;
+  font-size: 0.6875rem;
+  font-style: normal;
+  line-height: 16px;
+  color: var(--mission-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mission-graph-label i > span {
+  margin-right: 5px;
+}
+.mission-graph-node[data-beside] .mission-graph-label {
+  top: -17px;
+  left: 29px;
+  width: max-content;
+  max-width: min(320px, 41cqw);
+  transform: none;
+  text-align: left;
+}
+.mission-graph-node[data-beside] .mission-graph-label b {
+  -webkit-line-clamp: 1;
+  font-size: 0.8125rem;
+  line-height: 18px;
+}
+.mission-graph-main > span {
+  display: block;
+  width: max-content;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--mission-gline);
+  border-radius: 14px;
+  background: var(--mission-gcard);
+  color: var(--mission-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 26px;
+  transform: translate(-50%, -50%);
+}
+.mission-graph-main[data-waiting] > span {
+  border: 1.5px dashed color-mix(in srgb, var(--mission-foreground) 45%, transparent);
+  background: none;
+}
+.mission-graph-main i {
+  margin-left: 7px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--mission-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mission-graph .warn {
+  color: var(--mission-warn);
+}
+.mission-graph .info {
+  color: var(--mission-info);
+}
+.mission-graph .bad {
+  color: var(--mission-bad);
 }
 .mission-ask-collapse {
   display: grid;
@@ -128,19 +226,8 @@
     opacity calc(120ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mission-graph-collapse[data-open] {
-    @starting-style {
-      grid-template-rows: 0fr;
-      opacity: 0;
-    }
-  }
-  .mission-graph-collapse[data-open] .mission-graph-wrap {
-    @starting-style {
-      transform: translateY(-4px);
-    }
-  }
-  .mission-graph-wrap .mission-graph-node,
-  .mission-graph-wrap path {
+  .mission-graph-node,
+  .mission-graph-canvas > svg > path {
     @starting-style {
       opacity: 0;
     }
@@ -172,19 +259,6 @@
       transform: translateX(-4px);
     }
   }
-}
-.mission-graph-wrap .wa rect,
-.mission-graph-wrap .on rect {
-  fill: #2a2f38;
-}
-.mission-graph-wrap svg:not([role="group"]) {
-  width: 17px;
-}
-.mission-graph-wrap .lv {
-  stroke-dasharray: 4 4;
-}
-.mission-graph-wrap .bl {
-  stroke-dasharray: 2 5;
 }
 .mission-graph .mission-gt b {
   color: #f5f5f5;
@@ -393,4 +467,15 @@
 .mission-composer-meta > span:last-child {
   color: var(--mission-muted);
   padding-right: 1px;
+}
+.mission-graph .mission-gt {
+  border-block: 0;
+  padding: 0;
+}
+/* The Subagents panel swaps between the graph and the list with a short fade. */
+.mission-agents-view {
+  transition: opacity calc(150ms * var(--mission-motion, 1)) cubic-bezier(0.25, 1, 0.5, 1);
+  @starting-style {
+    opacity: 0;
+  }
 }
