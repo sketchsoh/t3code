@@ -79,6 +79,7 @@
     color: var(--mission-foreground);
   }
   .mission-artifact-thumb {
+    position: relative;
     display: block;
     height: 76px;
     border-radius: 10px;
@@ -189,6 +190,9 @@
     from {
       opacity: 0;
     }
+    to {
+      opacity: 1;
+    }
   }
 }
 .mission-rail-artifacts .mission-rh h3 {
@@ -203,19 +207,6 @@
 }
 .mission-artifact-card > button:first-child {
   line-height: 1.5;
-}
-.mission-index-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 0.75rem;
-  color: var(--mission-muted);
-}
-.mission-index-status button {
-  color: var(--mission-foreground);
-  cursor: pointer;
 }
 .mission-artifact-thumb .mission-table-demo {
   padding: 0;
@@ -411,7 +402,11 @@
   overflow-x: auto;
   scrollbar-width: none;
   flex: none;
+  &[data-empty] {
+    height: 26px;
+  }
   button {
+    animation: mission-rail-fade calc(260ms * var(--mission-motion, 1)) ease-out;
     flex: none;
     height: 26px;
     padding: 0 6px;
@@ -440,15 +435,6 @@
   gap: 4px;
   margin-top: 10px;
 }
-.mission-artifact-items {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  min-height: 0;
-  margin: 0 -8px;
-  padding: 0 8px;
-  overflow: hidden;
-}
 .mission-artifact-tiles {
   display: grid;
   /* Two across at the default rail width, more as it widens. */
@@ -466,162 +452,6 @@
     font-size: 0.6875rem;
   }
 }
-.mission-artifact-files {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0 -6px;
-}
-.mission-artifact-file {
-  position: relative;
-  border-radius: 7px;
-  transition: background-color calc(120ms * var(--mission-motion, 1)) ease-out;
-  &:is(:hover, :focus-within) {
-    background: color-mix(in srgb, var(--mission-ring) 8%, transparent);
-  }
-  > button:first-child {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    height: 30px;
-    padding: 0 6px;
-    font-size: 0.8125rem;
-    text-align: left;
-    cursor: pointer;
-  }
-  svg {
-    flex: none;
-    color: var(--mission-muted);
-  }
-  b {
-    min-width: 0;
-    overflow: hidden;
-    font-weight: 400;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--mission-foreground);
-  }
-  i {
-    flex: 0 1000 auto;
-    min-width: 24px;
-    overflow: hidden;
-    font-style: normal;
-    font-size: 0.75rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--mission-muted);
-  }
-  > .mission-ctl {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    width: 24px;
-    height: 24px;
-    opacity: 0;
-    transition: opacity calc(120ms * var(--mission-motion, 1)) ease-out;
-  }
-  &:is(:hover, :focus-within) > .mission-ctl {
-    opacity: 1;
-  }
-  > p {
-    margin: 0;
-    padding: 0 6px 6px;
-    font-size: 0.75rem;
-    color: var(--mission-muted);
-  }
-}
-@media (hover: none) {
-  .mission-artifact-file > .mission-ctl {
-    opacity: 1;
-  }
-  .mission-artifact-file > button:first-child {
-    height: 40px;
-    padding-right: 36px;
-  }
-}
-.mission-artifact-files > .mission-artifact-more {
-  height: 28px;
-  padding: 0 6px;
-  font-size: 0.75rem;
-  text-align: left;
-}
-.mission-artifact-thread {
-  > header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin: 0 -6px;
-    border-radius: 8px;
-  }
-  > header > button:first-child {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    height: 32px;
-    padding: 0 6px;
-    font-size: 0.8125rem;
-    text-align: left;
-    cursor: pointer;
-  }
-  > header svg {
-    flex: none;
-    color: var(--mission-muted);
-  }
-  > header > button:first-child > svg {
-    transform: rotate(-90deg);
-    transition: transform calc(180ms * var(--mission-motion, 1)) ease-out;
-  }
-  &[data-open] > header > button:first-child > svg {
-    transform: none;
-  }
-  > header b {
-    overflow: hidden;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--mission-foreground);
-  }
-  > header span {
-    flex: none;
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--mission-muted);
-  }
-  > header > .mission-ctl {
-    width: 28px;
-    height: 28px;
-    opacity: 0;
-    transition: opacity calc(120ms * var(--mission-motion, 1)) ease-out;
-  }
-  > header:is(:hover, :focus-within) > .mission-ctl {
-    opacity: 1;
-  }
-}
-@media (hover: none) {
-  .mission-artifact-thread > header > .mission-ctl {
-    opacity: 1;
-  }
-}
-.mission-artifact-fold {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows calc(200ms * var(--mission-motion, 1)) ease-out,
-    opacity calc(160ms * var(--mission-motion, 1)) ease-out,
-    padding calc(200ms * var(--mission-motion, 1)) ease-out;
-}
-.mission-artifact-thread[data-open] > .mission-artifact-fold {
-  grid-template-rows: 1fr;
-  padding: 2px 0 10px;
-  opacity: 1;
-}
-
 .mission-artifact-gone {
   margin: 6px 0 0;
   font-size: 0.75rem;
@@ -635,27 +465,167 @@
 .mission-rail > [data-fork-rail-resizer]::after {
   left: 0;
 }
+.mission-index-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--mission-muted);
+  button {
+    color: var(--mission-foreground);
+    cursor: pointer;
+  }
+}
+.mission-artifact-thread {
+  > header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    margin-bottom: 6px;
+  }
+  > header > button:first-child {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 100%;
+    font-size: 0.8125rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  > header svg {
+    flex: none;
+    color: var(--mission-muted);
+  }
+  > header > button:first-child > svg:last-child {
+    opacity: 0;
+    transition: opacity calc(120ms * var(--mission-motion, 1)) ease-out;
+  }
+  > header > button:first-child:is(:hover, :focus-visible) > svg:last-child {
+    opacity: 1;
+  }
+  > header b {
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mission-foreground);
+  }
+  > header time {
+    display: none;
+  }
+  > header > .mission-artifact-more {
+    flex: none;
+    margin-left: auto;
+    margin-right: -8px;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.75rem;
+  }
+}
+.mission-rail-artifacts .mission-artifact-thread {
+  margin-bottom: 14px;
+}
+
+.mission-page-tile {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity calc(260ms * var(--mission-motion, 1)) ease-out;
+  &[data-shown] {
+    opacity: 1;
+  }
+  iframe {
+    display: block;
+    border: 0;
+    background: #fff;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+}
+.mission-artifact-thumb > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: mission-rail-fade calc(260ms * var(--mission-motion, 1)) ease-out;
+  &[data-paper] {
+    object-position: top;
+    background: #fff;
+  }
+}
+.mission-artifact-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  svg {
+    box-sizing: content-box;
+    width: 14px;
+    height: 14px;
+    padding: 9px;
+    border: 1px solid var(--mission-gline);
+    border-radius: 50%;
+    color: var(--mission-foreground);
+    background: color-mix(in srgb, var(--popover, #21252b) 85%, transparent);
+  }
+}
+.mission-artifact-mark + .mission-artifact-play {
+  display: none;
+}
+.mission-artifact-text {
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  padding: 10px 12px;
+  font-size: 0.625rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--mission-muted);
+  animation: mission-rail-fade calc(260ms * var(--mission-motion, 1)) ease-out;
+}
+.mission-artifact-table {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  align-content: start;
+  height: 100%;
+  font-size: 0.625rem;
+  line-height: 1;
+  animation: mission-rail-fade calc(260ms * var(--mission-motion, 1)) ease-out;
+  > span {
+    overflow: hidden;
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--mission-gline);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--mission-muted);
+  }
+  > span[data-head] {
+    font-weight: 600;
+    color: var(--mission-foreground);
+  }
+}
+
 .mission-artifacts-page {
+  container-type: inline-size;
   .mission-artifact-kinds {
     gap: 2px;
     margin: 0;
     button {
       height: 32px;
-      padding: 0 9px;
+      padding: 0 10px;
       border-radius: 8px;
       font-size: 0.8125rem;
     }
   }
-  .mission-index-status {
-    margin: 0;
-    font-size: 0.8125rem;
-    white-space: nowrap;
-    small {
-      font-size: inherit;
-    }
-  }
-  container-type: inline-size;
-  @container (max-width: 860px) {
+  @container (max-width: 620px) {
     .mission-toolbar {
       flex-wrap: wrap;
       height: auto;
@@ -665,30 +635,55 @@
       flex: 1 1 100%;
     }
   }
-  .mission-artifact-thread {
-    margin-bottom: 18px;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 220px;
-    /* Overview group headings start at the same edge. */
-    > header {
-      position: relative;
-      width: fit-content;
-      max-width: 100%;
+  .mission-artifacts-feed {
+    padding-top: 8px;
+    > footer {
+      display: grid;
+      justify-items: start;
+      gap: 10px;
+      padding-bottom: 32px;
+      font-size: 0.8125rem;
+      color: var(--mission-muted);
+      .mission-artifact-more {
+        margin-left: -10px;
+        padding: 0 10px;
+      }
     }
   }
-  .mission-artifact-thread[data-open] > .mission-artifact-fold {
-    padding: 6px 0 8px;
+  .mission-artifact-thread {
+    margin-bottom: 36px;
+    > header {
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    > header > button:first-child {
+      font-size: 0.9375rem;
+    }
+    > header time {
+      display: block;
+      flex: none;
+      font-size: 0.8125rem;
+      color: var(--mission-muted);
+    }
+    > header > .mission-artifact-more {
+      font-size: 0.8125rem;
+    }
   }
   .mission-artifact-tiles {
-    grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
-    gap: 16px 12px;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: 20px;
   }
   .mission-artifact-thumb {
     height: auto;
     aspect-ratio: 16 / 10;
   }
-  .mission-artifact-files {
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    column-gap: 12px;
+  .mission-artifact-card b {
+    margin-top: 8px;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--mission-muted);
+  }
+  .mission-artifact-card:is(:hover, :focus-within) b {
+    color: var(--mission-foreground);
   }
 }

@@ -15,6 +15,7 @@ import { useArtifactStatus } from "./artifacts/indexProgress";
 import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
 import {
   hostFileLinks,
+  isVideoPath,
   markdownImages,
   mergeArtifactSources,
   type ArtifactSource,
@@ -89,7 +90,6 @@ import { newMessageId, newThreadId } from "../../lib/utils";
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
 import { launchForkRace } from "../sidebar/launchForkRace";
 import { OlderSettledProvider } from "./settled";
-import { missionZoom } from "./zoom";
 import { useMissionStore } from "./stores";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { MissionToastHost } from "./ui";
@@ -426,6 +426,7 @@ function deriveLivePendingFromRequests(
 
 interface ArtifactMeta {
   readonly attachmentId?: string;
+  readonly mimeType?: string;
   readonly kind: "image" | "link" | "diff";
   readonly artifactKind: MissionArtifactKind;
   readonly environmentId: string;
@@ -440,6 +441,10 @@ interface ArtifactMeta {
   readonly additions: number;
   readonly deletions: number;
 }
+
+/** How long the files already found stay ready after the Artifacts page closes. */
+const INDEX_KEPT_MS = 5 * 60_000;
+const isVideoType = (mimeType: string) => /^video\//i.test(mimeType);
 
 const artifactMeta = new Map<string, ArtifactMeta>();
 
@@ -471,13 +476,16 @@ function deriveArtifactsForProjection(
       const kind: MissionArtifactKind =
         attachment.type === "image"
           ? "image"
-          : attachment.mimeType.toLowerCase().startsWith("text/html")
-            ? "page"
-            : "document";
+          : isVideoType(attachment.mimeType)
+            ? "video"
+            : attachment.mimeType.toLowerCase().startsWith("text/html")
+              ? "page"
+              : "document";
       artifactMeta.set(id, {
         kind: kind === "image" ? "image" : "link",
         artifactKind: kind,
         attachmentId: attachment.id,
+        mimeType: attachment.mimeType,
         environmentId,
         threadId,
         url: null,
@@ -512,9 +520,10 @@ function deriveArtifactsForProjection(
       const name = alt || basenameOf(target);
       const id = `${key}:image:${target}`;
       const imageTarget = classifyArtifactImageTarget(target, null);
+      const media = isVideoPath(target) ? "video" : "image";
       artifactMeta.set(id, {
-        kind: "image",
-        artifactKind: "image",
+        kind: media === "image" ? "image" : "link",
+        artifactKind: media,
         environmentId,
         threadId,
         url: imageTarget.kind === "url" ? imageTarget.url : null,
@@ -530,7 +539,7 @@ function deriveArtifactsForProjection(
         id,
         threadKey: key,
         name,
-        kind: "image",
+        kind: media,
         createdAt,
         runId,
         messageId,
@@ -1461,7 +1470,14 @@ function createLiveEngine(): LiveEngine {
             : { type: "link", url, title: meta.title ?? meta.alt },
       });
     if (meta.attachmentId) {
-      const resource: AssetResource = { _tag: "attachment", attachmentId: meta.attachmentId };
+      const resource: AssetResource = {
+        _tag: "attachment",
+        attachmentId: meta.attachmentId,
+        // Without these the host only offers a page, PDF or video as a download.
+        ...(meta.kind === "image"
+          ? {}
+          : { disposition: "inline", ...(meta.mimeType ? { mimeType: meta.mimeType } : {}) }),
+      };
       loadHostFile(artifactId, versionIndex, meta, ref, [resource], showUrl);
       return;
     }
@@ -1486,11 +1502,11 @@ function createLiveEngine(): LiveEngine {
     if (meta.kind === "link" && meta.filePath !== null) {
       const target = classifyArtifactImageTarget(meta.filePath, readThreadWorkspaceRoot(ref));
       if (target.kind !== "host-file") return showUrl(target.url);
-      const resource: AssetResource = {
-        _tag: target.insideWorkspace ? "workspace-file" : "media-file",
-        threadId: ref.threadId,
-        path: target.path,
-      };
+      const file = { threadId: ref.threadId, path: target.path };
+      // The host only signs a link to an office file or a table as a download.
+      const resource: AssetResource = /\.(?:html?|pdf)$/i.test(target.path)
+        ? { _tag: target.insideWorkspace ? "workspace-file" : "media-file", ...file }
+        : { _tag: "media-file", ...file, disposition: "attachment" };
       loadHostFile(artifactId, versionIndex, meta, ref, [resource], showUrl);
       return;
     }
@@ -1595,6 +1611,8 @@ function createLiveEngine(): LiveEngine {
     let activeLoads = 0;
     let stopped = false;
     const collected = new Map<string, readonly MissionArtifact[]>();
+    const collectedAt = new Map<string, number>();
+    let forget: ReturnType<typeof setTimeout> | null = null;
     const notify = () => {
       for (const listener of storeListeners) listener();
     };
@@ -1632,7 +1650,7 @@ function createLiveEngine(): LiveEngine {
         rebuildScheduled = false;
         timers.delete(timer);
         rebuildValue();
-      }, 150);
+      }, 400);
       timers.add(timer);
     };
     const addThreadArtifacts = (key: string, projection: ArtifactSource | null) => {
@@ -1664,12 +1682,16 @@ function createLiveEngine(): LiveEngine {
         finishLoad();
         return;
       }
-      void wholeThread(key, ref, engine.getThread(key)?.updatedAt ?? 0).then((thread) => {
+      const updatedAt = engine.getThread(key)?.updatedAt ?? 0;
+      void wholeThread(key, ref, updatedAt).then((thread) => {
         if (stopped || !queuedOrSeen.has(key)) return;
         if (thread === null) {
           failedKeys.add(key);
           scheduleRebuild();
-        } else addThreadArtifacts(key, thread);
+        } else {
+          collectedAt.set(key, updatedAt);
+          addThreadArtifacts(key, thread);
+        }
         finishLoad();
       });
     };
@@ -1708,8 +1730,8 @@ function createLiveEngine(): LiveEngine {
       for (const key of keys.slice(0, limit)) {
         if (queuedOrSeen.has(key)) continue;
         queuedOrSeen.add(key);
-        queue.push(key);
         added = true;
+        if (collectedAt.get(key) !== (engine.getThread(key)?.updatedAt ?? 0)) queue.push(key);
       }
       older = keys.filter((key) => !queuedOrSeen.has(key)).length;
       if (added || older !== before) rebuildValue();
@@ -1720,6 +1742,8 @@ function createLiveEngine(): LiveEngine {
         storeListeners.add(listener);
         if (!attached) {
           attached = true;
+          if (forget !== null) clearTimeout(forget);
+          forget = null;
           indexStores.set(cacheKey, store);
           stopped = false;
           unsubMain = engine.subscribe(enqueueNewThreads);
@@ -1740,8 +1764,14 @@ function createLiveEngine(): LiveEngine {
             queue = [];
             queuedOrSeen.clear();
             failedKeys.clear();
-            collected.clear();
-            if (indexStores.get(cacheKey) === store) indexStores.delete(cacheKey);
+            // Opening a file leaves the page. Coming back has to find the same threads read.
+            forget = setTimeout(() => {
+              collected.clear();
+              collectedAt.clear();
+              value = EMPTY_ARTIFACTS;
+              limit = ARTIFACT_THREAD_PAGE;
+              if (indexStores.get(cacheKey) === store) indexStores.delete(cacheKey);
+            }, INDEX_KEPT_MS);
           }
         };
       },
@@ -2607,7 +2637,6 @@ function useLiveMissionActions(): MissionActions {
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(ref),
-        ...(window.location.pathname === "/mission" ? { viewTransition: missionZoom() } : {}),
       });
       return missionActionSuccess();
     },

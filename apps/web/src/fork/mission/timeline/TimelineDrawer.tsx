@@ -277,12 +277,18 @@ function Drawer({
               aria-pressed={diff !== null}
               onClick={() => {
                 if (diff !== null) {
-                  missionSwap(() => setDiff(null));
+                  missionSwap(
+                    () => setDiff(null),
+                    ".mission-timeline-diff, .mission-timeline-scroll",
+                  );
                   return;
                 }
                 if (!active) return;
                 void actions.timelineDiff(threadKey, active.id).then((result) => {
-                  missionSwap(() => setDiff(result.error ?? result.message));
+                  missionSwap(
+                    () => setDiff(result.error ?? result.message),
+                    ".mission-timeline-diff, .mission-timeline-scroll",
+                  );
                 });
               }}
             >
@@ -349,7 +355,11 @@ function Drawer({
             className="mission-timeline-diff"
             tabIndex={0}
             onKeyDown={(e) => {
-              if (e.key === "Escape") missionSwap(() => setDiff(null));
+              if (e.key === "Escape")
+                missionSwap(
+                  () => setDiff(null),
+                  ".mission-timeline-diff, .mission-timeline-scroll",
+                );
             }}
           >
             {diff}

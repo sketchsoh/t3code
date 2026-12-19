@@ -3,11 +3,9 @@ import { useState } from "react";
 
 import { RailResizer } from "./RailResizer";
 import {
-  ArtifactIndexStatus,
   ArtifactKinds,
   ArtifactThread,
   GoneNote,
-  GROUP_PAGE,
   moveFocus,
   useArtifactList,
   type ArtifactKindFilter,
@@ -23,6 +21,10 @@ import {
 } from "../source";
 import { MissionIcon, Segmented } from "../ui";
 import { missionSwap } from "../zoom";
+
+const THREADS = 10;
+const TILES = 4;
+const LIST = ".mission-artifact-grid";
 
 export function ArtifactsRail({ threadKey = null }: { readonly threadKey?: string | null }) {
   useMissionPanelAdapter(threadKey);
@@ -45,7 +47,7 @@ function RailContent({
   const [scope, setScope] = useState<"thread" | "project" | "all">("thread");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<ArtifactKindFilter>(null);
-  const [shownGroups, setShownGroups] = useState(GROUP_PAGE);
+  const [shownGroups, setShownGroups] = useState(THREADS);
   const scopeKey =
     scope === "thread"
       ? (threadKey ?? "")
@@ -95,8 +97,8 @@ function RailContent({
           onChange={(value) => {
             missionSwap(() => {
               setScope(value as "thread" | "project" | "all");
-              setShownGroups(GROUP_PAGE);
-            });
+              setShownGroups(THREADS);
+            }, LIST);
           }}
         />
         <label className="mission-q2">
@@ -108,8 +110,13 @@ function RailContent({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <ArtifactKinds kinds={kinds} value={activeKind} onChange={setKind} />
-        {live && scope !== "thread" ? <ArtifactIndexStatus indexed={indexed} /> : null}
+        <ArtifactKinds
+          counts
+          reserve={reading === "reading" || progress?.loading === true}
+          kinds={kinds}
+          value={activeKind}
+          onChange={(next) => missionSwap(() => setKind(next), LIST)}
+        />
         {reading === "failed" && threadKey !== null ? (
           <div className="mission-index-status" role="status">
             <small>Older messages did not load</small>
@@ -139,17 +146,29 @@ function RailContent({
                   key={`${scope}:${group.threadKey}`}
                   group={group}
                   scoped={scope === "thread"}
+                  limit={TILES}
+                  prompt
                   onReview={review}
                 />
               ))
           )}
-          {groups.length > shownGroups ? (
+          {progress !== undefined && progress.notLoaded > 0 ? (
+            <button type="button" className="mission-artifact-more" onClick={progress.retry}>
+              {progress.notLoaded === 1
+                ? "1 thread did not load. Try again"
+                : `${progress.notLoaded} threads did not load. Try again`}
+            </button>
+          ) : null}
+          {groups.length > shownGroups || (progress !== undefined && progress.older > 0) ? (
             <button
               type="button"
               className="mission-artifact-more"
-              onClick={() => missionSwap(() => setShownGroups(shownGroups + GROUP_PAGE))}
+              onClick={() => {
+                setShownGroups(shownGroups + THREADS);
+                if (groups.length <= shownGroups + THREADS) progress?.readOlder();
+              }}
             >
-              {groups.length - shownGroups} more threads
+              Show older threads
             </button>
           ) : null}
           <GoneNote count={goneCount} />

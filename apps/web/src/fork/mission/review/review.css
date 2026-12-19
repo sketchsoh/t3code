@@ -543,3 +543,29 @@
     opacity: 0;
   }
 }
+.mission-review-document {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: default;
+  background: var(--background);
+}
+.mission-review-video {
+  display: block;
+  width: 100%;
+  max-height: calc(100cqh - 28px);
+  border-radius: inherit;
+  cursor: default;
+}
+.mission-review-text {
+  overflow: auto;
+  height: 100%;
+  margin: 0;
+  padding: 20px 24px;
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--mission-foreground);
+}
