@@ -121,3 +121,21 @@ html[data-fork-wallpaper] [data-workspace-area="panel"] :is(.cm-editor, .cm-gutt
   --diffs-dark-bg: transparent !important;
   background-color: transparent !important;
 }
+
+/* A see-through panel slides in before the chat has made room, so its contents wait for that. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-fork-wallpaper]
+    [data-panel-animations="true"]
+    [data-preview-panel-maximized="false"].absolute:not([data-workspace-unavailable]) {
+    animation: fork-panel-contents var(--panel-animation-duration) ease-out
+      var(--panel-animation-duration) backwards;
+  }
+}
+@keyframes fork-panel-contents {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

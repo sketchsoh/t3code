@@ -9,7 +9,6 @@ import { useParams } from "@tanstack/react-router";
 import { resolveThreadRouteRef } from "../../../threadRoutes";
 import { useMissionActions } from "../source";
 import { MissionIcon } from "../ui";
-import { missionPage, missionZoom } from "../zoom";
 import { useMissionFamilies } from "../source";
 import "./sidebar.css";
 
@@ -30,11 +29,11 @@ export function ArtifactsSidebarButton() {
         const store = useMissionStore.getState();
         if (current) {
           if (store.activeThreadKey) void actions.open(store.activeThreadKey);
-          else void navigate({ to: "/", viewTransition: missionPage() });
+          else void navigate({ to: "/" });
           return;
         }
         if (ref) store.setActiveThreadKey(scopedThreadKey(ref));
-        void navigate({ to: ARTIFACTS_PATH, viewTransition: missionPage() });
+        void navigate({ to: ARTIFACTS_PATH });
       }}
     >
       <MissionIcon name="images" />
@@ -62,17 +61,14 @@ export function MissionSidebarButton({
     const store = useMissionStore.getState();
     if (current) {
       if (store.activeThreadKey) void actions.open(store.activeThreadKey);
-      else void navigate({ to: "/", viewTransition: missionPage() });
+      else void navigate({ to: "/" });
     } else {
       if (ref) {
         const key = scopedThreadKey(ref);
         store.setActiveThreadKey(key);
         store.setCursorKey(families.find((family) => family.members.includes(key))?.lead ?? key);
       }
-      void navigate({
-        to: "/mission",
-        viewTransition: ref !== null ? missionZoom() : missionPage(),
-      });
+      void navigate({ to: "/mission" });
     }
   }
   const need = families.filter((family) => family.bucket === "you").length;
