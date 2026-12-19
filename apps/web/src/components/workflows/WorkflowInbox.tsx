@@ -356,6 +356,9 @@ export function WorkflowInbox({
   /** A question still to decide here: open on the server and not answered in this session. */
   const askOpen = (ask: WorkflowInboxAsk | null): ask is WorkflowInboxAsk =>
     ask !== null && openKeys.has(ask.key) && !answered.has(ask.key);
+  /** A question to decide, or a crashed run to resume or cancel. */
+  const waitsOnYou = (row: WorkflowInboxRow | undefined) =>
+    row !== undefined && (row.ask === null ? openKeys.has(row.key) : askOpen(row.ask));
   const groups =
     snapshot === undefined
       ? null
@@ -412,12 +415,12 @@ export function WorkflowInbox({
         );
   const queueByKey = new Map(queue.map((row) => [row.key, row]));
   // Under Needs you the list moves over answered rows; under All runs every run is a stop.
-  const stops = (key: string) => allRuns || askOpen(queueByKey.get(key)?.ask ?? null);
+  const stops = (key: string) => allRuns || waitsOnYou(queueByKey.get(key));
   const names = (row: WorkflowInboxRow, runId: string | null) =>
     runId !== null &&
     (row.runId === runId || row.runId === rootOf(runId) || row.ask?.question.runId === runId);
   const waiting = open.filter((row) => !answered.has(row.key)).length;
-  const shownWaiting = allRuns ? 0 : queue.filter((row) => askOpen(row.ask)).length;
+  const shownWaiting = allRuns ? 0 : queue.filter(waitsOnYou).length;
   const hiddenWaiting = waiting - shownWaiting;
   const namedNode = named === null ? undefined : nodeById.get(named);
   // Only once the runs have loaded can a link be said to name none of them.

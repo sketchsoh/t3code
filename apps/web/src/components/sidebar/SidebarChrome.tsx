@@ -54,7 +54,11 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
-import { ForkAttentionBadge, useAttentionLabel } from "~/fork/attention/ForkAttention";
+import {
+  ForkAttentionBadge,
+  useAttentionLabel,
+  useWorkflowsDestination,
+} from "~/fork/attention/ForkAttention";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
@@ -272,6 +276,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     "issues",
     gt({ context: "sidebar link to the list of issues" })`Issues`,
   );
+  const workflowsDestination = useWorkflowsDestination();
   const workflowsLabel = useAttentionLabel("workflows", gt`Workflows`);
   const isOnWorkflows = /^\/workflows\/?$/.test(pathname);
   const closeMobileSidebar = () => {
@@ -292,7 +297,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
   const handleWorkflowsClick = () => {
     closeMobileSidebar();
-    void navigate({ to: "/workflows" });
+    void navigate({ to: "/workflows", search: workflowsDestination });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
