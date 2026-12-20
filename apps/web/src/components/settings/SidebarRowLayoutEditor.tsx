@@ -27,6 +27,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
+  memo,
   useLayoutEffect,
   useRef,
   useState,
@@ -570,12 +571,12 @@ function PreviewWidthHandle(props: {
   onReset: () => void;
 }) {
   const gt = useGT();
-  const dragRef = useRef<{ x: number; width: number } | null>(null);
+  const dragRef = useRef<{ x: number; width: number; nextWidth: number } | null>(null);
   // The column cannot outgrow the preview box, so neither can the width it is given.
-  const fit = (handle: HTMLElement, width: number) => {
+  const clamp = (handle: HTMLElement, width: number) => {
     const box = handle.parentElement?.parentElement;
     const room = box ? box.clientWidth - 32 : Number.POSITIVE_INFINITY;
-    props.onWidthChange(Math.min(width, room));
+    return Math.max(PREVIEW_MIN_WIDTH, Math.round(Math.min(width, room)));
   };
   return (
     <div
@@ -588,30 +589,40 @@ function PreviewWidthHandle(props: {
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        dragRef.current = { x: event.clientX, width: props.width };
+        dragRef.current = { x: event.clientX, width: props.width, nextWidth: props.width };
       }}
       onPointerMove={(event) => {
         const drag = dragRef.current;
-        if (drag) fit(event.currentTarget, drag.width + (event.clientX - drag.x) * 2);
+        if (!drag) return;
+        const nextWidth = clamp(event.currentTarget, drag.width + (event.clientX - drag.x) * 2);
+        drag.nextWidth = nextWidth;
+        const container = event.currentTarget.parentElement;
+        if (container) container.style.width = `${nextWidth}px`;
       }}
       onPointerUp={() => {
+        const drag = dragRef.current;
         dragRef.current = null;
+        if (drag) props.onWidthChange(drag.nextWidth);
       }}
       onPointerCancel={() => {
+        const drag = dragRef.current;
         dragRef.current = null;
+        if (drag) props.onWidthChange(drag.nextWidth);
       }}
       onDoubleClick={props.onReset}
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
-        fit(event.currentTarget, props.width + (event.key === "ArrowRight" ? 16 : -16));
+        props.onWidthChange(
+          clamp(event.currentTarget, props.width + (event.key === "ArrowRight" ? 16 : -16)),
+        );
       }}
     />
   );
 }
 
 /** Sample threads drawn by the sidebar's own row, so the preview cannot drift from the sidebar. */
-function PreviewSidebar(props: { layout: SidebarRowLayout }) {
+const PreviewSidebar = memo(function PreviewSidebar(props: { layout: SidebarRowLayout }) {
   const gt = useGT();
   const m = useMessages();
   const environmentId = usePrimaryEnvironmentId();
@@ -629,9 +640,10 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
   const [now] = useState(() => Date.now());
   if (environmentId === null) return null;
   const entries = providerEntries.get(environmentId) ?? EMPTY_PROVIDER_ENTRIES;
+  const firstProviderId = entries.keys().next().value ?? "codex";
   const threads = previewThreads({
     environmentId,
-    providerInstanceId: ProviderInstanceId.make(entries.keys().next().value ?? "codex"),
+    providerInstanceId: ProviderInstanceId.make(firstProviderId),
     resolve: m,
     now,
     random: seed === null ? null : seededPreviewRandom(seed),
@@ -755,14 +767,14 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
           </ul>
           <PreviewWidthHandle
             width={width}
-            onWidthChange={(next) => setWidth(Math.max(PREVIEW_MIN_WIDTH, Math.round(next)))}
+            onWidthChange={(next) => setWidth(next)}
             onReset={() => setWidth(readSidebarWidth())}
           />
         </div>
       </div>
     </>
   );
-}
+});
 
 const ITEM_ICONS: Record<Exclude<SidebarRowItemId, "spacer">, typeof TypeIcon> = {
   title: TypeIcon,

@@ -505,8 +505,19 @@ function firstSentence(prompt: string): string {
 function sharedRacePrompt(
   threads: ReadonlyMap<string, MissionThread>,
   raceId: string,
+  races?: ReadonlyMap<string, readonly string[]>,
 ): string | null {
   let shared: string | null = null;
+  const members = races?.get(raceId);
+  if (members !== undefined) {
+    for (const key of members) {
+      const thread = threads.get(key);
+      if (thread === undefined || thread.prompt === null) continue;
+      if (shared === null) shared = thread.prompt;
+      else if (shared !== thread.prompt) return null;
+    }
+    return shared;
+  }
   for (const thread of threads.values()) {
     if (thread.raceId !== raceId) continue;
     if (thread.prompt === null) continue;
@@ -516,12 +527,20 @@ function sharedRacePrompt(
   return shared;
 }
 
-export function familyTitle(threads: ReadonlyMap<string, MissionThread>, key: string): string {
-  const leadKey = leadOfThread(threads, key) ?? key;
+export function familyTitle(
+  threads: ReadonlyMap<string, MissionThread>,
+  key: string,
+  maps?: ReturnType<typeof threadMaps>,
+): string {
+  const leadKey = maps
+    ? threads.has(key)
+      ? key
+      : (leadOfThread(threads, key) ?? key)
+    : (leadOfThread(threads, key) ?? key);
   const lead = threads.get(leadKey);
   if (lead === undefined) return "";
   if (lead.raceId !== null && !lead.won) {
-    const prompt = lead.groupTitle ?? sharedRacePrompt(threads, lead.raceId);
+    const prompt = lead.groupTitle ?? sharedRacePrompt(threads, lead.raceId, maps?.races);
     if (prompt !== null) return firstSentence(prompt);
   }
   return lead.title;
@@ -536,11 +555,14 @@ export function buildMissionFamily(
   if (lead === undefined) return null;
   const maps = threadMaps(threads);
   const members = membersFromMaps(threads, leadKey, maps);
-  return familyFromMembers(threads, leadKey, members, now);
+  return familyFromMembers(threads, leadKey, members, now, maps);
 }
 
-export function leadKeys(threads: ReadonlyMap<string, MissionThread>): readonly string[] {
-  const maps = threadMaps(threads);
+export function leadKeys(
+  threads: ReadonlyMap<string, MissionThread>,
+  mapsArg?: ReturnType<typeof threadMaps>,
+): readonly string[] {
+  const maps = mapsArg ?? threadMaps(threads);
   const keys: string[] = [];
   const seenRaces = new Set<string>();
   for (const thread of threads.values()) {
@@ -569,6 +591,7 @@ function familyFromMembers(
   leadKey: string,
   members: readonly string[],
   now: number,
+  maps?: ReturnType<typeof threadMaps>,
 ): MissionFamily | null {
   const lead = threads.get(leadKey);
   if (lead === undefined) return null;
@@ -592,7 +615,7 @@ function familyFromMembers(
     bucket,
     statusLabel: status.label,
     statusTone: status.tone,
-    title: familyTitle(threads, leadKey),
+    title: familyTitle(threads, leadKey, maps),
     working: isFamilyWorking(threads, withFront),
     pinned: lead.pinned,
     since: lead.since,
@@ -609,9 +632,9 @@ export function buildMissionFamilies(
   const maps = threadMaps(threads);
   const now = options.now ?? Date.now();
   const families: MissionFamily[] = [];
-  for (const key of leadKeys(threads)) {
+  for (const key of leadKeys(threads, maps)) {
     const members = membersFromMaps(threads, key, maps);
-    const family = familyFromMembers(threads, key, members, now);
+    const family = familyFromMembers(threads, key, members, now, maps);
     if (family === null) continue;
     if (options.includeSettled === false && family.bucket === "set") continue;
     families.push(family);
@@ -752,41 +775,54 @@ export function groupMissionFamilies(
 ): readonly MissionGroups[] {
   if (groupBy === "status") {
     const order: readonly MissionBucket[] = ["you", "res", "run", "wait", "snooze", "set"];
-    return order
-      .map((bucket) => ({
+    const buckets = new Map<MissionBucket, MissionFamily[]>();
+    for (const family of families) {
+      const list = buckets.get(family.bucket);
+      if (list) list.push(family);
+      else buckets.set(family.bucket, [family]);
+    }
+    const groups: MissionGroups[] = [];
+    for (const bucket of order) {
+      const matched = buckets.get(bucket);
+      if (matched === undefined || matched.length === 0) continue;
+      groups.push({
         id: bucket,
         label: MISSION_BUCKET_STATUS_LABELS[bucket],
         icon: MISSION_BUCKET_ICONS[bucket],
-        families: families.filter((family) => family.bucket === bucket),
-      }))
-      .filter((group) => group.families.length > 0);
+        families: matched,
+      });
+    }
+    return groups;
   }
   if (groupBy === "harness") {
     const harnessOrder = context.harnessOrder ?? [];
-    const racing = families.filter((family) => family.kind === "race");
-    const regular = families.filter((family) => family.kind !== "race");
-    const groups: MissionGroups[] = [];
-    const seen = new Set<string>();
-    const harnessKeyOfFamily = (family: MissionFamily): string | null => {
+    const buckets = new Map<string, MissionFamily[]>();
+    const racing: MissionFamily[] = [];
+    for (const family of families) {
+      if (family.kind === "race") {
+        racing.push(family);
+        continue;
+      }
       const lead = threads.get(family.lead);
-      return lead === undefined
-        ? null
-        : missionHarnessKey(lead.environmentId, lead.providerInstanceId);
-    };
-    const pushHarness = (id: string, label: string, icon: string | null) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const matched = regular.filter((family) => harnessKeyOfFamily(family) === id);
-      if (matched.length > 0) groups.push({ id, label, icon, families: matched });
-    };
-    for (const id of harnessOrder) {
-      pushHarness(id, context.harnessLabels?.get(id) ?? id, context.harnessIcons?.get(id) ?? null);
+      if (lead === undefined) continue;
+      const id = missionHarnessKey(lead.environmentId, lead.providerInstanceId);
+      const list = buckets.get(id);
+      if (list) list.push(family);
+      else buckets.set(id, [family]);
     }
-    for (const family of regular) {
-      const id = harnessKeyOfFamily(family);
-      if (id === null || seen.has(id) || harnessOrder.includes(id)) continue;
-      seen.add(id);
-      const matched = regular.filter((candidate) => harnessKeyOfFamily(candidate) === id);
+    const groups: MissionGroups[] = [];
+    for (const id of harnessOrder) {
+      const matched = buckets.get(id);
+      if (matched === undefined) continue;
+      buckets.delete(id);
+      groups.push({
+        id,
+        label: context.harnessLabels?.get(id) ?? id,
+        icon: context.harnessIcons?.get(id) ?? null,
+        families: matched,
+      });
+    }
+    for (const [id, matched] of buckets) {
       groups.push({
         id,
         label: context.harnessLabels?.get(id) ?? id,
@@ -806,28 +842,33 @@ export function groupMissionFamilies(
   }
   if (groupBy === "machine") {
     const order = context.environmentOrder ?? [];
+    const buckets = new Map<string, MissionFamily[]>();
+    for (const family of families) {
+      const lead = threads.get(family.lead);
+      const label = lead?.environmentLabel ?? NOT_REPORTED_LABEL;
+      const list = buckets.get(label);
+      if (list) list.push(family);
+      else buckets.set(label, [family]);
+    }
     const groups: MissionGroups[] = [];
-    const seen = new Set<string>();
-    const pushEnvironment = (label: string) => {
-      if (seen.has(label)) return;
-      seen.add(label);
-      const matched = families.filter((family) => {
-        const lead = threads.get(family.lead);
-        return (lead?.environmentLabel ?? NOT_REPORTED_LABEL) === label;
-      });
-      if (matched.length === 0) return;
+    for (const label of order) {
+      const matched = buckets.get(label);
+      if (matched === undefined) continue;
+      buckets.delete(label);
       groups.push({
         id: label,
         label,
         icon: context.environmentIcons?.get(label) ?? null,
         families: matched,
       });
-    };
-    for (const label of order) pushEnvironment(label);
-    for (const family of families) {
-      const lead = threads.get(family.lead);
-      const label = lead?.environmentLabel ?? NOT_REPORTED_LABEL;
-      if (!seen.has(label)) pushEnvironment(label);
+    }
+    for (const [label, matched] of buckets) {
+      groups.push({
+        id: label,
+        label,
+        icon: context.environmentIcons?.get(label) ?? null,
+        families: matched,
+      });
     }
     return groups;
   }
@@ -838,14 +879,25 @@ export function groupMissionFamilies(
       week: "This week",
       older: "Older",
     };
-    return order
-      .map((id) => ({
+    const buckets = new Map<string, MissionFamily[]>();
+    for (const family of families) {
+      const id = ageBucketId(family.since, context.now).id;
+      const list = buckets.get(id);
+      if (list) list.push(family);
+      else buckets.set(id, [family]);
+    }
+    const groups: MissionGroups[] = [];
+    for (const id of order) {
+      const matched = buckets.get(id);
+      if (matched === undefined || matched.length === 0) continue;
+      groups.push({
         id,
         label: labels[id] ?? id,
         icon: "clock",
-        families: families.filter((family) => ageBucketId(family.since, context.now).id === id),
-      }))
-      .filter((group) => group.families.length > 0);
+        families: matched,
+      });
+    }
+    return groups;
   }
   const projects = new Map<string, { id: string; name: string; families: MissionFamily[] }>();
   for (const family of families) {

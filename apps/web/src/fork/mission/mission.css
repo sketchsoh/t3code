@@ -592,14 +592,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .mission-scope *,
-    .mission-scope *::before,
-    .mission-scope *::after,
-    .mission-root *,
-    .mission-root *::before,
-    .mission-root *::after {
-      transition: none !important;
-      animation: none !important;
+    .mission-scope,
+    .mission-root {
+      --mission-motion: 0;
     }
   }
 }
@@ -1857,6 +1852,10 @@
     overflow: hidden;
     font-size: 13px;
   }
+  .mission-diff-large {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+  }
   .mission-diff .h {
     display: flex;
     gap: 8px;
@@ -2034,18 +2033,6 @@
   /* Split rail reservation */
   :root[data-mission-rail="artifacts"] [data-slot="sidebar-inset"] {
     padding-right: var(--mission-rail-width, 268px);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .mission-scope *,
-    .mission-scope *::before,
-    .mission-scope *::after,
-    .mission-root *,
-    .mission-root *::before,
-    .mission-root *::after {
-      transition: none !important;
-      animation: none !important;
-    }
   }
 }
 

@@ -1,7 +1,5 @@
 /* oxlint-disable shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-
-import { observeResize } from "../../../lib/observeResize";
+import { useEffect, useRef, useState } from "react";
 
 const WIDTH = 1280;
 const HEIGHT = 800;
@@ -68,19 +66,9 @@ function readPage(url: string): Promise<string> {
 
 /** The page itself, shrunk down. It cannot reach T3 Code, take clicks or be focused. */
 export function PageTile({ url, onFail }: { readonly url: string; readonly onFail: () => void }) {
-  const box = useRef<HTMLSpanElement>(null);
   const leave = useRef<() => void>(() => undefined);
   const [html, setHtml] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
-  const [scale, setScale] = useState(0.2);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the page scaled to the tile, whose width only the browser knows
-  useLayoutEffect(() => {
-    const node = box.current;
-    if (node === null) return;
-    const measure = () => setScale(node.clientWidth / WIDTH);
-    measure();
-    return observeResize(node, measure);
-  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- waits for a free slot and gives it back when the tile scrolls away
   useEffect(() => {
     let gone = false;
@@ -101,7 +89,7 @@ export function PageTile({ url, onFail }: { readonly url: string; readonly onFai
     };
   }, [url, onFail]);
   return (
-    <span ref={box} className="mission-page-tile" data-shown={shown || undefined}>
+    <span className="mission-page-tile" data-shown={shown || undefined}>
       {html === null ? null : (
         <iframe
           srcDoc={html}
@@ -112,7 +100,6 @@ export function PageTile({ url, onFail }: { readonly url: string; readonly onFai
           referrerPolicy="no-referrer"
           width={WIDTH}
           height={HEIGHT}
-          style={{ transform: `scale(${scale})` }}
           onLoad={() => {
             setShown(true);
             window.setTimeout(() => leave.current(), RUN_MS);

@@ -68,13 +68,54 @@ export const TEXT = new Set([
   "xml",
   "ini",
 ]);
+const MAX_OPENINGS = 200;
+const OPENING_PARALLEL = 6;
 const openings = new Map<string, Promise<string>>();
+const openingQueue: (() => void)[] = [];
+let openingActive = 0;
+
+function pumpOpenings() {
+  while (openingActive < OPENING_PARALLEL) {
+    const start = openingQueue.shift();
+    if (start === undefined) return;
+    openingActive += 1;
+    start();
+  }
+}
+
+function scheduleOpening<T>(run: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    openingQueue.push(() => {
+      run()
+        .then(resolve, reject)
+        .finally(() => {
+          openingActive -= 1;
+          pumpOpenings();
+        });
+    });
+    pumpOpenings();
+  });
+}
+
+function touchOpening(url: string, reading: Promise<string>) {
+  openings.delete(url);
+  openings.set(url, reading);
+  while (openings.size > MAX_OPENINGS) {
+    const oldest = openings.keys().next().value;
+    if (oldest === undefined) break;
+    openings.delete(oldest);
+  }
+}
 
 /** The start of a file, without fetching the rest of it. */
 function readOpening(url: string) {
   const known = openings.get(url);
-  if (known !== undefined) return known;
-  const reading = fetch(url, { signal: AbortSignal.timeout(30_000) }).then(async (response) => {
+  if (known !== undefined) {
+    touchOpening(url, known);
+    return known;
+  }
+  const reading = scheduleOpening(async () => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
     if (!response.ok || reader === undefined) throw new Error("Not readable");
     let text = "";
@@ -86,7 +127,7 @@ function readOpening(url: string) {
     void reader.cancel();
     return text.slice(0, 8_000);
   });
-  openings.set(url, reading);
+  touchOpening(url, reading);
   reading.catch(() => openings.delete(url));
   return reading;
 }

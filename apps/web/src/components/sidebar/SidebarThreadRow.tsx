@@ -2135,7 +2135,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !layout.hidden.some((token) => token.id === id);
   const forkChildTree =
-    props.section === "settled" ? null : <ForkSidebarChildTree parentRef={threadRef} />;
+    props.section === "settled" || props.preview ? null : (
+      <ForkSidebarChildTree parentRef={threadRef} />
+    );
   const forkChildToggleOutsideLines =
     props.section === "settled" ||
     (["top", "middle", "bottom"] as const).some((line) =>

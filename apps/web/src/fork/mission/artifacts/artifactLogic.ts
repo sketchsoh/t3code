@@ -226,12 +226,19 @@ export function extractArtifactTextSignature(text: string): string {
   )
     return "";
   const cached = textSignatureCache.get(text);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    textSignatureCache.delete(text);
+    textSignatureCache.set(text, cached);
+    return cached;
+  }
   const parts: string[] = [];
   for (const image of markdownImages(text)) parts.push(`i:${image.alt}:${image.target}`);
   for (const link of hostFileLinks(text)) parts.push(`l:${link.label}:${link.path}`);
   const signature = parts.join("\0");
-  if (textSignatureCache.size >= MAX_TEXT_CACHE) textSignatureCache.clear();
+  if (textSignatureCache.size >= MAX_TEXT_CACHE) {
+    const oldest = textSignatureCache.keys().next().value;
+    if (oldest !== undefined) textSignatureCache.delete(oldest);
+  }
   textSignatureCache.set(text, signature);
   return signature;
 }

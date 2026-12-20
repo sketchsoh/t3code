@@ -1,5 +1,4 @@
 import type { RouterHistory } from "@tanstack/react-router";
-import { flushSync } from "react-dom";
 
 import { motionMs, prefersReducedMotion } from "./motion";
 
@@ -14,16 +13,18 @@ const SWAP_MS = 280;
 /** Both ends are spelled out, since the graphics thread skips an animation with an open end. */
 const AT_REST = { opacity: 1, transform: "none" };
 
-/** Applies `update` at once, then eases in the parts of the screen it replaced. */
+/** Applies `update`, then eases in the parts of the screen it replaced on the next frame. */
 export function missionSwap(update: () => void, region: string) {
-  flushSync(update);
+  update();
   if (prefersReducedMotion()) return;
-  for (const element of document.querySelectorAll(region)) {
-    element.animate([{ opacity: 0, transform: "translateY(6px)" }, AT_REST], {
-      duration: motionMs(SWAP_MS),
-      easing: EASE,
-    });
-  }
+  requestAnimationFrame(() => {
+    for (const element of document.querySelectorAll(region)) {
+      element.animate([{ opacity: 0, transform: "translateY(6px)" }, AT_REST], {
+        duration: motionMs(SWAP_MS),
+        easing: EASE,
+      });
+    }
+  });
 }
 
 interface RouteChange {

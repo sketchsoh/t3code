@@ -17,7 +17,15 @@ import {
 import { useOlderSettled } from "../settled";
 import { useMissionHarnesses } from "../source";
 import { ProviderMark } from "../ui";
-import { isWorkKind, useHistory, WORK_KINDS, type AgentStats, type WorkKind } from "./history";
+import {
+  computeAgentStats,
+  isWorkKind,
+  useHistory,
+  WORK_KINDS,
+  type AgentStats,
+  type HistoryRow,
+  type WorkKind,
+} from "./history";
 import "./usage.css";
 
 function formatMedian(stats: AgentStats): string {
@@ -103,7 +111,7 @@ export function AgentsUsage({
   for (const harness of harnesses) {
     if (!environments.some((entry) => entry.environmentId === harness.environmentId)) continue;
     driverByInstance.set(
-      JSON.stringify([harness.environmentId, harness.providerInstanceId]),
+      `${harness.environmentId}\0${harness.providerInstanceId}`,
       harness.driverKind,
     );
     const earlier = known.get(harness.driverKind);
@@ -112,8 +120,6 @@ export function AgentsUsage({
       enabled: (earlier?.enabled ?? false) || (harness.enabled && !harness.removed),
     });
   }
-  const driverOf = (row: (typeof history.rows)[number]) =>
-    driverByInstance.get(JSON.stringify([row.thread.environmentId, row.provider])) ?? row.provider;
   const visible = [...known].flatMap(([driverKind, harness]) => {
     if (!harness.enabled) return [];
     const presentation = PRESENTATIONS.find((entry) => entry.driverKind === driverKind);
@@ -121,10 +127,23 @@ export function AgentsUsage({
     return [{ driverKind, harness, presentation }];
   });
   const visibleDrivers = new Set(visible.map(({ driverKind }) => driverKind));
+  const rowsByDriver = new Map<string, HistoryRow[]>();
+  const visibleRows: HistoryRow[] = [];
+  for (const row of history.rows) {
+    const driver =
+      driverByInstance.get(`${row.thread.environmentId}\0${row.provider}`) ?? row.provider;
+    let bucket = rowsByDriver.get(driver);
+    if (bucket === undefined) {
+      bucket = [];
+      rowsByDriver.set(driver, bucket);
+    }
+    bucket.push(row);
+    if (visibleDrivers.has(driver)) visibleRows.push(row);
+  }
   const agents = visible
     .map((agent) => ({
       ...agent,
-      stats: history.stats((row) => driverOf(row) === agent.driverKind),
+      stats: computeAgentStats(rowsByDriver.get(agent.driverKind) ?? [], history.judged),
       // Token totals are not split by thread, so they cannot follow the work filter.
       cache:
         kind === "All work" && agent.presentation
@@ -133,7 +152,7 @@ export function AgentsUsage({
     }))
     .toSorted((left, right) => (right.stats?.runs ?? 0) - (left.stats?.runs ?? 0));
   const totalCache = kind === "All work" ? cacheRatio(models) : null;
-  const total = history.stats((row) => visibleDrivers.has(driverOf(row)));
+  const total = computeAgentStats(visibleRows, history.judged);
   const mostRuns = agents[0]?.stats?.runs ?? 0;
   const reading = history.read < history.total;
   const pendingLabel = reading ? "Reading" : "Not reported";

@@ -43,7 +43,7 @@
     box-shadow: none;
   }
 
-  html[data-fork-wallpaper] [data-slot="sidebar-inset"]:has(.messages-timeline-scroll) {
+  html[data-fork-wallpaper] [data-slot="sidebar-inset"][data-has-timeline] {
     background: linear-gradient(
       color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 100%), transparent),
       color-mix(in srgb, var(--background) calc(var(--fork-veil-a, 0.8) * 100%), transparent)
@@ -60,7 +60,7 @@
     );
   }
 
-  html[data-fork-wallpaper] [data-chat-canvas]:has(.messages-timeline-scroll) {
+  html[data-fork-wallpaper] [data-chat-canvas][data-has-timeline] {
     background: transparent;
   }
 
