@@ -12,6 +12,7 @@ import {
   type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
   type SetStateAction,
@@ -179,6 +180,7 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
   const gt = useGT();
   const richTables = useRichTablesEnabled();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const hoveredColRef = useRef<number | null>(null);
   const idBase = useId();
   const analyzed = settled && richTables && node ? analyzeTable(node) : null;
   const model = analyzed?.rectangular ? analyzed : null;
@@ -318,6 +320,37 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
     tabs[next]?.focus();
   };
 
+  const clearColHover = (table: HTMLTableElement) => {
+    if (hoveredColRef.current === null) return;
+    hoveredColRef.current = null;
+    for (const cell of table.querySelectorAll("[data-col-hover]")) {
+      cell.removeAttribute("data-col-hover");
+    }
+  };
+
+  const handleTablePointerOver = (event: ReactPointerEvent<HTMLTableElement>) => {
+    const table = event.currentTarget;
+    const cell =
+      event.target instanceof Element
+        ? event.target.closest<HTMLTableCellElement>("tbody > tr > td")
+        : null;
+    if (!cell || !table.contains(cell)) {
+      clearColHover(table);
+      return;
+    }
+    const colIndex = cell.cellIndex;
+    if (colIndex === hoveredColRef.current) return;
+    clearColHover(table);
+    hoveredColRef.current = colIndex;
+    for (const row of table.rows) {
+      row.cells[colIndex]?.setAttribute("data-col-hover", "");
+    }
+  };
+
+  const handleTablePointerLeave = (event: ReactPointerEvent<HTMLTableElement>) => {
+    clearColHover(event.currentTarget);
+  };
+
   if (!model) {
     return (
       <div ref={containerRef} className="chat-markdown-table-container">
@@ -427,7 +460,12 @@ export function MarkdownTable({ children, node, settled = true, ...props }: Mark
           ) : model.mode === "heat" ? (
             <MarkdownHeatTable {...viewProps} />
           ) : (
-            <table {...props} data-table-root="">
+            <table
+              {...props}
+              data-table-root=""
+              onPointerOver={handleTablePointerOver}
+              onPointerLeave={handleTablePointerLeave}
+            >
               {grid?.content ?? children}
             </table>
           )}
