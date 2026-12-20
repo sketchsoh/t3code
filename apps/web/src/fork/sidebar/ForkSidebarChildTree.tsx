@@ -271,15 +271,22 @@ function ChildRow({
 /** Orchestrator children under their parent card, with settled ones folded into one line. */
 export function ForkSidebarChildTree({ parentRef }: { parentRef: ScopedThreadRef }) {
   const parentKey = threadKey(parentRef);
-  // The server leaves long-settled children out of the list, so without this the count would drop
-  // to the few still listed once the parent is closed.
-  const { environmentId, threadId } = parentRef;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the parent's family in the thread family registry while its card is listed
-  useEffect(
-    () => threadFamilies.mount(appAtomRegistry, environmentId, threadId),
-    [environmentId, threadId],
-  );
   const rows = useAtomValue(forkChildTreeRowsAtom(parentKey));
+  const thread = useThreadShell(parentRef);
+  const hasKnownChildren =
+    rows.shown.length + rows.folded.length + rows.settled.length > 0 ||
+    (thread?.runningSubagentCount ?? 0) > 0 ||
+    thread?.pendingSubagentRequest != null ||
+    (thread?.pendingBackgroundTasks.some((task) => task.kind === "subagent") ?? false);
+  // The server leaves long-settled children out of the list, so without this the count would drop
+  // to the few still listed once the parent is closed. Skip mounting when the shell has no known
+  // children or subagents so childless rows never trigger getThreadFamily RPCs.
+  const { environmentId, threadId } = parentRef;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the parent's family in the thread family registry while its card has known children
+  useEffect(() => {
+    if (!hasKnownChildren) return;
+    return threadFamilies.mount(appAtomRegistry, environmentId, threadId);
+  }, [environmentId, threadId, hasKnownChildren]);
   const [collapsed] = useChildTreeCollapse(parentKey);
   const [showSettled, setShowSettled] = useState(false);
   const [showFolded, setShowFolded] = useState(false);

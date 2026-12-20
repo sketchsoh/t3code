@@ -484,6 +484,7 @@ export interface MissionSourceValue {
   readonly mode: "live" | "fixture";
   readonly actions: MissionActions;
   readonly subscribe: (listener: () => void) => () => void;
+  readonly subscribeNow?: (listener: () => void) => () => void;
   readonly subscribeToast: (listener: () => void) => () => void;
   readonly getNow: () => number;
   readonly getFamilies: () => readonly MissionFamily[];
@@ -590,7 +591,11 @@ export function useMissionMode(): "live" | "fixture" {
 
 export function useMissionNow(): number {
   const source = useMissionSource();
-  return useSyncExternalStore(source.subscribe, source.getNow, source.getNow);
+  return useSyncExternalStore(
+    source.subscribeNow ?? source.subscribe,
+    source.getNow,
+    source.getNow,
+  );
 }
 
 export function useMissionFamilies(): readonly MissionFamily[] {
@@ -715,13 +720,13 @@ export { EMPTY_ARTIFACTS, EMPTY_EVENTS, EMPTY_FAMILIES, EMPTY_THREADS };
 export type { MissionRaceSurfaceMode };
 
 export function useMissionHistory(key: string | null) {
-  const active = useMissionMode() === "live" && key ? parseScopedThreadKey(key) : null;
+  const live = useMissionMode() === "live";
+  const active = live && key ? parseScopedThreadKey(key) : null;
   const atom = active ? environmentThreadDetails.stateAtom(active) : null;
-  return useSyncExternalStore(
-    (notify) => (atom ? appAtomRegistry.subscribe(atom, notify) : NOOP_SUBSCRIBE()),
-    () => (atom ? appAtomRegistry.get(atom) : null),
-    () => null,
-  );
+  const subscribe = (notify: () => void) =>
+    atom ? appAtomRegistry.subscribe(atom, notify) : NOOP_SUBSCRIBE();
+  const getSnapshot = () => (atom ? appAtomRegistry.get(atom) : null);
+  return useSyncExternalStore(subscribe, getSnapshot, () => null);
 }
 
 function plainText(markdown: string) {
@@ -736,24 +741,63 @@ function plainText(markdown: string) {
 }
 
 const replies = new WeakMap<object, string | null>();
+const STREAM_THROTTLE_MS = 200;
 
 /** Servers leave the latest message out of thread lists, so a visible card reads it from detail. */
 export function useMissionLatestReply(key: string | null): string | null {
-  const active = useMissionMode() === "live" && key ? parseScopedThreadKey(key) : null;
+  const live = useMissionMode() === "live";
+  const active = live && key ? parseScopedThreadKey(key) : null;
   const atom = active ? environmentThreadDetails.stateAtom(active) : null;
-  return useSyncExternalStore(
-    (notify) => (atom ? appAtomRegistry.subscribe(atom, notify) : NOOP_SUBSCRIBE()),
-    () => {
-      const data = atom ? Option.getOrNull(appAtomRegistry.get(atom).data) : null;
-      const message = data?.messages.findLast(
-        (entry) => entry.role === "assistant" && entry.text.trim() !== "",
-      );
-      if (!message) return null;
-      if (!replies.has(message)) replies.set(message, plainText(message.text) || null);
-      return replies.get(message) ?? null;
-    },
-    () => null,
-  );
+  const subscribe = (notify: () => void) => {
+    if (!atom) return NOOP_SUBSCRIBE();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastNotify = 0;
+    const unsub = appAtomRegistry.subscribe(atom, () => {
+      const data = Option.getOrNull(appAtomRegistry.get(atom).data);
+      const latestRunStatus = data?.runs.at(-1)?.status;
+      const streaming =
+        latestRunStatus === "running" ||
+        latestRunStatus === "starting" ||
+        latestRunStatus === "preparing";
+      if (!streaming) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        lastNotify = Date.now();
+        notify();
+        return;
+      }
+      const elapsed = Date.now() - lastNotify;
+      if (elapsed >= STREAM_THROTTLE_MS) {
+        lastNotify = Date.now();
+        notify();
+      } else if (timer === null) {
+        timer = setTimeout(() => {
+          timer = null;
+          lastNotify = Date.now();
+          notify();
+        }, STREAM_THROTTLE_MS - elapsed);
+      }
+    });
+    return () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      unsub();
+    };
+  };
+  const getSnapshot = () => {
+    const data = atom ? Option.getOrNull(appAtomRegistry.get(atom).data) : null;
+    const message = data?.messages.findLast(
+      (entry) => entry.role === "assistant" && entry.text.trim() !== "",
+    );
+    if (!message) return null;
+    if (!replies.has(message)) replies.set(message, plainText(message.text) || null);
+    return replies.get(message) ?? null;
+  };
+  return useSyncExternalStore(subscribe, getSnapshot, () => null);
 }
 
 export function useMissionHistoryReader() {
@@ -772,8 +816,9 @@ function readHistory(
 
 export function useMissionRaceProjects(projectKey: string | null, enabled: boolean) {
   const live = useMissionMode() === "live";
+  const allProjects = useProjects();
   // Every run needs its own worktree, which the Scratch folder cannot give.
-  const projects = useProjects()
+  const projects = allProjects
     .filter((project) => project.isScratch !== true)
     .map((project) => ({
       key: `${project.environmentId}:${project.id}`,

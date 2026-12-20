@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Suspense, lazy } from "react";
 
-import { parseMissionFixtureSearch } from "../fork/mission/fixture";
+import { parseMissionFixtureSearch } from "../fork/mission/fixtureSearch";
 
 const LazyFixturePage = import.meta.env.DEV
   ? lazy(async () => {

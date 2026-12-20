@@ -1,16 +1,17 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { previewRetryHandlers, useArtifactStatus } from "./indexProgress";
 import { TilePicture } from "./TilePicture";
 import {
+  EMPTY_THREADS,
   artifactFileKey,
   useMissionActions,
   useMissionArtifactPreview,
   useMissionMode,
+  useMissionSource,
   useMissionThread,
-  useMissionThreads,
   type MissionArtifact,
 } from "../source";
 import { useMissionStore } from "../stores";
@@ -21,6 +22,86 @@ import "./artifacts.css";
 const NEAR: IntersectionObserverInit & { readonly scrollMargin: string } = {
   scrollMargin: "480px",
 };
+
+const nearCallbacks = new WeakMap<Element, (near: boolean) => void>();
+let sharedObserver: IntersectionObserver | null = null;
+
+function getSharedObserver(): IntersectionObserver {
+  if (sharedObserver === null) {
+    sharedObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        nearCallbacks.get(entry.target)?.(entry.isIntersecting);
+      }
+    }, NEAR);
+  }
+  return sharedObserver;
+}
+
+const PREVIEW_PARALLEL = 6;
+
+interface PreviewJob {
+  readonly run: () => boolean;
+  cancelled: boolean;
+}
+
+const previewQueue: PreviewJob[] = [];
+let previewActive = 0;
+
+function pumpPreviewQueue() {
+  while (previewActive < PREVIEW_PARALLEL) {
+    const job = previewQueue.shift();
+    if (job === undefined) return;
+    if (job.cancelled) continue;
+    previewActive += 1;
+    if (!job.run()) {
+      previewActive -= 1;
+    }
+  }
+}
+
+function enqueuePreviewLoad(
+  source: ReturnType<typeof useMissionSource>,
+  artifactId: string,
+  versionIndex: number,
+): () => void {
+  const store = source.getArtifactPreviewStore(artifactId, versionIndex);
+  const job: PreviewJob = {
+    cancelled: false,
+    run: () => {
+      if (store.get().status !== "idle") return false;
+      let finished = false;
+      let unsubscribe: (() => void) | undefined;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        unsubscribe?.();
+        unsubscribe = undefined;
+        previewActive -= 1;
+        pumpPreviewQueue();
+      };
+      unsubscribe = store.subscribe(() => {
+        const next = store.get();
+        if (next.status === "ready" || next.status === "unavailable") {
+          finish();
+        }
+      });
+      source.loadArtifactPreview(artifactId, versionIndex);
+      const after = store.get();
+      if (after.status === "ready" || after.status === "unavailable") {
+        finished = true;
+        unsubscribe?.();
+        unsubscribe = undefined;
+        return false;
+      }
+      return true;
+    },
+  };
+  previewQueue.push(job);
+  pumpPreviewQueue();
+  return () => {
+    job.cancelled = true;
+  };
+}
 
 const KINDS: readonly { readonly value: MissionArtifact["kind"]; readonly label: string }[] = [
   { value: "image", label: "Images" },
@@ -72,22 +153,30 @@ function ArtifactCard({
   readonly onReview: () => void;
 }) {
   const live = useMissionMode() === "live";
+  const source = useMissionSource();
   const [reason, setReason] = useState<string | null>(null);
   const versionIndex = Math.max(0, artifact.versions.length - 1);
   const [near, setNear] = useState(!live);
-  const preview = useMissionArtifactPreview(artifact, versionIndex, near);
+  const preview = useMissionArtifactPreview(artifact, versionIndex, false);
+  const hasVersion = artifact.versions[versionIndex] !== undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- queues lazy artifact preview loads with concurrency cap while card is near viewport
+  useEffect(() => {
+    if (!near || !hasVersion || preview.status !== "idle") return;
+    return enqueuePreviewLoad(source, artifact.id, versionIndex);
+  }, [near, hasVersion, preview.status, source, artifact.id, versionIndex]);
   const ready = preview.status === "ready" ? preview.preview : null;
   const url = ready?.type === "image" || ready?.type === "link" ? ready.url : null;
   const reference = artifact.url ?? artifact.name;
   const retryHandler = previewRetryHandlers.get(`${artifact.id}:${versionIndex}`);
   const observe = (element: HTMLDivElement | null) => {
     if (!live || !element) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setNear(entry?.isIntersecting ?? false),
-      NEAR,
-    );
+    const observer = getSharedObserver();
+    nearCallbacks.set(element, setNear);
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      nearCallbacks.delete(element);
+      observer.unobserve(element);
+    };
   };
   return (
     <div
@@ -280,9 +369,14 @@ export function useArtifactList(
   loading = false,
 ) {
   const navigate = useNavigate();
-  const threads = useMissionThreads();
+  const source = useMissionSource();
   const gone = useArtifactStatus((state) => state.gone);
   const needle = query.trim().toLowerCase();
+  const threads = useSyncExternalStore(
+    (listener) => (needle.length === 0 ? () => undefined : source.subscribe(listener)),
+    () => (needle.length === 0 ? EMPTY_THREADS : source.getThreads()),
+    () => EMPTY_THREADS,
+  );
   const matching = artifacts.filter((artifact) => {
     // Changed files belong to the diff panel and Review. Here they would bury everything else.
     if (artifact.kind === "diff") return false;
@@ -291,10 +385,14 @@ export function useArtifactList(
     return `${artifact.name} ${artifact.kind} ${owner}`.toLowerCase().includes(needle);
   });
   const found = matching.filter((artifact) => !gone.has(artifact.id));
-  const kinds = KINDS.map((item) => ({
-    ...item,
-    count: found.filter((artifact) => artifact.kind === item.value).length,
-  })).filter((item) => item.count > 0);
+  const counts = new Map<MissionArtifact["kind"], number>();
+  for (const artifact of found) {
+    counts.set(artifact.kind, (counts.get(artifact.kind) ?? 0) + 1);
+  }
+  const kinds = KINDS.flatMap((item) => {
+    const count = counts.get(item.value) ?? 0;
+    return count > 0 ? [{ ...item, count }] : [];
+  });
   const activeKind = loading || kinds.some((item) => item.value === kind) ? kind : null;
   const filtered =
     activeKind === null ? found : found.filter((artifact) => artifact.kind === activeKind);

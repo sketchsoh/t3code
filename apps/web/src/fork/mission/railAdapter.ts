@@ -123,9 +123,11 @@ export function useMissionThreadDrawer(threadKey: string | null): MissionDrawer 
   const threadDrawer = useMissionStore((state) =>
     threadKey === null || threadKey === "" ? null : (state.drawerByThread[threadKey] ?? null),
   );
+  const ref =
+    mode === "live" && threadKey !== null && threadKey !== ""
+      ? parseScopedThreadKey(threadKey)
+      : null;
   const terminalOpen = useTerminalUiStateStore((state) => {
-    if (mode !== "live" || threadKey === null || threadKey === "") return false;
-    const ref = parseScopedThreadKey(threadKey);
     if (ref === null) return false;
     return selectThreadTerminalUiState(state.terminalUiStateByThreadKey, ref).terminalOpen;
   });

@@ -1374,6 +1374,14 @@ export default function ChatView(props: ChatViewProps) {
     setWarmRightPanelThreadKey(null);
   }
   const warmKeepRightPanel = canWarmKeepRightPanel && warmRightPanelThreadKey === activeThreadKey;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmounts the warm-kept closed right panel after an idle TTL so hidden surfaces do not stay subscribed indefinitely
+  useEffect(() => {
+    if (rightPanelOpen || !warmKeepRightPanel) return;
+    const timer = window.setTimeout(() => {
+      setWarmRightPanelThreadKey(null);
+    }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [rightPanelOpen, warmKeepRightPanel]);
   const rightPanelPresent = rightPanelPresence.present || warmKeepRightPanel;
   const rightPanelControlsInPanel =
     shouldUsePlanSidebarSheet && rightPanelPresence.present && rightPanelOpen;

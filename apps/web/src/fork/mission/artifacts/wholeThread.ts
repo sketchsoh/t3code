@@ -31,7 +31,9 @@ const readRows = createEnvironmentCommand(connectionAtomRuntime, {
   label: "fork:mission:whole-thread",
   execute: Effect.fn("fork.mission.readWholeThread")(function* (input: {
     readonly threadId: ThreadId;
+    readonly signal?: AbortSignal;
   }) {
+    if (input.signal?.aborted) return null;
     const params = { threadId: input.threadId };
     const compact = { compactIds: "1", compactItemBodies: "1" };
     const snapshot = { params, query: { ...compact, compactTurnItems: "1" } };
@@ -46,10 +48,12 @@ const readRows = createEnvironmentCommand(connectionAtomRuntime, {
           headers: withOrchestrationProtocolHeader(headers),
         }),
     });
+    if (input.signal?.aborted) return null;
     const projection = boundedSnapshotProjection(newest);
     const pages: (readonly OrchestrationV2ProjectedTurnItem[])[] = [projection.visibleTurnItems];
     let cursor = newest.hasMoreHistory ? newest.historyCursor : null;
     for (let page = 0; cursor !== null && page < MAX_PAGES; page += 1) {
+      if (input.signal?.aborted) return null;
       const request = { params, query: { ...compact, cursor, throughStart: "1" as const } };
       const older = yield* executeConnectedEnvironmentHttpRequest({
         group: "orchestration",
@@ -62,6 +66,7 @@ const readRows = createEnvironmentCommand(connectionAtomRuntime, {
             headers: withOrchestrationProtocolHeader(headers),
           }),
       });
+      if (input.signal?.aborted) return null;
       pages.unshift(older.items);
       cursor = older.hasMoreHistory && older.nextCursor !== cursor ? older.nextCursor : null;
     }
@@ -92,14 +97,22 @@ export function collectThreadFiles(
   return { messages, messageIds };
 }
 
-export async function readWholeThread(ref: ScopedThreadRef): Promise<WholeThread | null> {
+export async function readWholeThread(
+  ref: ScopedThreadRef,
+  signal?: AbortSignal,
+): Promise<WholeThread | null> {
+  if (signal?.aborted) return null;
   const result = await runAtomCommand(
     appAtomRegistry,
     readRows,
-    { environmentId: ref.environmentId, input: { threadId: ref.threadId } },
+    {
+      environmentId: ref.environmentId,
+      input: { threadId: ref.threadId, ...(signal ? { signal } : {}) },
+    },
     { reportFailure: false },
   );
-  return result._tag === "Success"
+  if (signal?.aborted) return null;
+  return result._tag === "Success" && result.value !== null
     ? { ...collectThreadFiles(result.value.rows), checkpoints: result.value.checkpoints }
     : null;
 }

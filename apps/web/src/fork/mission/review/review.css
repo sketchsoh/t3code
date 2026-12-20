@@ -449,10 +449,11 @@
 }
 
 /* Real files keep their own size. A long one scrolls under the bar instead of being scaled to fit. */
-.mission-review-stage:has(> .mission-review-piece[data-flow]) {
+.mission-review[data-flow] .mission-review-stage {
   align-items: safe center;
   overflow: hidden auto;
   scrollbar-width: none;
+  mask: linear-gradient(#000 calc(100% - 22px), transparent);
 }
 .mission-review-piece[data-flow] {
   width: min(1040px, 100cqw - 44px);
@@ -502,7 +503,7 @@
     min-width: 0;
   }
 }
-.mission-review-piece[data-flow]:has(.mission-image-preview) {
+.mission-review-piece[data-flow][data-media="image"] {
   width: fit-content;
   .mission-image-preview {
     width: auto;
@@ -512,9 +513,6 @@
   }
 }
 
-.mission-review-stage:has(> .mission-review-piece[data-flow]) {
-  mask: linear-gradient(#000 calc(100% - 22px), transparent);
-}
 .mission-review-piece[data-flow] {
   margin-bottom: 22px;
   .mission-diff pre .h {
@@ -525,7 +523,7 @@
   }
 }
 /* Space for the pinned mockup summary. Real threads size this to what it holds. */
-.mission-review:has(.mission-review-piece[data-flow]) .mission-review-bottom {
+.mission-review[data-flow] .mission-review-bottom {
   height: auto;
   gap: 14px;
   padding: 10px 22px 18px;

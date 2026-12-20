@@ -2,31 +2,63 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
 
 export type Command = Extract<OrchestrationV2TurnItem, { type: "command_execution" }>;
 
+const MAX_SCAN_LENGTH = 4096;
+const COUNTS_TAIL_BYTES = 16_384;
+
+function isWordBoundary(c: string): boolean {
+  return (
+    c === " " ||
+    c === "\t" ||
+    c === "\n" ||
+    c === "\r" ||
+    c === "\f" ||
+    c === "\v" ||
+    c === ";" ||
+    c === "&" ||
+    c === "|"
+  );
+}
+
+function isCommandSep(c: string): boolean {
+  return c === ";" || c === "&" || c === "|" || c === "\n";
+}
+
 export function runsTests(input: string, depth = 0): boolean {
   if (depth > 3) return false;
+  const scan = input.length > MAX_SCAN_LENGTH ? input.slice(0, MAX_SCAN_LENGTH) : input;
   const words: string[] = [];
   function matches(): boolean {
-    while (words.length) {
-      const head = words[0];
+    let idx = 0;
+    while (idx < words.length) {
+      const head = words[idx];
       if (
         head !== undefined &&
-        (/^\w+=/.test(head) || ["env", "command", "npx", "bunx", "pnpx", "exec"].includes(head))
+        (/^\w+=/.test(head) ||
+          head === "env" ||
+          head === "command" ||
+          head === "npx" ||
+          head === "bunx" ||
+          head === "pnpx" ||
+          head === "exec")
       ) {
-        const wrapper = words.shift();
+        const wrapper = head;
+        idx += 1;
         if (wrapper === "npx" || wrapper === "bunx" || wrapper === "pnpx") {
-          while (words[0]?.startsWith("-")) words.shift();
+          while (words[idx]?.startsWith("-")) idx += 1;
         }
         continue;
       }
       break;
     }
-    const [path = "", first = "", second = ""] = words;
+    const path = words[idx] ?? "";
+    const first = words[idx + 1] ?? "";
+    const second = words[idx + 2] ?? "";
     const bin = path.split("/").at(-1);
-    if (bin && ["sh", "bash", "zsh"].includes(bin) && /^-[a-z]*c$/.test(first))
+    if (bin && (bin === "sh" || bin === "bash" || bin === "zsh") && /^-[a-z]*c$/.test(first))
       return runsTests(second, depth + 1);
     if (bin === "python" || bin === "python3") return first === "-m" && second === "pytest";
     if (bin === "node") {
-      for (let i = 1; i < words.length; i++) {
+      for (let i = idx + 1; i < words.length; i++) {
         const arg = words[i];
         if (arg === "--test") return true;
         if (arg === undefined || !arg.startsWith("-")) return false;
@@ -34,12 +66,13 @@ export function runsTests(input: string, depth = 0): boolean {
       return false;
     }
     if (bin === "cargo" || bin === "go" || bin === "vp") return first === "test";
-    if (bin && ["bun", "npm", "pnpm", "yarn"].includes(bin))
+    if (bin === "bun" || bin === "npm" || bin === "pnpm" || bin === "yarn")
       return (
         first === "test" ||
         (first === "run" && second === "test") ||
-        (["exec", "dlx"].includes(first) && ["vitest", "jest"].includes(second)) ||
-        ["vitest", "jest"].includes(first)
+        ((first === "exec" || first === "dlx") && (second === "vitest" || second === "jest")) ||
+        first === "vitest" ||
+        first === "jest"
       );
     return bin === "pytest" || bin === "vitest" || bin === "jest";
   }
@@ -47,7 +80,8 @@ export function runsTests(input: string, depth = 0): boolean {
     quote = "",
     escaped = false,
     comment = false;
-  for (const c of input + "\n") {
+  for (let i = 0; i <= scan.length; i += 1) {
+    const c = i < scan.length ? scan[i]! : "\n";
     if (comment && c !== "\n") continue;
     comment = false;
     if (escaped) {
@@ -72,13 +106,13 @@ export function runsTests(input: string, depth = 0): boolean {
       comment = true;
       continue;
     }
-    if (!/[\s;&|]/.test(c)) {
+    if (!isWordBoundary(c)) {
       word += c;
       continue;
     }
     if (word) words.push(word);
     word = "";
-    if (/[;&|\n]/.test(c)) {
+    if (isCommandSep(c)) {
       if (matches()) return true;
       words.length = 0;
     }
@@ -94,7 +128,9 @@ export function resultState(item: Pick<Command, "exitCode" | "outputIndicatesFai
       : "passed";
 }
 export function counts(output: string) {
-  const clean = output.replace(/\u001b\[[0-9;?]*[a-z]/gi, "");
+  const tail =
+    output.length > COUNTS_TAIL_BYTES ? output.slice(output.length - COUNTS_TAIL_BYTES) : output;
+  const clean = tail.replace(/\u001b\[[0-9;?]*[a-z]/gi, "");
   const node = clean.match(/^[#ℹ] tests (\d+)\s*\n[#ℹ] suites \d+\s*\n[#ℹ] pass (\d+)/m);
   if (node) return { passed: Number(node[2]), total: Number(node[1]) };
   const bun = clean.match(

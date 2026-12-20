@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts/usage";
 import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
@@ -97,7 +97,7 @@ import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import { AgentsUsage, AgentsWorkFilter } from "../../fork/mission/usage/AgentsUsage";
-import { missionSwap } from "../../fork/mission/zoom";
+import { motionMs, prefersReducedMotion } from "../../fork/mission/motion";
 import type { WorkKind } from "../../fork/mission/usage/history";
 import {
   breakdownHourLabel,
@@ -192,7 +192,8 @@ function UsageModelDialogHost({
   );
 }
 
-const USAGE_BODY = "[data-usage-body]";
+const USAGE_SWAP_MS = 280;
+const USAGE_SWAP_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function UsagePage() {
   const [preferences, setPreferences] = useState(readUsagePagePreferences);
@@ -227,6 +228,8 @@ export function UsagePage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const lastSwapKeyRef = useRef<string | null>(null);
   const modalActionsRef = useRef<DialogPrimitive.Root.Actions | null>(null);
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
@@ -273,21 +276,37 @@ export function UsagePage() {
     setPreferences(nextPreferences);
     saveUsagePagePreferences(nextPreferences);
   };
+  const selectedEnvKey =
+    selectedEnvironmentIds === null ? "all" : [...selectedEnvironmentIds].sort().join(",");
+  const usageSwapKey = `${metric}\0${windowDays}\0${selectedEnvKey}\0${workKind}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- replays the usage body enter animation on filter changes without flushSync
+  useLayoutEffect(() => {
+    if (lastSwapKeyRef.current === null) {
+      lastSwapKeyRef.current = usageSwapKey;
+      return;
+    }
+    if (lastSwapKeyRef.current === usageSwapKey) return;
+    lastSwapKeyRef.current = usageSwapKey;
+    if (prefersReducedMotion()) return;
+    bodyRef.current?.animate(
+      [
+        { opacity: 0, transform: "translateY(6px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: motionMs(USAGE_SWAP_MS), easing: USAGE_SWAP_EASE },
+    );
+  }, [usageSwapKey]);
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
-    missionSwap(() => {
-      updatePreferences({ windowDays: days });
-      setWindowSelection({
-        days,
-        window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
-      });
-    }, USAGE_BODY);
+    updatePreferences({ windowDays: days });
+    setWindowSelection({
+      days,
+      window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
+    });
   };
   const selectMetric = (nextMetric: UsageMetric) => {
-    missionSwap(() => {
-      if (nextMetric === "limits") setLimitsNow(Date.now());
-      updatePreferences({ metric: nextMetric });
-    }, USAGE_BODY);
+    if (nextMetric === "limits") setLimitsNow(Date.now());
+    updatePreferences({ metric: nextMetric });
   };
   const refreshLimits = (automatic = false) =>
     // Settled so the timestamp still advances when a refresh throws.
@@ -427,9 +446,7 @@ export function UsagePage() {
             environments={environments}
             selectedEnvironments={selectedEnvironments}
             selectedEnvironmentIds={selectedEnvironmentIds}
-            onSelectionChange={(next) =>
-              missionSwap(() => setSelectedEnvironmentIds(next), USAGE_BODY)
-            }
+            onSelectionChange={setSelectedEnvironmentIds}
             showUsageStatus={!showingLimits}
             refreshing={refreshingUsage}
             isPartial={isPartial}
@@ -449,10 +466,7 @@ export function UsagePage() {
           <>
             <WorkspaceBreadcrumbSeparator />
             <WorkspaceBreadcrumbItem current className="min-w-10">
-              <AgentsWorkFilter
-                value={workKind}
-                onChange={(next) => missionSwap(() => setWorkKind(next), USAGE_BODY)}
-              />
+              <AgentsWorkFilter value={workKind} onChange={setWorkKind} />
             </WorkspaceBreadcrumbItem>
           </>
         ) : null}
@@ -577,7 +591,7 @@ export function UsagePage() {
         </header>
 
         <ScrollArea className="min-h-0 flex-1" observeContent>
-          <div data-usage-body>
+          <div ref={bodyRef} data-usage-body>
             <WorkspacePageContainer width="wide">
               {accessPrompts.length > 0 && !showingAgents ? (
                 <UsageAccessQuestion prompts={accessPrompts} />

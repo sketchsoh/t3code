@@ -112,8 +112,10 @@ function selectPrimaryPullRequestLink(shell: RuntimeThreadShell) {
   );
 }
 
-function pickPullRequest(shell: RuntimeThreadShell): MissionPullRequest | null {
-  const link = selectPrimaryPullRequestLink(shell);
+function pickPullRequest(
+  shell: RuntimeThreadShell,
+  link: ReturnType<typeof selectPrimaryPullRequestLink>,
+): MissionPullRequest | null {
   const linked = shell.linkedPullRequest ?? shell.branchPullRequest ?? null;
   const number = link?.number ?? linked?.number ?? null;
   if (number === null) return null;
@@ -133,8 +135,10 @@ function pickPullRequest(shell: RuntimeThreadShell): MissionPullRequest | null {
   };
 }
 
-function pickChangeCounts(shell: RuntimeThreadShell): MissionChangeCounts {
-  const snapshot = selectPrimaryPullRequestLink(shell)?.snapshot ?? null;
+function pickChangeCounts(
+  link: ReturnType<typeof selectPrimaryPullRequestLink>,
+): MissionChangeCounts {
+  const snapshot = link?.snapshot ?? null;
   if (snapshot === null) return EMPTY_CHANGES;
   return {
     files: snapshot.changedFiles ?? null,
@@ -212,7 +216,7 @@ function ownState(
     return "stopped";
   }
   if (shell.latestRun?.status === "rolled_back") return "stopped";
-  const pullRequest = pickPullRequest(shell);
+  const pullRequest = pickPullRequest(shell, selectPrimaryPullRequestLink(shell));
   if (pullRequest?.state === "open" && pullRequest.checksState === "pending") return "ci";
   if (
     pullRequest?.state === "open" &&
@@ -332,6 +336,7 @@ function buildLiveThread(
     readonly groupKind: MissionGroupKind | null;
     readonly raceId: string | null;
     readonly now: number;
+    readonly nowIso: string;
     readonly presentation: LivePresentationInfo | undefined;
     readonly driverKind: string;
     readonly projectName: string | null;
@@ -339,7 +344,8 @@ function buildLiveThread(
   },
 ): MissionThread {
   const environmentId = String(shell.environmentId);
-  const pullRequest = pickPullRequest(shell);
+  const primaryLink = selectPrimaryPullRequestLink(shell);
+  const pullRequest = pickPullRequest(shell, primaryLink);
   const latestVisible = shell.source.latestVisibleMessage?.text ?? null;
   const lastError = shell.source.lastError ?? shell.runtime?.lastError ?? null;
   const waitingText = waitingTextFor(input.state);
@@ -356,8 +362,7 @@ function buildLiveThread(
     source: shell.source,
   });
   const snoozeExpired =
-    shell.snoozedUntil !== null &&
-    !effectiveSnoozed(shell, { now: new Date(input.now).toISOString() });
+    shell.snoozedUntil !== null && !effectiveSnoozed(shell, { now: input.nowIso });
   return {
     key: input.key,
     environmentId,
@@ -381,7 +386,7 @@ function buildLiveThread(
     groupId: shell.group?.id ?? null,
     groupKind: input.groupKind,
     groupTitle: shell.group?.name ?? null,
-    changes: pickChangeCounts(shell),
+    changes: pickChangeCounts(primaryLink),
     pullRequest,
     lastError,
     prompt: null,
@@ -664,6 +669,7 @@ function buildLiveHarnesses(
 
 export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnapshot): LiveSnapshot {
   const now = input.now;
+  const nowIso = new Date(now).toISOString();
   const candidateShells: RuntimeThreadShell[] = [];
   const seenKeys = new Set<string>();
   for (const shell of input.shells) {
@@ -765,10 +771,15 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
     else childrenByParent.set(parentKey, [key]);
   }
   const finalStates = new Map(baseStates);
-  const hasUnfinishedDescendant = (key: string, seen = new Set<string>()): boolean => {
+  const unfinishedMemo = new Map<string, boolean>();
+  const visiting = new Set<string>();
+  const hasUnfinishedDescendant = (key: string): boolean => {
+    const cached = unfinishedMemo.get(key);
+    if (cached !== undefined) return cached;
+    if (visiting.has(key)) return false;
+    visiting.add(key);
+    let result = false;
     for (const child of childrenByParent.get(key) ?? []) {
-      if (seen.has(child)) continue;
-      seen.add(child);
       const childState = finalStates.get(child);
       if (
         childState !== undefined &&
@@ -776,11 +787,17 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
         childState !== "settled" &&
         childState !== "stopped"
       ) {
-        return true;
+        result = true;
+        break;
       }
-      if (hasUnfinishedDescendant(child, seen)) return true;
+      if (hasUnfinishedDescendant(child)) {
+        result = true;
+        break;
+      }
     }
-    return false;
+    visiting.delete(key);
+    unfinishedMemo.set(key, result);
+    return result;
   };
   for (const key of keptKeys) {
     const state = finalStates.get(key);
@@ -838,6 +855,7 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
       groupKind: shellGroupKind.get(key) ?? null,
       raceId: shellRace.get(key) ?? null,
       now,
+      nowIso,
       presentation,
       driverKind,
       projectName: input.projectNames.get(`${environmentId}:${String(shell.projectId)}`) ?? null,

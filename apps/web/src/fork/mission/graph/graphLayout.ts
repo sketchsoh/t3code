@@ -151,16 +151,16 @@ export function layoutGraph(
   const edges: GraphEdge[] = [];
   let top = 0;
 
+  const curve = (x1: number, y1: number, x2: number, y2: number) => {
+    const bend = (y2 - y1) * 0.55;
+    return `C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
+  };
+
   const connect = (
     sinks: readonly Sink[],
     to: { key: string; x: number; y: number; enterY: number },
     kind: GraphEdge["kind"],
-    waist: number | null = null,
   ) => {
-    const curve = (x1: number, y1: number, x2: number, y2: number) => {
-      const bend = (y2 - y1) * 0.55;
-      return `C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
-    };
     for (const sink of sinks) {
       edges.push({
         from: sink.key,
@@ -169,9 +169,7 @@ export function layoutGraph(
         // A trailing zero-length segment would turn the arrowhead sideways, so it is left out.
         path: [
           `M${sink.x} ${sink.y}V${sink.clearY}`,
-          waist === null
-            ? curve(sink.x, sink.clearY, to.x, to.enterY)
-            : curve(sink.x, sink.clearY, center, waist) + curve(center, waist, to.x, to.enterY),
+          curve(sink.x, sink.clearY, to.x, to.enterY),
           to.y === to.enterY ? "" : `V${to.y}`,
         ].join(""),
       });
@@ -217,7 +215,19 @@ export function layoutGraph(
     }
     // Many to many would draw a mesh, so those links pass through one shared point.
     const waist = sinks.length > 1 ? top - LAYER_GAP / 2 + WAIST / 2 : null;
-    if (waist !== null) top += WAIST;
+    const waistKey = waist === null ? null : `waist:${edgeKind}:${top}`;
+    if (waist !== null && waistKey !== null) {
+      const inboundKind: GraphEdge["kind"] = threads.every(endedEarly) ? "ended" : edgeKind;
+      for (const sink of sinks) {
+        edges.push({
+          from: sink.key,
+          to: waistKey,
+          kind: inboundKind,
+          path: `M${sink.x} ${sink.y}V${sink.clearY}${curve(sink.x, sink.clearY, center, waist)}`,
+        });
+      }
+      top += WAIST;
+    }
     const { rows, cols, span } = rowsFor(threads.length, available);
     const pitch = Math.min(MAX_PITCH, width / span);
     const stagger = rows === 2 && threads.length % 2 === 0 ? pitch / 4 : 0;
@@ -238,12 +248,23 @@ export function layoutGraph(
         y: rowTop + HALF,
         labelWidth: pitch - 14,
       });
-      connect(
-        sinks,
-        { key: thread.key, x, y: rowTop - arrow, enterY: top - arrow },
-        endedEarly(thread) ? "ended" : edgeKind,
-        waist,
-      );
+      const outKind = endedEarly(thread) ? "ended" : edgeKind;
+      const enterY = top - arrow;
+      const y = rowTop - arrow;
+      if (waist !== null && waistKey !== null) {
+        edges.push({
+          from: waistKey,
+          to: thread.key,
+          kind: outKind,
+          path: [
+            `M${center} ${waist}`,
+            curve(center, waist, x, enterY),
+            y === enterY ? "" : `V${y}`,
+          ].join(""),
+        });
+      } else {
+        connect(sinks, { key: thread.key, x, y, enterY }, outKind);
+      }
       if (!endedEarly(thread)) {
         const oneLine = labelOf(thread).length * GLYPH < pitch - 14;
         next.push({

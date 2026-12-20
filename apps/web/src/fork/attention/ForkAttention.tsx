@@ -5,7 +5,7 @@ import type { EnvironmentId, IssueListInput, PullRequestListInput } from "@t3too
 import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { CheckCheckIcon } from "lucide-react";
-import { createContext, use, useEffect, useRef, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnvironmentIds";
@@ -25,21 +25,35 @@ import {
   workflowAttentionItems,
   type AttentionItem,
   type AttentionKind,
+  type SeenState,
 } from "./attention.logic";
-import { markSeen, startSeenTracking, useSeenState } from "./seenStore";
+import { markSeen, startSeenTracking, useKindSeenState } from "./seenStore";
 
 interface Attention {
   readonly items: ReadonlyMap<string, AttentionItem>;
   readonly unread: ReadonlySet<string>;
   readonly needsYou: number;
+  readonly needsYouByEnvironment: ReadonlyMap<EnvironmentId, number>;
 }
 
-const NOTHING: Attention = { items: new Map(), unread: new Set(), needsYou: 0 };
-const AttentionContext = createContext<Readonly<Record<AttentionKind, Attention>>>({
-  workflows: NOTHING,
-  pullRequests: NOTHING,
-  issues: NOTHING,
-});
+const EMPTY_ITEMS: ReadonlyMap<string, AttentionItem> = new Map();
+const EMPTY_UNREAD: ReadonlySet<string> = new Set();
+const EMPTY_NEEDS_YOU_BY_ENV: ReadonlyMap<EnvironmentId, number> = new Map();
+const NOTHING: Attention = {
+  items: EMPTY_ITEMS,
+  unread: EMPTY_UNREAD,
+  needsYou: 0,
+  needsYouByEnvironment: EMPTY_NEEDS_YOU_BY_ENV,
+};
+const WorkflowsAttentionContext = createContext<Attention>(NOTHING);
+const PullRequestsAttentionContext = createContext<Attention>(NOTHING);
+const IssuesAttentionContext = createContext<Attention>(NOTHING);
+
+const ATTENTION_CONTEXTS: Readonly<Record<AttentionKind, typeof WorkflowsAttentionContext>> = {
+  workflows: WorkflowsAttentionContext,
+  pullRequests: PullRequestsAttentionContext,
+  issues: IssuesAttentionContext,
+};
 
 /** The pages' own page sizes, so an unfiltered page and its badge share one read. */
 const PULL_REQUEST_LIMIT = 99;
@@ -127,6 +141,98 @@ function useIssueItems(hidden: boolean) {
 
 type AttentionItems = Readonly<Record<AttentionKind, ReadonlyArray<AttentionItem>>>;
 
+function buildAttention(
+  kind: AttentionKind,
+  rawItems: ReadonlyArray<AttentionItem>,
+  seen: SeenState,
+): Attention {
+  if (rawItems.length === 0) return NOTHING;
+  const items = new Map<string, AttentionItem>();
+  const unread = new Set<string>();
+  let needsYou = 0;
+  for (const item of rawItems) {
+    items.set(item.id, item);
+    if (isUnread(seen, kind, item)) unread.add(item.id);
+    if (item.needsYou) needsYou += 1;
+  }
+  const byEnv =
+    kind === "workflows" && needsYou > 0
+      ? needsYouByEnvironment(items.values())
+      : EMPTY_NEEDS_YOU_BY_ENV;
+  return { items, unread, needsYou, needsYouByEnvironment: byEnv };
+}
+
+function KindAttentionProvider({
+  kind,
+  items,
+  children,
+}: {
+  readonly kind: AttentionKind;
+  readonly items: ReadonlyArray<AttentionItem>;
+  readonly children: ReactNode;
+}) {
+  const seen = useKindSeenState(kind);
+  const value = buildAttention(kind, items, seen);
+  const Context = ATTENTION_CONTEXTS[kind];
+  return <Context value={value}>{children}</Context>;
+}
+
+function useDeferredReady(enabled: boolean): boolean {
+  const [ready, setReady] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- defers startup PR/issue attention queries until after first paint
+  useEffect(() => {
+    if (!enabled || ready) return;
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(() => setReady(true));
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(() => setReady(true), 150);
+    return () => clearTimeout(timer);
+  }, [enabled, ready]);
+  return enabled && ready;
+}
+
+function WorkflowsAttentionProvider({ children }: { readonly children: ReactNode }) {
+  const items = useWorkflowItems();
+  return (
+    <KindAttentionProvider kind="workflows" items={items}>
+      {children}
+    </KindAttentionProvider>
+  );
+}
+
+function PullRequestsAttentionProvider({
+  hidden,
+  children,
+}: {
+  readonly hidden: boolean;
+  readonly children: ReactNode;
+}) {
+  const active = useDeferredReady(!hidden);
+  const items = usePullRequestItems(!active);
+  return (
+    <KindAttentionProvider kind="pullRequests" items={items}>
+      {children}
+    </KindAttentionProvider>
+  );
+}
+
+function IssuesAttentionProvider({
+  hidden,
+  children,
+}: {
+  readonly hidden: boolean;
+  readonly children: ReactNode;
+}) {
+  const active = useDeferredReady(!hidden);
+  const items = useIssueItems(!active);
+  return (
+    <KindAttentionProvider kind="issues" items={items}>
+      {children}
+    </KindAttentionProvider>
+  );
+}
+
 export function AttentionItemsProvider({
   items,
   children,
@@ -134,40 +240,42 @@ export function AttentionItemsProvider({
   readonly items: AttentionItems;
   readonly children: ReactNode;
 }) {
-  const seen = useSeenState();
-  const attention = (kind: AttentionKind): Attention => ({
-    items: new Map(items[kind].map((item) => [item.id, item])),
-    unread: new Set(
-      items[kind].filter((item) => isUnread(seen, kind, item)).map((item) => item.id),
-    ),
-    needsYou: items[kind].filter((item) => item.needsYou).length,
-  });
   return (
-    <AttentionContext
-      value={{
-        workflows: attention("workflows"),
-        pullRequests: attention("pullRequests"),
-        issues: attention("issues"),
-      }}
-    >
-      {children}
-    </AttentionContext>
+    <KindAttentionProvider kind="workflows" items={items.workflows}>
+      <KindAttentionProvider kind="pullRequests" items={items.pullRequests}>
+        <KindAttentionProvider kind="issues" items={items.issues}>
+          {children}
+        </KindAttentionProvider>
+      </KindAttentionProvider>
+    </KindAttentionProvider>
   );
 }
 
 export function ForkAttentionProvider({ children }: { readonly children: ReactNode }) {
   const [hiddenEntries] = useHiddenNavigationEntries();
-  const items = {
-    workflows: useWorkflowItems(),
-    pullRequests: usePullRequestItems(hiddenEntries.includes("pullRequests")),
-    issues: useIssueItems(hiddenEntries.includes("issues")),
-  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the read/unread record in localStorage
   useEffect(startSeenTracking, []);
-  return <AttentionItemsProvider items={items}>{children}</AttentionItemsProvider>;
+  return (
+    <WorkflowsAttentionProvider>
+      <PullRequestsAttentionProvider hidden={hiddenEntries.includes("pullRequests")}>
+        <IssuesAttentionProvider hidden={hiddenEntries.includes("issues")}>
+          {children}
+        </IssuesAttentionProvider>
+      </PullRequestsAttentionProvider>
+    </WorkflowsAttentionProvider>
+  );
 }
 
-const useAttention = (kind: AttentionKind) => use(AttentionContext)[kind];
+function useAttention(kind: AttentionKind): Attention {
+  switch (kind) {
+    case "workflows":
+      return use(WorkflowsAttentionContext);
+    case "pullRequests":
+      return use(PullRequestsAttentionContext);
+    case "issues":
+      return use(IssuesAttentionContext);
+  }
+}
 
 /** The entry's name with what waits behind it, for its tooltip and for screen readers. */
 export function useAttentionLabel(kind: AttentionKind, label: string): string {
@@ -187,7 +295,7 @@ export function useWorkflowsDestination(): {
   readonly env?: EnvironmentId;
   readonly view?: "queue";
 } {
-  const counts = needsYouByEnvironment(useAttention("workflows").items.values());
+  const counts = useAttention("workflows").needsYouByEnvironment;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const env =
     primaryEnvironmentId !== null && counts.has(primaryEnvironmentId)
@@ -197,7 +305,7 @@ export function useWorkflowsDestination(): {
 }
 
 export function ForkServerNeedsYou({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const count = needsYouByEnvironment(useAttention("workflows").items.values()).get(environmentId);
+  const count = useAttention("workflows").needsYouByEnvironment.get(environmentId);
   return count === undefined ? null : (
     <span className="ms-2 text-xs text-warning-foreground tabular-nums">
       {count} {count === 1 ? "needs" : "need"} you

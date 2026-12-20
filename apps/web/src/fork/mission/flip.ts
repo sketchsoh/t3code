@@ -73,14 +73,13 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
   let ghostScrollTop = 0;
   let overlayParentRectLeft = 0;
   let overlayParentRectTop = 0;
+  let syncRectsTimer: number | null = null;
 
   const inner = document.createElement("div");
   inner.className = "mission-flip-ghosts-inner";
   overlay.appendChild(inner);
 
-  function alignOverlay(containerRect: DOMRect): void {
-    const parent = overlay.offsetParent;
-    const parentRect = parent ? parent.getBoundingClientRect() : null;
+  function alignOverlay(containerRect: DOMRect, parentRect: DOMRect | null): void {
     const left = parentRect ? containerRect.left - parentRect.left : 0;
     const top = parentRect ? containerRect.top - parentRect.top : 0;
     overlayParentRectLeft = left;
@@ -136,11 +135,19 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
     scrollLeft: number,
     scrollTop: number,
     clientHeight: number,
+    skipOffscreen: boolean,
   ): Map<string, FlipEntry> {
     const map = new Map<string, FlipEntry>();
     for (const el of elements) {
       const key = el.dataset.flipKey;
       if (!key) continue;
+      if (skipOffscreen) {
+        const prior = prev.get(key);
+        if (prior && !prior.visible) {
+          map.set(key, prior);
+          continue;
+        }
+      }
       const rect = toContentRect(el.getBoundingClientRect(), containerRect, scrollLeft, scrollTop);
       map.set(key, {
         key,
@@ -154,13 +161,17 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
     return map;
   }
 
-  function commit(mode: FlipMode): void {
+  function commit(mode: FlipMode, skipOffscreen = false): void {
     const shouldAnimate = mode !== "none" && !prefersReducedMotion();
+
+    // Batch all DOM reads before any DOM writes to avoid layout thrashing.
     const containerRect = container.getBoundingClientRect();
     const scrollLeft = container.scrollLeft;
     const scrollTop = container.scrollTop;
     const clientHeight = container.clientHeight;
     const elements = Array.from(container.querySelectorAll<HTMLElement>("[data-flip-key]"));
+    const overlayParent = shouldAnimate ? overlay.offsetParent : null;
+    const overlayParentRect = overlayParent ? overlayParent.getBoundingClientRect() : null;
 
     const midFlight = new Map<string, { rect: FlipRect; opacity: number }>();
     if (shouldAnimate) {
@@ -188,6 +199,18 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
       }
     }
 
+    const next = measure(
+      elements,
+      containerRect,
+      scrollLeft,
+      scrollTop,
+      clientHeight,
+      skipOffscreen,
+    );
+    const oldPrev = prev;
+    prev = next;
+
+    // Writes begin here.
     for (const [key, anim] of activeAnims) {
       anim.onfinish = null;
       anim.oncancel = null;
@@ -196,10 +219,6 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
     }
     activeAnims.clear();
 
-    const next = measure(elements, containerRect, scrollLeft, scrollTop, clientHeight);
-    const oldPrev = prev;
-    prev = next;
-
     if (!shouldAnimate) {
       for (const key of ghosts.keys()) removeGhost(key);
       inner.style.transform = "";
@@ -207,20 +226,18 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
     }
 
     if (ghosts.size === 0) {
-      alignOverlay(containerRect);
+      alignOverlay(containerRect, overlayParentRect);
       ghostScrollLeft = scrollLeft;
       ghostScrollTop = scrollTop;
       inner.style.transform = "";
     } else {
-      const parent = overlay.offsetParent;
-      const parentRect = parent ? parent.getBoundingClientRect() : null;
-      const left = parentRect ? containerRect.left - parentRect.left : 0;
-      const top = parentRect ? containerRect.top - parentRect.top : 0;
+      const left = overlayParentRect ? containerRect.left - overlayParentRect.left : 0;
+      const top = overlayParentRect ? containerRect.top - overlayParentRect.top : 0;
       if (
         Math.abs(left - overlayParentRectLeft) > 0.5 ||
         Math.abs(top - overlayParentRectTop) > 0.5
       ) {
-        alignOverlay(containerRect);
+        alignOverlay(containerRect, overlayParentRect);
       }
       syncScroll();
     }
@@ -295,6 +312,7 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
     }
 
     if (mode === "full") {
+      const pendingGhosts: { key: string; clone: HTMLElement; prior: FlipEntry }[] = [];
       for (const [key, prior] of oldPrev) {
         if (next.has(key) || ghosts.has(key) || !prior.visible) continue;
         if (prior.kind === "card" && prior.el.childElementCount === 0) continue;
@@ -312,41 +330,61 @@ export function createFlipController(container: HTMLElement, overlay: HTMLElemen
         clone.style.top = `${prior.rect.top - ghostScrollTop}px`;
         clone.style.width = `${prior.rect.width}px`;
         clone.style.height = `${prior.rect.height}px`;
-        inner.appendChild(clone);
+        pendingGhosts.push({ key, clone, prior });
+      }
 
-        const toTransform =
-          prior.kind === "group" ? "translate3d(0, -4px, 0)" : "translate3d(0, 0, 0) scale(0.98)";
-        const anim = clone.animate(
-          [
-            { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
-            { opacity: 0, transform: toTransform },
-          ],
-          {
-            duration: motionMs(FLIP_EXIT_MS),
-            easing: FLIP_EASE,
-            fill: "forwards",
-          },
-        );
-        const ghost: ActiveGhost = { el: clone, rect: prior.rect, anim };
-        ghosts.set(key, ghost);
-        anim.onfinish = () => {
-          if (ghosts.get(key) === ghost) removeGhost(key);
-        };
-        anim.oncancel = () => {
-          if (ghosts.get(key) === ghost) {
-            ghosts.delete(key);
-            clone.remove();
-          }
-        };
+      if (pendingGhosts.length > 0) {
+        const fragment = document.createDocumentFragment();
+        for (const { clone } of pendingGhosts) {
+          fragment.appendChild(clone);
+        }
+        inner.appendChild(fragment);
+
+        for (const { key, clone, prior } of pendingGhosts) {
+          const toTransform =
+            prior.kind === "group" ? "translate3d(0, -4px, 0)" : "translate3d(0, 0, 0) scale(0.98)";
+          const anim = clone.animate(
+            [
+              { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+              { opacity: 0, transform: toTransform },
+            ],
+            {
+              duration: motionMs(FLIP_EXIT_MS),
+              easing: FLIP_EASE,
+              fill: "forwards",
+            },
+          );
+          const ghost: ActiveGhost = { el: clone, rect: prior.rect, anim };
+          ghosts.set(key, ghost);
+          anim.onfinish = () => {
+            if (ghosts.get(key) === ghost) removeGhost(key);
+          };
+          anim.oncancel = () => {
+            if (ghosts.get(key) === ghost) {
+              ghosts.delete(key);
+              clone.remove();
+            }
+          };
+        }
       }
     }
   }
 
   function syncRects(): void {
-    commit("none");
+    if (syncRectsTimer !== null) {
+      window.clearTimeout(syncRectsTimer);
+    }
+    syncRectsTimer = window.setTimeout(() => {
+      syncRectsTimer = null;
+      commit("none", true);
+    }, 100);
   }
 
   function cancel(): void {
+    if (syncRectsTimer !== null) {
+      window.clearTimeout(syncRectsTimer);
+      syncRectsTimer = null;
+    }
     cancelAll();
     inner.remove();
   }

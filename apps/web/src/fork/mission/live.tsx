@@ -89,7 +89,6 @@ import { useUiStateStore } from "../../uiStateStore";
 import { newMessageId, newThreadId } from "../../lib/utils";
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
 import { launchForkRace } from "../sidebar/launchForkRace";
-import { OlderSettledProvider } from "./settled";
 import { useMissionStore } from "./stores";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { MissionToastHost } from "./ui";
@@ -192,7 +191,6 @@ function readEnvironmentPresentations(): {
   readonly presentations: ReadonlyMap<string, LivePresentationInfo>;
   readonly environmentIcons: ReadonlyMap<string, string>;
   readonly providersByEnv: ReadonlyMap<string, readonly ServerProvider[]>;
-  readonly environmentOrder: readonly string[];
 } {
   const raw = appAtomRegistry.get(environmentPresentations.presentationsAtom);
   const presentations = new Map<string, LivePresentationInfo>();
@@ -217,7 +215,6 @@ function readEnvironmentPresentations(): {
     presentations,
     environmentIcons,
     providersByEnv,
-    environmentOrder: [...presentations.keys()].map((id) => presentations.get(id)?.label ?? id),
   };
 }
 
@@ -238,12 +235,15 @@ function readProjectNames(): ReadonlyMap<string, string> {
   return names;
 }
 
+let lastLocalVisitedSource: Readonly<Record<string, string>> | null = null;
+let lastLocalVisitedMap: ReadonlyMap<string, string> = new Map();
+
 function readLocalVisited(): ReadonlyMap<string, string> {
-  return new Map(
-    Object.entries(useUiStateStore.getState().threadLastVisitedAtById).map(
-      ([id, at]) => [id, at] as const,
-    ),
-  );
+  const source = useUiStateStore.getState().threadLastVisitedAtById;
+  if (source === lastLocalVisitedSource) return lastLocalVisitedMap;
+  lastLocalVisitedSource = source;
+  lastLocalVisitedMap = new Map(Object.entries(source));
+  return lastLocalVisitedMap;
 }
 
 function samePushHooks(
@@ -444,9 +444,25 @@ interface ArtifactMeta {
 
 /** How long the files already found stay ready after the Artifacts page closes. */
 const INDEX_KEPT_MS = 5 * 60_000;
+const ARTIFACT_META_MAX = 1000;
+const WHOLE_THREADS_MAX = 80;
+const PREVIEW_STATES_MAX = 500;
+const STREAM_THROTTLE_MS = 200;
 const isVideoType = (mimeType: string) => /^video\//i.test(mimeType);
 
+function setLru<K, V>(map: Map<K, V>, key: K, value: V, max: number): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 const artifactMeta = new Map<string, ArtifactMeta>();
+const setArtifactMeta = (id: string, meta: ArtifactMeta) =>
+  setLru(artifactMeta, id, meta, ARTIFACT_META_MAX);
 
 function basenameOf(url: string): string {
   const cleaned = url.split(/[?#]/)[0] ?? url;
@@ -481,7 +497,7 @@ function deriveArtifactsForProjection(
             : attachment.mimeType.toLowerCase().startsWith("text/html")
               ? "page"
               : "document";
-      artifactMeta.set(id, {
+      setArtifactMeta(id, {
         kind: kind === "image" ? "image" : "link",
         artifactKind: kind,
         attachmentId: attachment.id,
@@ -521,7 +537,7 @@ function deriveArtifactsForProjection(
       const id = `${key}:image:${target}`;
       const imageTarget = classifyArtifactImageTarget(target, null);
       const media = isVideoPath(target) ? "video" : "image";
-      artifactMeta.set(id, {
+      setArtifactMeta(id, {
         kind: media === "image" ? "image" : "link",
         artifactKind: media,
         environmentId,
@@ -554,7 +570,7 @@ function deriveArtifactsForProjection(
       seenUrls.add(path);
       const name = label || basenameOf(path);
       const id = `${key}:${kind}:${messageId}:${path}`;
-      artifactMeta.set(id, {
+      setArtifactMeta(id, {
         kind: "link",
         artifactKind: kind,
         environmentId,
@@ -590,7 +606,7 @@ function deriveArtifactsForProjection(
     const ordinal = checkpoint.appRunOrdinal ?? 0;
     for (const file of checkpoint.files) {
       const id = `${key}:diff:${String(checkpoint.id)}:${file.path}`;
-      artifactMeta.set(id, {
+      setArtifactMeta(id, {
         kind: "diff",
         artifactKind: "diff",
         environmentId,
@@ -639,7 +655,7 @@ function deriveArtifactsForProjection(
   for (const artifact of grouped.values()) {
     artifact.versions.forEach((version, index) => {
       const meta = artifactMeta.get(version.id);
-      if (meta) artifactMeta.set(artifact.id + ":version:" + index, meta);
+      if (meta) setArtifactMeta(artifact.id + ":version:" + index, meta);
     });
   }
   return [...grouped.values()];
@@ -811,11 +827,12 @@ async function awaitTurnDiffResult(
 
 /** Signed file links expire after an hour. */
 const PREVIEW_LINK_LIFETIME_MS = 50 * 60_000;
-const ARTIFACT_THREAD_PAGE = 100;
+const ARTIFACT_THREAD_PAGE = 24;
 
 interface LiveEngine {
   readonly refresh: () => void;
   readonly subscribe: (listener: () => void) => () => void;
+  readonly subscribeNow: (listener: () => void) => () => void;
   readonly getSnapshot: () => LiveSnapshot;
   readonly getNow: () => number;
   readonly getFamilies: () => readonly MissionFamily[];
@@ -872,6 +889,30 @@ function createLiveEngine(): LiveEngine {
   let frame: number | null = null;
   let nowTimer: ReturnType<typeof setInterval> | null = null;
   const mainUnsubs: Array<() => void> = [];
+  const nowListeners = new Set<() => void>();
+
+  const hasTimerBoundaryPassed = (prevNow: number, nextNow: number): boolean => {
+    const shells = appAtomRegistry.get(environmentThreadShells.quietThreadShellsAtom);
+    for (const shell of shells) {
+      if (shell.snoozedUntil !== null) {
+        const until = Date.parse(shell.snoozedUntil);
+        if (Number.isFinite(until) && until > prevNow && until <= nextNow) return true;
+      }
+      const limitAt = shell.runtime?.usageLimitResetAt ?? shell.source.usageLimitResetAt;
+      if (limitAt !== null && limitAt !== undefined) {
+        const reset = Date.parse(limitAt);
+        if (Number.isFinite(reset) && reset > prevNow && reset <= nextNow) return true;
+      }
+    }
+    return false;
+  };
+
+  const subscribeNow = (listener: () => void) => {
+    nowListeners.add(listener);
+    return () => {
+      nowListeners.delete(listener);
+    };
+  };
 
   const pendingStores = new Map<string, MissionDetailStore<MissionPending | null>>();
   const artifactStores = new Map<string, MissionDetailStore<readonly MissionArtifact[]>>();
@@ -924,11 +965,16 @@ function createLiveEngine(): LiveEngine {
         appAtomRegistry.subscribe(environmentPresentations.presentationsAtom, schedule),
         appAtomRegistry.subscribe(environmentPresentations.providersByEnvironmentAtom, schedule),
         appAtomRegistry.subscribe(environmentProjects.projectsAtom, schedule),
-        useUiStateStore.subscribe(schedule),
+        useUiStateStore.subscribe((state, previous) => {
+          if (state.threadLastVisitedAtById !== previous.threadLastVisitedAtById) schedule();
+        }),
       );
       nowTimer = setInterval(() => {
-        if (lifecycle.hasMainListeners()) {
-          clockNow = Date.now();
+        if (!lifecycle.hasMainListeners() && nowListeners.size === 0) return;
+        const prevNow = clockNow;
+        clockNow = Date.now();
+        for (const listener of nowListeners) listener();
+        if (lifecycle.hasMainListeners() && hasTimerBoundaryPassed(prevNow, clockNow)) {
           recompute();
         }
       }, 30_000);
@@ -950,6 +996,7 @@ function createLiveEngine(): LiveEngine {
       previewStores.clear();
       indexStores.clear();
       previewStates.clear();
+      previewSetAt.clear();
       artifactMeta.clear();
       wholeThreads.clear();
       snapshot = EMPTY_SNAPSHOT;
@@ -967,6 +1014,8 @@ function createLiveEngine(): LiveEngine {
     readonly derive: (value: unknown) => T;
     readonly same: (left: T, right: T) => boolean;
     readonly initial: T;
+    readonly throttleMs?: number;
+    readonly isStreaming?: (value: unknown) => boolean;
   }): {
     readonly store: MissionDetailStore<T>;
     readonly refresh: () => void;
@@ -975,19 +1024,53 @@ function createLiveEngine(): LiveEngine {
     let value = options.initial;
     let attached = false;
     let unsub: (() => void) | null = null;
+    let throttleTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastDeriveAt = 0;
     let lastAtomValue: unknown = Symbol("unset");
     const storeListeners = new Set<() => void>();
     const notify = () => {
       for (const listener of storeListeners) listener();
     };
+    const clearThrottle = () => {
+      if (throttleTimer !== null) {
+        clearTimeout(throttleTimer);
+        throttleTimer = null;
+      }
+    };
     const readAndMaybeNotify = (notifyChange: boolean) => {
       const atomValue = appAtomRegistry.get(options.atomFor());
       if (Object.is(atomValue, lastAtomValue)) return;
       lastAtomValue = atomValue;
+      lastDeriveAt = Date.now();
       const next = options.derive(atomValue);
       if (!options.same(value, next)) {
         value = next;
         if (notifyChange) notify();
+      }
+    };
+    const scheduleRead = () => {
+      const throttleMs = options.throttleMs ?? 0;
+      if (throttleMs <= 0) {
+        readAndMaybeNotify(true);
+        return;
+      }
+      const atomValue = appAtomRegistry.get(options.atomFor());
+      const streaming = options.isStreaming?.(atomValue) ?? false;
+      if (!streaming) {
+        clearThrottle();
+        readAndMaybeNotify(true);
+        return;
+      }
+      const elapsed = Date.now() - lastDeriveAt;
+      if (elapsed >= throttleMs) {
+        clearThrottle();
+        readAndMaybeNotify(true);
+      } else if (throttleTimer === null) {
+        throttleTimer = setTimeout(() => {
+          throttleTimer = null;
+          if (!attached) return;
+          readAndMaybeNotify(true);
+        }, throttleMs - elapsed);
       }
     };
     const subscribe: MissionDetailStore<T>["subscribe"] = (listener) => {
@@ -995,15 +1078,14 @@ function createLiveEngine(): LiveEngine {
       if (!attached) {
         attached = true;
         retain();
-        unsub = appAtomRegistry.subscribe(options.atomFor(), () => {
-          readAndMaybeNotify(true);
-        });
+        unsub = appAtomRegistry.subscribe(options.atomFor(), scheduleRead);
         readAndMaybeNotify(false);
       }
       return () => {
         storeListeners.delete(listener);
         if (storeListeners.size === 0 && attached) {
           attached = false;
+          clearThrottle();
           unsub?.();
           unsub = null;
           lastAtomValue = Symbol("unset");
@@ -1015,10 +1097,12 @@ function createLiveEngine(): LiveEngine {
       store: { subscribe, get: () => value },
       refresh: () => {
         if (!attached) return;
+        clearThrottle();
         lastAtomValue = Symbol("stale");
         readAndMaybeNotify(true);
       },
       dispose: () => {
+        clearThrottle();
         if (attached) {
           attached = false;
           unsub?.();
@@ -1030,6 +1114,13 @@ function createLiveEngine(): LiveEngine {
     };
   };
 
+  const isStateStreaming = (raw: unknown): boolean => {
+    const state = raw as EnvironmentThreadState;
+    const projection = Option.getOrNull(state.data);
+    const status = projection?.runs.at(-1)?.status;
+    return status === "running" || status === "starting" || status === "preparing";
+  };
+
   const getPendingStore = (key: string, enabled: boolean) => {
     if (!enabled) return EMPTY_PENDING_STORE;
     const cached = pendingStores.get(key);
@@ -1038,6 +1129,7 @@ function createLiveEngine(): LiveEngine {
     if (ref === null) return EMPTY_PENDING_STORE;
     let lastPendingRequests: unknown = Symbol("unset");
     let lastPlanKey = "";
+    let lastPlanMarkdown: string | null = null;
     let value: MissionPending | null = null;
     let attached = false;
     let unsubRequests: (() => void) | null = null;
@@ -1046,34 +1138,40 @@ function createLiveEngine(): LiveEngine {
     const notify = () => {
       for (const listener of storeListeners) listener();
     };
-    const proposedPlanKey = (projection: OrchestrationV2ThreadProjection | null): string => {
-      const actionable = readThreadShell(ref)?.hasActionableProposedPlan === true;
-      if (!actionable || projection === null) return "";
-      const plan = projection.plans.findLast(
-        (candidate) =>
-          candidate.kind === "proposed_plan" &&
-          candidate.status !== "completed" &&
-          candidate.status !== "superseded",
-      );
-      if (plan === undefined || plan.kind !== "proposed_plan") return "";
-      return `${String(plan.id)}:${plan.status}:${plan.markdown}`;
-    };
     const recompute = (notifyChange: boolean) => {
       const pendingRequests = appAtomRegistry.get(
         environmentThreadDetails.pendingRequestsAtom(ref),
       );
-      const state = appAtomRegistry.get(environmentThreadDetails.stateAtom(ref));
-      const projection = Option.getOrNull(state.data);
-      const planKey = proposedPlanKey(projection);
+      const actionable = readThreadShell(ref)?.hasActionableProposedPlan === true;
+      const projection = actionable
+        ? Option.getOrNull(appAtomRegistry.get(environmentThreadDetails.stateAtom(ref)).data)
+        : null;
+      const plan =
+        actionable && projection !== null
+          ? projection.plans.findLast(
+              (candidate) =>
+                candidate.kind === "proposed_plan" &&
+                candidate.status !== "completed" &&
+                candidate.status !== "superseded",
+            )
+          : undefined;
+      const planMarkdown =
+        plan !== undefined && plan.kind === "proposed_plan" ? plan.markdown : null;
+      const planKey =
+        plan !== undefined && plan.kind === "proposed_plan"
+          ? `${String(plan.id)}:${plan.status}:${plan.markdown.length}`
+          : "";
       if (
         Object.is(pendingRequests, lastPendingRequests) &&
         planKey === lastPlanKey &&
+        planMarkdown === lastPlanMarkdown &&
         notifyChange
       ) {
         return;
       }
       lastPendingRequests = pendingRequests;
       lastPlanKey = planKey;
+      lastPlanMarkdown = planMarkdown;
       const next = deriveLivePendingFromRequests(key, pendingRequests, projection);
       if (!samePending(value, next)) {
         value = next;
@@ -1091,9 +1189,11 @@ function createLiveEngine(): LiveEngine {
             environmentThreadDetails.pendingRequestsAtom(ref),
             () => recompute(true),
           );
-          unsubState = appAtomRegistry.subscribe(environmentThreadDetails.stateAtom(ref), () =>
-            recompute(true),
-          );
+          unsubState = appAtomRegistry.subscribe(environmentThreadDetails.stateAtom(ref), () => {
+            if (readThreadShell(ref)?.hasActionableProposedPlan === true || lastPlanKey !== "") {
+              recompute(true);
+            }
+          });
           recompute(false);
         }
         return () => {
@@ -1106,6 +1206,7 @@ function createLiveEngine(): LiveEngine {
             unsubState = null;
             lastPendingRequests = Symbol("unset");
             lastPlanKey = "";
+            lastPlanMarkdown = null;
             if (pendingStores.get(key) === store) pendingStores.delete(key);
             release();
           }
@@ -1121,11 +1222,15 @@ function createLiveEngine(): LiveEngine {
     string,
     { readonly at: number; readonly thread: Promise<WholeThread | null> }
   >();
-  const wholeThread = (key: string, ref: ScopedThreadRef, since = 0) => {
+  const wholeThread = (key: string, ref: ScopedThreadRef, since = 0, signal?: AbortSignal) => {
     const known = wholeThreads.get(key);
-    if (known !== undefined && known.at >= since) return known.thread;
-    const read = { at: Date.now(), thread: readWholeThread(ref) };
-    wholeThreads.set(key, read);
+    if (known !== undefined && known.at >= since) {
+      wholeThreads.delete(key);
+      wholeThreads.set(key, known);
+      return known.thread;
+    }
+    const read = { at: Date.now(), thread: readWholeThread(ref, signal) };
+    setLru(wholeThreads, key, read, WHOLE_THREADS_MAX);
     void read.thread.then((result) => {
       if (result === null && wholeThreads.get(key) === read) wholeThreads.delete(key);
     });
@@ -1161,6 +1266,8 @@ function createLiveEngine(): LiveEngine {
     };
     const handle = makeAtomStore<readonly MissionArtifact[]>({
       atomFor: () => environmentThreadDetails.stateAtom(ref),
+      throttleMs: STREAM_THROTTLE_MS,
+      isStreaming: isStateStreaming,
       derive: (raw) => {
         const state = raw as EnvironmentThreadState;
         const projection = Option.getOrNull(state.data);
@@ -1193,7 +1300,10 @@ function createLiveEngine(): LiveEngine {
           unsubscribe();
           subscribers = Math.max(0, subscribers - 1);
           // Stopping the engine drops the file details, so the next reader derives them again.
-          if (subscribers === 0) lastSignature = null;
+          if (subscribers === 0) {
+            lastSignature = null;
+            if (artifactRetries.get(key) === readOlder) artifactRetries.delete(key);
+          }
           if (subscribers === 0 && artifactStores.get(cacheKey) === wrapped) {
             artifactStores.delete(cacheKey);
           }
@@ -1284,6 +1394,8 @@ function createLiveEngine(): LiveEngine {
     let subscribers = 0;
     const handle = makeAtomStore<readonly MissionEvent[]>({
       atomFor: () => environmentThreadDetails.stateAtom(ref),
+      throttleMs: STREAM_THROTTLE_MS,
+      isStreaming: isStateStreaming,
       derive: (raw) => {
         const state = raw as EnvironmentThreadState;
         const projection = Option.getOrNull(state.data);
@@ -1365,8 +1477,8 @@ function createLiveEngine(): LiveEngine {
     state: MissionArtifactPreviewState,
   ) => {
     const id = previewKey(artifactId, versionIndex);
-    previewStates.set(id, state);
-    previewSetAt.set(id, Date.now());
+    setLru(previewStates, id, state, PREVIEW_STATES_MAX);
+    setLru(previewSetAt, id, Date.now(), PREVIEW_STATES_MAX);
     if (state.status === "unavailable" && state.gone)
       useArtifactStatus.getState().setGone(artifactId, true);
     previewStores.get(id)?.notify();
@@ -1610,6 +1722,9 @@ function createLiveEngine(): LiveEngine {
     const failedKeys = new Set<string>();
     let activeLoads = 0;
     let stopped = false;
+    let abortController: AbortController | null = null;
+    let lastThreadsRef: ReadonlyMap<string, MissionThread> | null = null;
+    let lastLimit = limit;
     const collected = new Map<string, readonly MissionArtifact[]>();
     const collectedAt = new Map<string, number>();
     let forget: ReturnType<typeof setTimeout> | null = null;
@@ -1683,7 +1798,15 @@ function createLiveEngine(): LiveEngine {
         return;
       }
       const updatedAt = engine.getThread(key)?.updatedAt ?? 0;
-      void wholeThread(key, ref, updatedAt).then((thread) => {
+      const detail = appAtomRegistry.get(environmentThreadDetails.stateAtom(ref));
+      const projection = Option.getOrNull(detail.data);
+      if (projection !== null && !detail.history.hasMoreHistory) {
+        collectedAt.set(key, updatedAt);
+        addThreadArtifacts(key, projection);
+        finishLoad();
+        return;
+      }
+      void wholeThread(key, ref, updatedAt, abortController?.signal).then((thread) => {
         if (stopped || !queuedOrSeen.has(key)) return;
         if (thread === null) {
           failedKeys.add(key);
@@ -1724,6 +1847,10 @@ function createLiveEngine(): LiveEngine {
       return threads.map((thread) => thread.key);
     };
     const enqueueNewThreads = () => {
+      const threadsRef = engine.getThreads();
+      if (threadsRef === lastThreadsRef && limit === lastLimit) return;
+      lastThreadsRef = threadsRef;
+      lastLimit = limit;
       let added = false;
       const keys = scopeThreadKeys();
       const before = older;
@@ -1746,6 +1873,8 @@ function createLiveEngine(): LiveEngine {
           forget = null;
           indexStores.set(cacheKey, store);
           stopped = false;
+          abortController = new AbortController();
+          lastThreadsRef = null;
           unsubMain = engine.subscribe(enqueueNewThreads);
           enqueueNewThreads();
         }
@@ -1754,6 +1883,8 @@ function createLiveEngine(): LiveEngine {
           if (storeListeners.size === 0 && attached) {
             attached = false;
             stopped = true;
+            abortController?.abort();
+            abortController = null;
             unsubMain?.();
             unsubMain = null;
             for (const timer of timers) clearTimeout(timer);
@@ -1764,6 +1895,7 @@ function createLiveEngine(): LiveEngine {
             queue = [];
             queuedOrSeen.clear();
             failedKeys.clear();
+            lastThreadsRef = null;
             // Opening a file leaves the page. Coming back has to find the same threads read.
             forget = setTimeout(() => {
               collected.clear();
@@ -1784,8 +1916,9 @@ function createLiveEngine(): LiveEngine {
   const engine: LiveEngine = {
     refresh: recompute,
     subscribe: lifecycle.subscribeMain,
+    subscribeNow,
     getSnapshot: () => snapshot,
-    getNow: () => snapshot.now,
+    getNow: () => clockNow,
     getFamilies: () => snapshot.families,
     getThreads: () => snapshot.threads,
     getThread: (key: string) => snapshot.threads.get(key) ?? null,
@@ -1897,6 +2030,7 @@ function makeLiveSource(engine: LiveEngine): Omit<MissionSourceValue, "actions">
   return {
     mode: "live",
     subscribe: engine.subscribe,
+    subscribeNow: engine.subscribeNow,
     subscribeToast,
     getNow: engine.getNow,
     getFamilies: engine.getFamilies,
@@ -2905,7 +3039,7 @@ export function LiveMissionProvider({ children }: { readonly children: ReactNode
   }))[0];
   return (
     <MissionSourceProvider value={value}>
-      <OlderSettledProvider>{children}</OlderSettledProvider>
+      {children}
       <MissionToastHost />
     </MissionSourceProvider>
   );

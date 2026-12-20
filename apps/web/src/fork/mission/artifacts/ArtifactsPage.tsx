@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useDeferredValue, useLayoutEffect, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { observeResize } from "../../../lib/observeResize";
@@ -31,22 +31,25 @@ const TILE_GAP = 20;
 const FEED = ".mission-artifacts-feed";
 
 /** Outlives the page, so coming back from a file lands where you left. */
+let savedScrollTop = 0;
+
 const usePageState = create<{
   query: string;
   kind: ArtifactKindFilter;
   project: string | null;
   shown: number;
   columns: number;
-  scrollTop: number;
-}>(() => ({ query: "", kind: null, project: null, shown: THREADS, columns: 4, scrollTop: 0 }));
+}>(() => ({ query: "", kind: null, project: null, shown: THREADS, columns: 4 }));
 
 function show(change: { readonly kind: ArtifactKindFilter } | { readonly project: string | null }) {
-  missionSwap(() => usePageState.setState({ ...change, shown: THREADS, scrollTop: 0 }), FEED);
+  savedScrollTop = 0;
+  missionSwap(() => usePageState.setState({ ...change, shown: THREADS }), FEED);
   document.querySelector(".mission-artifacts-page > .mission-overview-scroll")?.scrollTo(0, 0);
 }
 
 export function ArtifactsPage() {
   const { query, kind, project, shown, columns } = usePageState();
+  const deferredQuery = useDeferredValue(query);
   const threads = useMissionThreads();
   const actions = useMissionActions();
   const activeThreadKey = useMissionStore((state) => state.activeThreadKey);
@@ -78,7 +81,7 @@ export function ArtifactsPage() {
     selected === undefined
       ? indexed
       : indexed.filter((artifact) => projectKeyOf(artifact.threadKey) === project),
-    query,
+    deferredQuery,
     kind,
     loading,
   );
@@ -88,10 +91,31 @@ export function ArtifactsPage() {
   useLayoutEffect(() => {
     const node = scroll.current;
     if (node === null || restored.current || visible.length === 0) return;
-    const { scrollTop } = usePageState.getState();
-    node.scrollTop = scrollTop;
-    restored.current = node.scrollTop >= scrollTop - 1 || !loading;
+    node.scrollTop = savedScrollTop;
+    restored.current = node.scrollTop >= savedScrollTop - 1 || !loading;
   }, [visible.length, loading]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves native scroll position without triggering React re-renders
+  useLayoutEffect(() => {
+    const node = scroll.current;
+    if (node === null) return;
+    let raf = 0;
+    const save = () => {
+      raf = 0;
+      savedScrollTop = node.scrollTop;
+    };
+    const onScroll = () => {
+      if (raf === 0) raf = requestAnimationFrame(save);
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    node.addEventListener("scrollend", save, { passive: true });
+    return () => {
+      if (raf !== 0) cancelAnimationFrame(raf);
+      savedScrollTop = node.scrollTop;
+      node.removeEventListener("scroll", onScroll);
+      node.removeEventListener("scrollend", save);
+    };
+  }, []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one row per thread needs the number of tiles the browser fits in it
   useLayoutEffect(() => {
@@ -172,12 +196,7 @@ export function ArtifactsPage() {
           </button>
         ) : null}
       </div>
-      <div
-        ref={scroll}
-        className="mission-overview-scroll"
-        onKeyDown={moveFocus}
-        onScroll={(event) => usePageState.setState({ scrollTop: event.currentTarget.scrollTop })}
-      >
+      <div ref={scroll} className="mission-overview-scroll" onKeyDown={moveFocus}>
         <div
           ref={feed}
           className="mission-artifacts-feed"

@@ -4,7 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { ensureLocalApi } from "~/localApi";
 import { Option } from "effect";
 import { create } from "zustand";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 
 import type { MissionThread } from "../model";
 import { missionSwap } from "../zoom";
@@ -43,9 +43,135 @@ function stripMarkup(markup: string | null | undefined): string {
 type Pin = { id: number; x: number; y: number; text: string; line?: string | undefined };
 type LeavingPin = { leaveId: number; draftKey: string; pin: Pin; index: number };
 type Draft = { pins: Pin[]; composer: string };
-const emptyDraft: Draft = { pins: [], composer: "" };
+const emptyPins: Pin[] = [];
+const emptyDraft: Draft = { pins: emptyPins, composer: "" };
 const useDrafts = create<Record<string, Draft>>(() => ({}));
 const REVIEW_EXIT_MS = 135;
+
+function ReviewWipeComparison({
+  previousState,
+  previewState,
+  designWidth,
+  designHeight,
+  natural,
+  leftLabel,
+  rightLabel,
+}: {
+  readonly previousState: ReturnType<typeof useMissionArtifactPreview>;
+  readonly previewState: ReturnType<typeof useMissionArtifactPreview>;
+  readonly designWidth: number | undefined;
+  readonly designHeight: number | undefined;
+  readonly natural: boolean;
+  readonly leftLabel: string;
+  readonly rightLabel: string;
+}) {
+  const [wipe, setWipe] = useState(50);
+  return (
+    <div className="mission-review-wipe" style={{ ["--x" as string]: `${wipe}%` }}>
+      <div className="mission-review-wipe-layer">
+        <MissionArtifactPreview
+          state={previousState}
+          width={1120}
+          height={520}
+          designWidth={designWidth}
+          designHeight={designHeight}
+          fill
+          natural={natural}
+        />
+      </div>
+      <div className="mission-review-wipe-layer mission-review-wipe-right">
+        <MissionArtifactPreview
+          state={previewState}
+          width={1120}
+          height={520}
+          designWidth={designWidth}
+          designHeight={designHeight}
+          fill
+          natural={natural}
+        />
+      </div>
+      <span className="mission-review-wipe-label mission-review-wipe-left-label">{leftLabel}</span>
+      <span className="mission-review-wipe-label mission-review-wipe-right-label">
+        {rightLabel}
+      </span>
+      <input
+        type="range"
+        min={2}
+        step={4}
+        max={98}
+        value={wipe}
+        aria-label="Compare versions"
+        className="mission-review-wipe-range"
+        onChange={(event) => setWipe(Number(event.target.value))}
+      />
+      <span className="mission-review-wipe-handle" style={{ left: `${wipe}%` }}>
+        <MissionIcon name="move-horizontal" />
+      </span>
+    </div>
+  );
+}
+
+function ReviewComposer({
+  draftKey,
+  busy,
+  compare,
+  readyNoteCount,
+  isCode,
+  isLink,
+  onSend,
+}: {
+  readonly draftKey: string;
+  readonly busy: boolean;
+  readonly compare: boolean;
+  readonly readyNoteCount: number;
+  readonly isCode: boolean;
+  readonly isLink: boolean;
+  readonly onSend: (extra: string) => void;
+}) {
+  const composer = useDrafts((state) => state[draftKey]?.composer ?? "");
+  const setComposer = (value: string) =>
+    useDrafts.setState((state) => ({
+      [draftKey]: { ...(state[draftKey] ?? emptyDraft), composer: value },
+    }));
+  return (
+    <div className="mission-review-composer">
+      <input
+        aria-label="Notes and message"
+        placeholder={
+          compare
+            ? "Compare versions, or write here"
+            : readyNoteCount > 0
+              ? `${readyNoteCount} note${readyNoteCount === 1 ? "" : "s"} ready. Add more, or press Enter to send`
+              : isCode
+                ? "Click a line to pin a note, or write here"
+                : isLink
+                  ? "Write a note about this file"
+                  : "Click the piece to pin a note, or write here"
+        }
+        disabled={busy}
+        value={composer}
+        onChange={(event) => setComposer(event.target.value)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape") event.currentTarget.blur();
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onSend(composer);
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="mission-send"
+        disabled={busy || (!composer.trim() && readyNoteCount === 0)}
+        aria-label="Send notes"
+        onClick={() => onSend(composer)}
+      >
+        <MissionIcon name="arrow-up" />
+      </button>
+    </div>
+  );
+}
 
 function ReviewCollapse<T>({
   value,
@@ -193,7 +319,6 @@ export function MissionReview() {
         .map((f) => ({ threadKey: f.front, artifactIndex: 0 }));
   const [version, setVersion] = useState<number | null>(null);
   const [compare, setCompare] = useState(false);
-  const [wipe, setWipe] = useState(50);
   const [focusPinKey, setFocusPinKey] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -270,12 +395,7 @@ export function MissionReview() {
     artifact?.id,
     artifact?.versions[previousVersion]?.id,
   ]);
-  const draft = useDrafts((state) => state[draftKey]) ?? emptyDraft;
-  const { pins, composer } = draft;
-  const update = (patch: Partial<Draft>) =>
-    useDrafts.setState((state) => ({
-      [draftKey]: { ...(state[draftKey] ?? emptyDraft), ...patch },
-    }));
+  const pins = useDrafts((state) => state[draftKey]?.pins ?? emptyPins);
   const setPins = (change: (pins: Pin[]) => Pin[]) =>
     useDrafts.setState((state) => {
       const current = state[draftKey] ?? emptyDraft;
@@ -317,7 +437,6 @@ export function MissionReview() {
       setFocusPinKey(null);
       setVersion(null);
       setCompare(false);
-      setWipe(50);
       setError("");
       setLeavingPins([]);
       useMissionStore
@@ -348,32 +467,35 @@ export function MissionReview() {
       );
     }, ".mission-review-piece");
   };
+  const onReviewKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      e.defaultPrevented ||
+      (e.target instanceof HTMLInputElement && (e.target.type !== "range" || e.key !== "Escape")) ||
+      e.target instanceof HTMLTextAreaElement ||
+      (e.target instanceof HTMLElement && e.target.isContentEditable) ||
+      e.altKey ||
+      e.metaKey ||
+      e.ctrlKey
+    )
+      return;
+    if (e.key === "Escape") exit();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+      (queue.length > 1 ? goRelative : goFile)(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "s" && thread?.state === "done" && !browse)
+      document.querySelector<HTMLButtonElement>(".mission-review-actions .mission-btn")?.click();
+    else return;
+    e.preventDefault();
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- review shortcuts also work when focus is outside the stage
   useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (
-        e.defaultPrevented ||
-        (e.target instanceof HTMLInputElement &&
-          (e.target.type !== "range" || e.key !== "Escape")) ||
-        e.target instanceof HTMLTextAreaElement ||
-        (e.target instanceof HTMLElement && e.target.isContentEditable) ||
-        e.altKey ||
-        e.metaKey ||
-        e.ctrlKey
-      )
-        return;
-      if (e.key === "Escape") exit();
-      else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
-        (queue.length > 1 ? goRelative : goFile)(e.key === "ArrowLeft" ? -1 : 1);
-      else if (e.key === "s" && thread?.state === "done" && !browse)
-        document.querySelector<HTMLButtonElement>(".mission-review-actions .mission-btn")?.click();
-      else return;
-      e.preventDefault();
-    }
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  });
-  const finish = async (operation: ReturnType<typeof actions.message>, sent = false) => {
+    window.addEventListener("keydown", onReviewKeyDown);
+    return () => window.removeEventListener("keydown", onReviewKeyDown);
+  }, []);
+  const finish = async (
+    operation: ReturnType<typeof actions.message>,
+    sent = false,
+    sentDraft?: Draft,
+  ) => {
     setBusy(true);
     const result = await operation.catch(() => null);
     setBusy(false);
@@ -381,7 +503,7 @@ export function MissionReview() {
       setError(result?.error ?? result?.message ?? "Action failed");
       return;
     }
-    if (sent && useDrafts.getState()[draftKey] === draft)
+    if (sent && sentDraft !== undefined && useDrafts.getState()[draftKey] === sentDraft)
       useDrafts.setState({ [draftKey]: emptyDraft });
     if (useMissionStore.getState().review.queue !== supplied || browse) return;
     if (queue.length <= 1) return exit();
@@ -390,7 +512,6 @@ export function MissionReview() {
       setFocusPinKey(null);
       setVersion(null);
       setCompare(false);
-      setWipe(50);
       setError("");
       setLeavingPins([]);
       useMissionStore.getState().openReview(next, queueIndex % next.length);
@@ -463,6 +584,7 @@ export function MissionReview() {
   const readyNotes = pins.filter((p) => p.text.trim());
   const sendNotes = (extra: string) => {
     if (busy || (!extra.trim() && !readyNotes.length)) return;
+    const sentDraft = useDrafts.getState()[draftKey];
     const lines = readyNotes.map(({ x, y, text, line }, i) =>
       line
         ? `${i + 1}. On \`${line}\`: ${text.trim()}`
@@ -476,6 +598,7 @@ export function MissionReview() {
           .join("\n"),
       ),
       true,
+      sentDraft,
     );
   };
   const preview = previewState.status === "ready" ? previewState.preview : null;
@@ -550,8 +673,20 @@ export function MissionReview() {
   };
   const caption = stripMarkup(thread.say?.replaceAll(/<\/?code>/g, "\u0001")) || thread.line || "";
 
+  const displayPreviewState = resolveDisplayState(previewState, previewImageKey);
+  const displayPreviousState = resolveDisplayState(previousState, previousImageKey);
+  const hasImageMedia =
+    (displayPreviewState.status === "ready" && displayPreviewState.preview.type === "image") ||
+    (compare &&
+      displayPreviousState.status === "ready" &&
+      displayPreviousState.preview.type === "image");
+
   return (
-    <section className="mission-scope mission-root mission-review" aria-label="Review">
+    <section
+      className="mission-scope mission-root mission-review"
+      data-flow={mode === "live" || undefined}
+      aria-label="Review"
+    >
       <header className="mission-review-header mission-hd">
         <GhostButton icon="arrow-left" onClick={exit}>
           Back
@@ -599,7 +734,6 @@ export function MissionReview() {
                       missionSwap(() => {
                         setFocusPinKey(null);
                         setCompare(!compare);
-                        setWipe(50);
                         setLeavingPins([]);
                       }, ".mission-review-piece");
                     }}
@@ -663,6 +797,7 @@ export function MissionReview() {
         <div
           className="mission-review-piece"
           data-flow={mode === "live" || undefined}
+          data-media={hasImageMedia ? "image" : undefined}
           onErrorCapture={(e) => {
             if (!(e.target instanceof HTMLImageElement)) return;
             const inPrevious =
@@ -692,49 +827,16 @@ export function MissionReview() {
           }}
         >
           {compare ? (
-            <div className="mission-review-wipe" style={{ ["--x" as string]: `${wipe}%` }}>
-              <div className="mission-review-wipe-layer">
-                <MissionArtifactPreview
-                  state={resolveDisplayState(previousState, previousImageKey)}
-                  width={1120}
-                  height={520}
-                  designWidth={artifact.width || undefined}
-                  designHeight={artifact.height || undefined}
-                  fill
-                  natural={mode === "live"}
-                />
-              </div>
-              <div className="mission-review-wipe-layer mission-review-wipe-right">
-                <MissionArtifactPreview
-                  state={resolveDisplayState(previewState, previewImageKey)}
-                  width={1120}
-                  height={520}
-                  designWidth={artifact.width || undefined}
-                  designHeight={artifact.height || undefined}
-                  fill
-                  natural={mode === "live"}
-                />
-              </div>
-              <span className="mission-review-wipe-label mission-review-wipe-left-label">
-                Version {Math.min(activeVersion + 1, versionCount - 1)}
-              </span>
-              <span className="mission-review-wipe-label mission-review-wipe-right-label">
-                Version {versionCount}
-              </span>
-              <input
-                type="range"
-                min={2}
-                step={4}
-                max={98}
-                value={wipe}
-                aria-label="Compare versions"
-                className="mission-review-wipe-range"
-                onChange={(event) => setWipe(Number(event.target.value))}
-              />
-              <span className="mission-review-wipe-handle" style={{ left: `${wipe}%` }}>
-                <MissionIcon name="move-horizontal" />
-              </span>
-            </div>
+            <ReviewWipeComparison
+              key={`${threadKey ?? ""}\0${artifact.id}\0${versionCount}`}
+              previousState={displayPreviousState}
+              previewState={displayPreviewState}
+              designWidth={artifact.width || undefined}
+              designHeight={artifact.height || undefined}
+              natural={mode === "live"}
+              leftLabel={`Version ${Math.min(activeVersion + 1, versionCount - 1)}`}
+              rightLabel={`Version ${versionCount}`}
+            />
           ) : (
             <>
               {documentUrl !== null ? (
@@ -753,7 +855,7 @@ export function MissionReview() {
                 />
               ) : (
                 <MissionArtifactPreview
-                  state={resolveDisplayState(previewState, previewImageKey)}
+                  state={displayPreviewState}
                   width={1120}
                   height={520}
                   designWidth={artifact.width || undefined}
@@ -878,42 +980,15 @@ export function MissionReview() {
             </div>
           )}
         </ReviewCollapse>
-        <div className="mission-review-composer">
-          <input
-            aria-label="Notes and message"
-            placeholder={
-              compare
-                ? "Compare versions, or write here"
-                : readyNotes.length > 0
-                  ? `${readyNotes.length} note${readyNotes.length === 1 ? "" : "s"} ready. Add more, or press Enter to send`
-                  : isCode
-                    ? "Click a line to pin a note, or write here"
-                    : preview?.type === "link"
-                      ? "Write a note about this file"
-                      : "Click the piece to pin a note, or write here"
-            }
-            disabled={busy}
-            value={composer}
-            onChange={(event) => update({ composer: event.target.value })}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Escape") event.currentTarget.blur();
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                sendNotes(composer);
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="mission-send"
-            disabled={busy || (!composer.trim() && !readyNotes.length)}
-            aria-label="Send notes"
-            onClick={() => sendNotes(composer)}
-          >
-            <MissionIcon name="arrow-up" />
-          </button>
-        </div>
+        <ReviewComposer
+          draftKey={draftKey}
+          busy={busy}
+          compare={compare}
+          readyNoteCount={readyNotes.length}
+          isCode={isCode}
+          isLink={preview?.type === "link"}
+          onSend={sendNotes}
+        />
         <div className="mission-review-meta">
           <span>
             <MissionIcon name="folder" className="mission-icon-small" />

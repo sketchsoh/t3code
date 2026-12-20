@@ -1,7 +1,15 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { exitMs } from "../motion";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+  type UIEvent,
+} from "react";
 
 import { useMissionTestResult } from "../testResults";
 import { agoLabel, pluralize, resetAtLabel, type MissionThread } from "../model";
@@ -88,11 +96,13 @@ function RaceScrollColumn({
   scrollKey,
   className,
   savedScroll,
+  syncingRef,
   children,
 }: {
   readonly scrollKey: string;
   readonly className: string;
   readonly savedScroll: Map<string, { top: number; left: number }>;
+  readonly syncingRef: MutableRefObject<boolean>;
   readonly children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -115,7 +125,7 @@ function RaceScrollColumn({
       onScroll={(event) => {
         const source = event.currentTarget;
         savedScroll.set(scrollKey, { top: source.scrollTop, left: source.scrollLeft });
-        syncScroll(event);
+        syncScroll(event, syncingRef);
         const target = source.nextElementSibling ?? source.previousElementSibling;
         if (target instanceof HTMLElement) {
           const siblingKey = target.dataset.scrollKey;
@@ -295,10 +305,12 @@ function RaceChecks({
   );
 }
 
-function syncScroll(event: UIEvent<HTMLDivElement>) {
+function syncScroll(event: UIEvent<HTMLDivElement>, syncingRef: MutableRefObject<boolean>) {
+  if (syncingRef.current) return;
   const source = event.currentTarget;
   const target = source.nextElementSibling ?? source.previousElementSibling;
   if (!(target instanceof HTMLElement)) return;
+  syncingRef.current = true;
   const max = source.scrollHeight - source.clientHeight;
   if (max > 0) {
     const nextTop = Math.round(
@@ -307,6 +319,108 @@ function syncScroll(event: UIEvent<HTMLDivElement>) {
     if (Math.abs(target.scrollTop - nextTop) > 1) target.scrollTop = nextTop;
   }
   if (Math.abs(target.scrollLeft - source.scrollLeft) > 1) target.scrollLeft = source.scrollLeft;
+  requestAnimationFrame(() => {
+    syncingRef.current = false;
+  });
+}
+
+function RaceWipeComparison({
+  leftRunKey,
+  rightRunKey,
+  leftLabel,
+  rightLabel,
+}: {
+  readonly leftRunKey: string;
+  readonly rightRunKey: string;
+  readonly leftLabel: string;
+  readonly rightLabel: string;
+}) {
+  const [wipe, setWipe] = useState(50);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<HTMLSpanElement | null>(null);
+  const dragRectRef = useRef<DOMRect | null>(null);
+  const liveWipeRef = useRef(50);
+
+  const clampWipe = (clientX: number, rect: DOMRect) =>
+    Math.round(Math.max(2, Math.min(98, ((clientX - rect.left) / rect.width) * 100)));
+
+  const applyWipeDom = (value: number) => {
+    liveWipeRef.current = value;
+    if (containerRef.current !== null) {
+      containerRef.current.style.setProperty("--x", `${value}%`);
+    }
+    if (handleRef.current !== null) {
+      handleRef.current.style.left = `${value}%`;
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="mission-arena-wipe"
+      style={{ ["--x" as string]: `${wipe}%` }}
+    >
+      <div className="mission-arena-wipe-layer">
+        <RaceRunPreview runKey={leftRunKey} width={1200} height={520} />
+      </div>
+      <div className="mission-arena-wipe-layer mission-arena-wipe-right">
+        <RaceRunPreview runKey={rightRunKey} width={1200} height={520} />
+      </div>
+      <span className="mission-arena-wipe-label mission-arena-wipe-left-label">{leftLabel}</span>
+      <span className="mission-arena-wipe-label mission-arena-wipe-right-label">{rightLabel}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={wipe}
+        aria-label="Compare runs"
+        className="mission-arena-wipe-range"
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          applyWipeDom(next);
+          setWipe(next);
+        }}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.currentTarget.focus();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          const container = containerRef.current;
+          if (container === null) return;
+          const rect = container.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          dragRectRef.current = rect;
+          applyWipeDom(clampWipe(event.clientX, rect));
+        }}
+        onPointerMove={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          const rect = dragRectRef.current;
+          if (rect === null || rect.width <= 0) return;
+          applyWipeDom(clampWipe(event.clientX, rect));
+        }}
+        onPointerUp={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }
+          if (dragRectRef.current !== null) {
+            dragRectRef.current = null;
+            setWipe(liveWipeRef.current);
+          }
+        }}
+        onPointerCancel={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }
+          if (dragRectRef.current !== null) {
+            dragRectRef.current = null;
+            setWipe(liveWipeRef.current);
+          }
+        }}
+      />
+      <span ref={handleRef} className="mission-arena-wipe-handle" style={{ left: `${wipe}%` }}>
+        <MissionIcon name="move-horizontal" />
+      </span>
+    </div>
+  );
 }
 
 export function MissionRace() {
@@ -330,6 +444,7 @@ export function MissionRace() {
     readonly next: number;
   }>({ keys: [], next: 1 });
   const [columnScroll] = useState(() => new Map<string, { top: number; left: number }>());
+  const syncingScrollRef = useRef(false);
   const leaveTimersRef = useRef(new Map<string, number>());
   const raceFamily =
     families.find((family) => family.kind === "race" && family.raceId === race.raceId) ??
@@ -389,7 +504,6 @@ export function MissionRace() {
   const [judgeOpen, setJudgeOpen] = useState(false);
   const [combineAnchor, setCombineAnchor] = useState<HTMLElement | null>(null);
   const [combineOpen, setCombineOpen] = useState(false);
-  const [wipe, setWipe] = useState(50);
 
   const activeFamily =
     raceFamily ?? families.find((family) => runs.some((run) => family.members.includes(run.key)));
@@ -1017,63 +1131,12 @@ export function MissionRace() {
                 working. The comparison opens when every run is ready.
               </p>
             ) : leftRun !== undefined && rightRun !== undefined ? (
-              <div className="mission-arena-wipe" style={{ ["--x" as string]: `${wipe}%` }}>
-                <div className="mission-arena-wipe-layer">
-                  <RaceRunPreview runKey={leftRun.key} width={1200} height={520} />
-                </div>
-                <div className="mission-arena-wipe-layer mission-arena-wipe-right">
-                  <RaceRunPreview runKey={rightRun.key} width={1200} height={520} />
-                </div>
-                <span className="mission-arena-wipe-label mission-arena-wipe-left-label">
-                  {runLabel(leftRun, leftIndex, race.blind, harnesses)}
-                </span>
-                <span className="mission-arena-wipe-label mission-arena-wipe-right-label">
-                  {runLabel(rightRun, rightIndex, race.blind, harnesses)}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={wipe}
-                  aria-label="Compare runs"
-                  className="mission-arena-wipe-range"
-                  onChange={(event) => setWipe(Number(event.target.value))}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.currentTarget.focus();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    const parent = event.currentTarget.parentElement;
-                    if (parent === null) return;
-                    const rect = parent.getBoundingClientRect();
-                    if (rect.width <= 0) return;
-                    setWipe(
-                      Math.round(
-                        Math.max(2, Math.min(98, ((event.clientX - rect.left) / rect.width) * 100)),
-                      ),
-                    );
-                  }}
-                  onPointerMove={(event) => {
-                    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                    const parent = event.currentTarget.parentElement;
-                    if (parent === null) return;
-                    const rect = parent.getBoundingClientRect();
-                    if (rect.width <= 0) return;
-                    setWipe(
-                      Math.round(
-                        Math.max(2, Math.min(98, ((event.clientX - rect.left) / rect.width) * 100)),
-                      ),
-                    );
-                  }}
-                  onPointerUp={(event) => {
-                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                      event.currentTarget.releasePointerCapture(event.pointerId);
-                    }
-                  }}
-                />
-                <span className="mission-arena-wipe-handle" style={{ left: `${wipe}%` }}>
-                  <MissionIcon name="move-horizontal" />
-                </span>
-              </div>
+              <RaceWipeComparison
+                leftRunKey={leftRun.key}
+                rightRunKey={rightRun.key}
+                leftLabel={runLabel(leftRun, leftIndex, race.blind, harnesses)}
+                rightLabel={runLabel(rightRun, rightIndex, race.blind, harnesses)}
+              />
             ) : (
               <p className="mission-muted">No runs to compare yet.</p>
             )
@@ -1087,6 +1150,7 @@ export function MissionRace() {
                     key={run.key}
                     scrollKey={scrollKey}
                     savedScroll={columnScroll}
+                    syncingRef={syncingScrollRef}
                     className="mission-arena-file-col"
                   >
                     <RaceRunFiles runKey={run.key} />
@@ -1120,6 +1184,7 @@ export function MissionRace() {
                     key={run.key}
                     scrollKey={scrollKey}
                     savedScroll={columnScroll}
+                    syncingRef={syncingScrollRef}
                     className="mission-arena-checks"
                   >
                     <RaceChecks runKey={run.key} />

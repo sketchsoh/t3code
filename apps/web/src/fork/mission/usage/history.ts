@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { Option, DateTime } from "effect";
 import type { OrchestrationV2ThreadProjection, UsageSummaryInput } from "@t3tools/contracts";
 import { useMissionHistoryReader, useMissionThreads } from "../source";
@@ -54,24 +54,59 @@ function loadCache(): ReadonlyMap<string, Sample> {
   }
 }
 
+const BATCH_FLUSH_MS = 150;
+const BATCH_FLUSH_COUNT = 8;
+
 /** Reads outlive a render, so one finished thread never restarts the others. */
 function createReader() {
   let state = {
     samples: loadCache(),
     failed: new Map<string, number | null>() as ReadonlyMap<string, number | null>,
+    retryEpoch: 0,
   };
   const listeners = new Set<() => void>();
   const active = new Map<string, () => void>();
   let queue: readonly Wanted[] = [];
+  let pendingSamples: Map<string, Sample> | null = null;
+  let pendingFailed: Map<string, number | null> | null = null;
+  let pendingCount = 0;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let saveHandle: number | null = null;
+  let saveUsesIdle = false;
+
   const set = (next: typeof state) => {
     state = next;
     for (const listener of listeners) listener();
   };
+  const flush = () => {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (pendingCount === 0) return;
+    const samples = pendingSamples ?? state.samples;
+    const failed = pendingFailed ?? state.failed;
+    pendingSamples = null;
+    pendingFailed = null;
+    pendingCount = 0;
+    set({ ...state, samples, failed });
+  };
   const save = () => {
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify([...state.samples].slice(-CACHE_LIMIT)));
-    } catch {
-      // A full store only costs a second read next time.
+    if (saveHandle !== null) return;
+    const write = () => {
+      saveHandle = null;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify([...state.samples].slice(-CACHE_LIMIT)));
+      } catch {
+        // A full store only costs a second read next time.
+      }
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      saveUsesIdle = true;
+      saveHandle = window.requestIdleCallback(write);
+    } else {
+      saveUsesIdle = false;
+      saveHandle = window.setTimeout(write, 0);
     }
   };
   const start = (read: Read, [key, updatedAt]: Wanted) => {
@@ -85,16 +120,22 @@ function createReader() {
         stop();
         active.delete(key);
         if (runs === null) {
-          set({ ...state, failed: new Map(state.failed).set(key, updatedAt) });
+          pendingFailed ??= new Map(state.failed);
+          pendingFailed.set(key, updatedAt);
         } else {
-          const samples = new Map(state.samples);
-          samples.delete(key);
-          samples.set(key, { updatedAt, runs });
-          const failed = new Map(state.failed);
-          failed.delete(key);
-          set({ samples, failed });
+          pendingSamples ??= new Map(state.samples);
+          pendingSamples.delete(key);
+          pendingSamples.set(key, { updatedAt, runs });
+          pendingFailed ??= new Map(state.failed);
+          pendingFailed.delete(key);
         }
+        pendingCount += 1;
         fill(read);
+        if (active.size === 0 || pendingCount >= BATCH_FLUSH_COUNT) {
+          flush();
+        } else if (flushTimer === null) {
+          flushTimer = setTimeout(flush, BATCH_FLUSH_MS);
+        }
         if (active.size === 0) save();
       });
     };
@@ -135,12 +176,25 @@ function createReader() {
       queue = wanted;
       fill(read);
     },
-    retryFailed: () => set({ ...state, failed: new Map() }),
+    retryFailed: () => {
+      flush();
+      set({ ...state, failed: new Map(), retryEpoch: state.retryEpoch + 1 });
+    },
     stop: () => {
       queue = [];
       for (const stop of active.values()) stop();
-      if (active.size > 0) save();
+      const hadActive = active.size > 0;
       active.clear();
+      flush();
+      if (hadActive) save();
+      if (saveHandle !== null && !hadActive) {
+        if (saveUsesIdle && typeof window.cancelIdleCallback === "function") {
+          window.cancelIdleCallback(saveHandle);
+        } else {
+          window.clearTimeout(saveHandle);
+        }
+        saveHandle = null;
+      }
     },
   };
 }
@@ -162,6 +216,42 @@ export interface AgentStats {
   readonly races: number;
 }
 
+export interface HistoryRow {
+  readonly provider: string;
+  readonly end: number;
+  readonly duration: number | null;
+  readonly repeats: number | null;
+  readonly thread: {
+    readonly key: string;
+    readonly environmentId: string;
+    readonly raceId: string | null;
+    readonly won: boolean;
+  };
+}
+
+export function computeAgentStats(
+  list: readonly HistoryRow[],
+  judged: ReadonlySet<string>,
+): AgentStats | null {
+  if (list.length === 0) return null;
+  const times = list
+    .flatMap((r) => (r.duration !== null && r.duration >= 0 ? [r.duration] : []))
+    .sort((a, b) => a - b);
+  const low = times[Math.floor((times.length - 1) / 2)];
+  const high = times[Math.floor(times.length / 2)];
+  const complete = list.filter((r) => r.repeats !== null);
+  const raced = list.flatMap(({ thread }) =>
+    thread.raceId && judged.has(thread.raceId) ? [{ id: thread.raceId, won: thread.won }] : [],
+  );
+  return {
+    runs: list.length,
+    medianMs: low === undefined || high === undefined ? null : (low + high) / 2,
+    reruns: complete.length ? complete.reduce((sum, r) => sum + (r.repeats ?? 0), 0) : null,
+    wins: new Set(raced.flatMap((r) => (r.won ? [r.id] : []))).size,
+    races: new Set(raced.map((r) => r.id)).size,
+  };
+}
+
 function work(title: string) {
   if (/\b(fix(es)?|bug|regression|broken|repair)\b/i.test(title)) return "Fixes";
   if (/\b(ui|ux|interface|design|layout|style|css|button|sidebar)\b/i.test(title))
@@ -177,7 +267,7 @@ export function useHistory(
   const read = useMissionHistoryReader();
   const threads = useMissionThreads();
   const reader = usageReader();
-  const { samples, failed } = useSyncExternalStore(reader.subscribe, reader.get);
+  const { samples, failed, retryEpoch } = useSyncExternalStore(reader.subscribe, reader.get);
   const [readOlder, setReadOlder] = useState(false);
   const since = Date.parse(range.sinceTime ?? range.sinceDay + "T00:00:00");
   const until = Date.parse(range.untilTime ?? range.untilDay + "T23:59:59.999");
@@ -193,18 +283,24 @@ export function useHistory(
   const selected = matching.filter(
     (t, index) => readOlder || index < FIRST_READ || samples.has(t.key),
   );
-  const wanted = JSON.stringify(
-    selected.flatMap((t) => {
-      const sample = samples.get(t.key);
-      if (sample && (sample.updatedAt === t.updatedAt || t.state === "running")) return [];
-      if (failed.has(t.key) && failed.get(t.key) === t.updatedAt) return [];
-      return [[t.key, t.updatedAt]];
-    }),
+  const selectionKey = selected
+    .map((t) => `${t.key}\0${t.updatedAt ?? ""}\0${t.state === "running" ? 1 : 0}`)
+    .join("\n");
+  const syncWanted = useEffectEvent(
+    (currentRead: Read, _selectionKey: string, _retryEpoch: number) => {
+      const wanted: Wanted[] = selected.flatMap((t) => {
+        const sample = samples.get(t.key);
+        if (sample && (sample.updatedAt === t.updatedAt || t.state === "running")) return [];
+        if (failed.has(t.key) && failed.get(t.key) === t.updatedAt) return [];
+        return [[t.key, t.updatedAt]];
+      });
+      reader.want(currentRead, wanted);
+    },
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the current range's unread threads to the shared reader
   useEffect(() => {
-    if (read) reader.want(read, JSON.parse(wanted));
-  }, [read, reader, wanted]);
+    if (read) syncWanted(read, selectionKey, retryEpoch);
+  }, [read, selectionKey, retryEpoch]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases thread subscriptions when the tab closes
   useEffect(() => reader.stop, [reader]);
   const rows = selected.flatMap((t) =>
@@ -225,25 +321,9 @@ export function useHistory(
     partial: new Set(rows.flatMap((r) => (r.repeats === null ? [r.thread.key] : []))).size,
     readOlder: () => setReadOlder(true),
     rows,
+    judged,
     stats(matches: (row: (typeof rows)[number]) => boolean): AgentStats | null {
-      const list = rows.filter(matches);
-      if (list.length === 0) return null;
-      const times = list
-        .flatMap((r) => (r.duration !== null && r.duration >= 0 ? [r.duration] : []))
-        .sort((a, b) => a - b);
-      const low = times[Math.floor((times.length - 1) / 2)];
-      const high = times[Math.floor(times.length / 2)];
-      const complete = list.filter((r) => r.repeats !== null);
-      const raced = list.flatMap(({ thread }) =>
-        thread.raceId && judged.has(thread.raceId) ? [{ id: thread.raceId, won: thread.won }] : [],
-      );
-      return {
-        runs: list.length,
-        medianMs: low === undefined || high === undefined ? null : (low + high) / 2,
-        reruns: complete.length ? complete.reduce((sum, r) => sum + (r.repeats ?? 0), 0) : null,
-        wins: new Set(raced.flatMap((r) => (r.won ? [r.id] : []))).size,
-        races: new Set(raced.map((r) => r.id)).size,
-      };
+      return computeAgentStats(rows.filter(matches), judged);
     },
   };
 }
