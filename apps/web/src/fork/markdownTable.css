@@ -265,14 +265,9 @@
   vertical-align: middle;
 }
 
-.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > tbody > tr:hover > td {
-  background: color-mix(in srgb, var(--primary) 7%, transparent);
-}
-
-.chat-markdown-table-container[data-table-mode="grid"]
-  [data-table-root]
-  :is(th, td)[data-col-hover] {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
+/* Keep pointer feedback local to the cell under the cursor. */
+.chat-markdown-table-container[data-table-mode="grid"] [data-table-root] > tbody > tr > td:hover {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
 /* Folded and filtered-out rows stay in the DOM so copy and source views always export the full table. */
