@@ -1,7 +1,7 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { mSource, msg, useGT, useMessages } from "gt-react";
-import { MicIcon, XIcon } from "lucide-react";
+import { AudioLinesIcon, MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
@@ -139,6 +139,8 @@ function ComposerSpeechButton(props: SpeechControlsProps) {
       render={
         <Button
           type="button"
+          data-composer-speech-button="true"
+          data-voice-input-mode={props.rawAudio ? "raw-audio" : "dictation"}
           size={props.size === "compact" ? "icon-xs" : "icon-sm"}
           variant="ghost"
           aria-label={label}
@@ -162,7 +164,17 @@ function ComposerSpeechButton(props: SpeechControlsProps) {
         </>
       }
     >
-      {idle ? <MicIcon /> : recording ? <StopGlyph /> : <Spinner aria-hidden size="sm" />}
+      {idle ? (
+        props.rawAudio ? (
+          <AudioLinesIcon className="text-primary" />
+        ) : (
+          <MicIcon />
+        )
+      ) : recording ? (
+        <StopGlyph />
+      ) : (
+        <Spinner aria-hidden size="sm" />
+      )}
     </SharedTooltipTrigger>
   );
 }
