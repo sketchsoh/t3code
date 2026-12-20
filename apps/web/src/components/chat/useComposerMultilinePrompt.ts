@@ -54,8 +54,9 @@ export function useComposerMultilinePrompt(): readonly [
     const view = doc.defaultView ?? window;
     const surface = body.closest<HTMLElement>('[data-chat-composer-surface="true"]') ?? body;
     // A layout may widen the editor once multiline, so the prompt is compared with the width it
-    // had while single-line, kept as a gap to the surface so resizing still moves it.
-    let singleLineGap: number | null = null;
+    // had while single-line, kept as a gap to the surface (minus live right-side actions width in
+    // grid layouts) so resizing or toggling action buttons never drifts or oscillates.
+    let singleLineBaseGap: number | null = null;
     // Measuring reads layout, so one measurement per frame runs after all of the frame's DOM
     // writes instead of forcing a layout after each mutation.
     let frame: number | null = null;
@@ -66,11 +67,16 @@ export function useComposerMultilinePrompt(): readonly [
         const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
         const editorWidth = editor ? contentWidth(view, editor) : 0;
         if (!editor || editorWidth <= 0) return;
+        const actions = surface.querySelector<HTMLElement>('[data-chat-composer-actions="right"]');
+        const isGridSurface = view.getComputedStyle(surface).display === "grid";
+        const actionsWidth = isGridSurface && actions ? actions.getBoundingClientRect().width : 0;
         if (surface.dataset.composerMultiline !== "true" && !measuredMultiline.current) {
-          singleLineGap = surface.clientWidth - editorWidth;
+          singleLineBaseGap = surface.clientWidth - editorWidth - actionsWidth;
         }
         const singleLineWidth =
-          singleLineGap === null ? editorWidth : surface.clientWidth - singleLineGap;
+          singleLineBaseGap === null
+            ? editorWidth
+            : surface.clientWidth - singleLineBaseGap - actionsWidth;
         const { lineCount, unwrappedWidth } = measurePromptLayout(doc, view, editor);
         // Trigger multiline immediately as soon as the browser wraps onto 2+ lines, even if a
         // long word wrapped early leaving trailing whitespace on line 1.
@@ -84,7 +90,11 @@ export function useComposerMultilinePrompt(): readonly [
     };
     measure();
     const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
-    const stopObserving = observeResize(editor ? [body, editor] : body, measure);
+    const actions = surface.querySelector<HTMLElement>('[data-chat-composer-actions="right"]');
+    const observed: HTMLElement[] = [body];
+    if (editor) observed.push(editor);
+    if (actions) observed.push(actions);
+    const stopObserving = observeResize(observed, measure);
     const mutationObserver = new MutationObserver(measure);
     mutationObserver.observe(body, { childList: true, characterData: true, subtree: true });
     return () => {
