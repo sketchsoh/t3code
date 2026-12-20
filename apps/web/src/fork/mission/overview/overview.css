@@ -403,10 +403,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .mission-card:is([data-state="res"], [data-state="set"]):not(
-      :has(.mission-card-preview, .mission-card-files, .mission-card-children, .mission-card-runs)
-    )
-    > p {
+  .mission-card:is([data-state="res"], [data-state="set"])[data-summary-only] > p {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 6;
@@ -1108,7 +1105,7 @@
     padding: 52px 24px 0;
     z-index: 60;
   }
-  .mission-overview:has(.mission-compare) > :not(.mission-compare) {
+  .mission-overview[data-comparing] > :not(.mission-compare) {
     visibility: hidden;
   }
   .mission-compare > button {
@@ -1157,7 +1154,7 @@
 
 /* Groups share one column grid, so small ones sit side by side instead of each taking a whole row. */
 @media (min-width: 1100px) {
-  .mission-overview-scroll:has(> .mission-overview-group) {
+  .mission-overview-scroll[data-has-groups] {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(max(232px, (100% - 98px) / 8), 1fr));
     column-gap: 14px;
@@ -1179,13 +1176,13 @@
   .mission-overview-group > .mission-card-grid {
     grid-template-columns: subgrid;
   }
-  .mission-overview-group:not(:has(.mission-card-grid > :nth-child(4))) {
+  .mission-overview-group[data-span="3"] {
     grid-column: span 3;
   }
-  .mission-overview-group:not(:has(.mission-card-grid > :nth-child(3))) {
+  .mission-overview-group[data-span="2"] {
     grid-column: span 2;
   }
-  .mission-overview-group:not(:has(.mission-card-grid > :nth-child(2))) {
+  .mission-overview-group[data-span="1"] {
     grid-column: span 1;
   }
 }

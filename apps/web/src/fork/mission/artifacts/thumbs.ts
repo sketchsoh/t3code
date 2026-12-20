@@ -19,9 +19,45 @@ const PARALLEL = 3;
 
 const thumbs = new Map<string, ThumbState>();
 const listeners = new Map<string, Set<() => void>>();
-const queue: { readonly url: string; readonly kind: ThumbKind }[] = [];
+const queue: { readonly key: string; readonly url: string; readonly kind: ThumbKind }[] = [];
 const started = new Set<string>();
 let active = 0;
+
+const VOLATILE_PARAMS = new Set([
+  "token",
+  "sig",
+  "signature",
+  "expires",
+  "exp",
+  "x-amz-signature",
+  "x-amz-security-token",
+  "x-amz-date",
+  "x-amz-expires",
+  "x-amz-credential",
+  "x-amz-algorithm",
+  "x-goog-signature",
+  "x-goog-date",
+  "x-goog-expires",
+  "x-goog-credential",
+  "x-goog-algorithm",
+  "googleaccessid",
+  "awsaccesskeyid",
+]);
+
+function thumbCacheKey(url: string): string {
+  try {
+    const parsed = new URL(url, window.location.href);
+    const kept: [string, string][] = [];
+    for (const [k, v] of parsed.searchParams) {
+      if (!VOLATILE_PARAMS.has(k.toLowerCase())) kept.push([k, v]);
+    }
+    kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const qs = new URLSearchParams(kept).toString();
+    return `${parsed.origin}${parsed.pathname}${qs ? `?${qs}` : ""}`;
+  } catch {
+    return url;
+  }
+}
 
 async function toThumb(bitmap: ImageBitmap, width: number, height: number): Promise<Thumb> {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -34,11 +70,28 @@ async function toThumb(bitmap: ImageBitmap, width: number, height: number): Prom
 
 async function readFile(url: string): Promise<Blob> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok || Number(response.headers.get("content-length")) > MAX_FILE_BYTES) {
+  const contentLength = response.headers.get("content-length");
+  if (!response.ok || (contentLength !== null && Number(contentLength) > MAX_FILE_BYTES)) {
     void response.body?.cancel();
     throw new Error("Not readable");
   }
-  return response.blob();
+  if (contentLength !== null) return response.blob();
+  const reader = response.body?.getReader();
+  if (reader === undefined) return response.blob();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_FILE_BYTES) {
+      void reader.cancel();
+      throw new Error("Not readable");
+    }
+    chunks.push(value);
+  }
+  const contentType = response.headers.get("content-type");
+  return new Blob(chunks as BlobPart[], contentType === null ? undefined : { type: contentType });
 }
 
 async function imageThumb(url: string): Promise<Thumb> {
@@ -46,12 +99,16 @@ async function imageThumb(url: string): Promise<Thumb> {
   const full = await createImageBitmap(blob);
   const { width, height } = full;
   if (width <= THUMB_WIDTH) return toThumb(full, width, height);
-  const small = await createImageBitmap(full, {
-    resizeWidth: THUMB_WIDTH,
-    resizeHeight: Math.max(1, Math.round((height * THUMB_WIDTH) / width)),
-    resizeQuality: "high",
-  });
-  full.close();
+  let small: ImageBitmap;
+  try {
+    small = await createImageBitmap(full, {
+      resizeWidth: THUMB_WIDTH,
+      resizeHeight: Math.max(1, Math.round((height * THUMB_WIDTH) / width)),
+      resizeQuality: "medium",
+    });
+  } finally {
+    full.close();
+  }
   return toThumb(small, width, height);
 }
 
@@ -60,7 +117,7 @@ async function videoThumb(url: string): Promise<Thumb> {
   const video = document.createElement("video");
   video.crossOrigin = "anonymous";
   video.muted = true;
-  video.preload = "auto";
+  video.preload = "metadata";
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error("Too slow")), 15_000);
@@ -85,7 +142,7 @@ async function videoThumb(url: string): Promise<Thumb> {
     const frame = await createImageBitmap(video, {
       resizeWidth: THUMB_WIDTH,
       resizeHeight: Math.max(1, Math.round((height * THUMB_WIDTH) / width)),
-      resizeQuality: "high",
+      resizeQuality: "medium",
     });
     return await toThumb(frame, width, height);
   } finally {
@@ -96,25 +153,29 @@ async function videoThumb(url: string): Promise<Thumb> {
 
 async function makeThumb(url: string, kind: ThumbKind): Promise<Thumb> {
   if (kind === "image") return imageThumb(url);
-  if (kind === "video") return videoThumb(url).catch(() => videoThumb(url));
+  if (kind === "video") return videoThumb(url);
   const bytes = await (await readFile(url)).arrayBuffer();
   const { firstPage } = await import("./documentPage");
   const page = await firstPage(bytes, kind, THUMB_WIDTH);
   return toThumb(page, page.width, page.height);
 }
 
-function settle(url: string, state: ThumbState) {
-  thumbs.set(url, state);
+function settle(key: string, state: ThumbState) {
+  const previous = thumbs.get(key);
+  if (previous !== undefined && previous !== "failed" && previous !== state) {
+    URL.revokeObjectURL(previous.src);
+  }
+  thumbs.set(key, state);
   if (thumbs.size > MAX_THUMBS) {
     for (const [old, value] of thumbs) {
       if (listeners.has(old)) continue;
       if (value !== "failed") URL.revokeObjectURL(value.src);
       thumbs.delete(old);
       started.delete(old);
-      break;
+      if (thumbs.size <= MAX_THUMBS) break;
     }
   }
-  for (const listener of listeners.get(url) ?? []) listener();
+  for (const listener of listeners.get(key) ?? []) listener();
 }
 
 function pump() {
@@ -122,8 +183,8 @@ function pump() {
     const next = queue.pop();
     if (next === undefined) return;
     // Scrolled past before its turn came.
-    if (!listeners.has(next.url)) {
-      started.delete(next.url);
+    if (!listeners.has(next.key)) {
+      started.delete(next.key);
       continue;
     }
     active += 1;
@@ -131,35 +192,40 @@ function pump() {
       .catch((): ThumbState => "failed")
       .then((state) => {
         active -= 1;
-        settle(next.url, state);
+        settle(next.key, state);
         pump();
       });
   }
 }
 
 /** Starts drawing the thumbnail while something on screen asks for it. */
-export function useThumb(url: string | null, kind: ThumbKind): ThumbState | null {
+export function useThumb(
+  url: string | null,
+  kind: ThumbKind,
+  stableKey?: string,
+): ThumbState | null {
+  const key = url === null ? null : (stableKey ?? thumbCacheKey(url));
   return useSyncExternalStore(
     (listener) => {
-      if (url === null) return () => undefined;
-      const own = listeners.get(url) ?? new Set();
-      listeners.set(url, own.add(listener));
-      if (!started.has(url)) {
-        started.add(url);
-        queue.push({ url, kind });
+      if (url === null || key === null) return () => undefined;
+      const own = listeners.get(key) ?? new Set();
+      listeners.set(key, own.add(listener));
+      if (!started.has(key)) {
+        started.add(key);
+        queue.push({ key, url, kind });
         pump();
       }
       return () => {
         own.delete(listener);
-        if (own.size === 0) listeners.delete(url);
+        if (own.size === 0) listeners.delete(key);
       };
     },
-    () => (url === null ? null : (thumbs.get(url) ?? null)),
+    () => (key === null ? null : (thumbs.get(key) ?? null)),
   );
 }
 
 /** The thumbnail when a tile already drew it, to stand in while the original loads. */
-export function knownThumb(url: string): Thumb | null {
-  const state = thumbs.get(url);
+export function knownThumb(url: string, stableKey?: string): Thumb | null {
+  const state = thumbs.get(stableKey ?? thumbCacheKey(url));
   return state === undefined || state === "failed" ? null : state;
 }

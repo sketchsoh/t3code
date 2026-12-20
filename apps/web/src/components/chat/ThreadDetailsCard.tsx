@@ -2,6 +2,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useGT } from "gt-react";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -35,6 +36,7 @@ import { observeResize } from "../../lib/observeResize";
 import { useResizeDrag } from "../../hooks/useResizeDrag";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { usePanelAnimationSettings } from "../../panelAnimations";
 
 // Environment and workspace stay visible at compact density so they remain reachable by scrolling
 // without pushing previously compact cards into essential density.
@@ -65,6 +67,7 @@ function compactRetainedWorkspaceHeight(element: HTMLElement) {
 }
 
 const FORK_RAIL_WIDTH_PROPERTY = "--fork-rail-width";
+const DOCKED_RAIL_IDLE_TTL_MS = 20_000;
 
 function forkRailWidthTargets(doc: Document, rail: HTMLElement | null): HTMLElement[] {
   const targets: HTMLElement[] = [doc.documentElement];
@@ -143,6 +146,8 @@ export function ThreadDetailsCard({
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   const { environmentId, threadId } = threadRef;
   const { dockedDetailsRail, detailsRailWidth, detailsRailOpen } = useForkSettings();
+  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
+    usePanelAnimationSettings();
   const isWideViewport = useMediaQuery("(min-width: 1680px)");
   // Docking narrows the canvas that `placement` is measured from, so using it here
   // docks and undocks the rail forever. The window width does not change.
@@ -212,6 +217,15 @@ export function ThreadDetailsCard({
   }
   const renderDockedRail = railDockable && (showDockedRail || railMountState.retained);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmounts the warm-kept docked rail after an idle TTL so closed rails do not stay subscribed indefinitely
+  useEffect(() => {
+    if (!railDockable || showDockedRail || !railMountState.retained) return;
+    const timer = ownerWindow.setTimeout(() => {
+      setRailMountState({ retained: false, openedAfterMount: false });
+    }, DOCKED_RAIL_IDLE_TTL_MS);
+    return () => ownerWindow.clearTimeout(timer);
+  }, [ownerWindow, railDockable, showDockedRail, railMountState.retained]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes rail availability so the header toggle drives the docked rail
   useLayoutEffect(() => {
     setForkRailDockable(ownerDocument, railDockable);
@@ -247,12 +261,7 @@ export function ThreadDetailsCard({
     // Keep the rail's width and active styling while it slides out so theme rules
     // keyed on data-fork-rail-active do not flip to the rounded popover card mid-exit.
     setForkRailWidthOnTargets(targets, `${detailsRailWidth}px`);
-    const host = ownerDocument.querySelector<HTMLElement>("[data-panel-animations]");
-    const animated =
-      typeof window !== "undefined" &&
-      host?.getAttribute("data-panel-animations") === "true" &&
-      !ownerWindow.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!animated) {
+    if (!panelAnimationsActive) {
       aside?.setAttribute("data-fork-rail-hidden", "true");
       root.removeAttribute("data-fork-rail-closing");
       root.removeAttribute("data-fork-rail-active");
@@ -261,12 +270,7 @@ export function ThreadDetailsCard({
     }
     root.setAttribute("data-fork-rail-active", "true");
     root.setAttribute("data-fork-rail-closing", "true");
-    const durationMs =
-      Number.parseFloat(
-        host
-          ? ownerWindow.getComputedStyle(host).getPropertyValue("--panel-animation-duration")
-          : "",
-      ) || 200;
+    const durationMs = panelAnimationDurationMs > 0 ? panelAnimationDurationMs : 200;
     const timer = ownerWindow.setTimeout(() => {
       aside?.setAttribute("data-fork-rail-hidden", "true");
       root.removeAttribute("data-fork-rail-closing");
@@ -277,7 +281,15 @@ export function ThreadDetailsCard({
       ownerWindow.clearTimeout(timer);
       root.removeAttribute("data-fork-rail-closing");
     };
-  }, [ownerDocument, ownerWindow, renderDockedRail, showDockedRail, detailsRailWidth]);
+  }, [
+    ownerDocument,
+    ownerWindow,
+    renderDockedRail,
+    showDockedRail,
+    detailsRailWidth,
+    panelAnimationsActive,
+    panelAnimationDurationMs,
+  ]);
 
   const {
     ref: railResizeRef,

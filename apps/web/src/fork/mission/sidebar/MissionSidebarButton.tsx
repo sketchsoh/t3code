@@ -1,18 +1,221 @@
-/* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
+/* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs */
 import { exitMs, prefersReducedMotion } from "../motion";
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-
-import { useMissionStore } from "../stores";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { useParams } from "@tanstack/react-router";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+
+import { environmentThreadShells } from "../../../state/threads";
+import { appAtomRegistry } from "../../../rpc/atomRegistry";
+import { classifyThreadGroupKind } from "../../sidebar/sidebarMissionState";
+import { useMissionStore } from "../stores";
 import { resolveThreadRouteRef } from "../../../threadRoutes";
-import { useMissionActions } from "../source";
+import { useMissionActions, useMissionFamilies, useMissionMode } from "../source";
+import { missionThreadKey } from "../model";
 import { MissionIcon } from "../ui";
-import { useMissionFamilies } from "../source";
 import "./sidebar.css";
 
 const ARTIFACTS_PATH = "/mission/artifacts";
+
+function isShellSettled(shell: EnvironmentThreadShell): boolean {
+  return (
+    shell.settledOverride === "settled" ||
+    (shell.settledOverride !== "active" && shell.settledAt !== null)
+  );
+}
+
+function isShellOffline(shell: EnvironmentThreadShell): boolean {
+  return (
+    shell.connectionPhase === "offline" ||
+    shell.connectionPhase === "reconnecting" ||
+    shell.connectionPhase === "error" ||
+    shell.connectionPhase === "unsupported"
+  );
+}
+
+function resolveShellParentKey(
+  shell: EnvironmentThreadShell,
+  keySet: ReadonlySet<string>,
+): string | null {
+  const env = String(shell.environmentId);
+  if (shell.lineage.sideChat === true || shell.lineage.relationshipToParent === "subagent") {
+    const parentId = shell.lineage.parentThreadId;
+    return parentId === null ? null : missionThreadKey(env, String(parentId));
+  }
+  if (shell.delegatedFrom !== undefined && shell.delegatedFrom !== null) {
+    const parentKey = missionThreadKey(
+      String(shell.delegatedFrom.environmentId),
+      String(shell.delegatedFrom.threadId),
+    );
+    return keySet.has(parentKey) ? parentKey : null;
+  }
+  return null;
+}
+
+function filterLiveShells(shells: readonly EnvironmentThreadShell[]) {
+  const candidateShells: EnvironmentThreadShell[] = [];
+  const seenKeys = new Set<string>();
+  for (const shell of shells) {
+    if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
+    if (shell.lineage.workflowStep === true || shell.workflowRun !== null) continue;
+    if (
+      shell.lineage.relationshipToParent === "subagent" &&
+      shell.source.creationSource === "provider"
+    ) {
+      continue;
+    }
+    const key = missionThreadKey(String(shell.environmentId), String(shell.id));
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    candidateShells.push(shell);
+  }
+  const movedCopies = movedThreadCopyKeys(candidateShells);
+  return movedCopies.size === 0
+    ? candidateShells
+    : candidateShells.filter(
+        (shell) =>
+          !movedCopies.has(threadKey({ environmentId: shell.environmentId, threadId: shell.id })),
+      );
+}
+
+function findLeadKeyForShells(
+  shells: readonly EnvironmentThreadShell[],
+  targetKey: string,
+): string {
+  const baseShells = filterLiveShells(shells);
+  const byKey = new Map<string, EnvironmentThreadShell>();
+  const keySet = new Set<string>();
+  for (const shell of baseShells) {
+    const key = missionThreadKey(String(shell.environmentId), String(shell.id));
+    byKey.set(key, shell);
+    keySet.add(key);
+  }
+  let currentKey = targetKey;
+  const visited = new Set<string>();
+  while (!visited.has(currentKey)) {
+    visited.add(currentKey);
+    const current = byKey.get(currentKey);
+    if (!current) break;
+    const parentKey = resolveShellParentKey(current, keySet);
+    if (parentKey === null || !byKey.has(parentKey)) break;
+    currentKey = parentKey;
+  }
+  return currentKey;
+}
+
+function countNeedYouFamilies(shells: readonly EnvironmentThreadShell[]): number {
+  const baseShells = filterLiveShells(shells);
+  if (baseShells.length === 0) return 0;
+  const keySet = new Set<string>();
+  const byKey = new Map<string, EnvironmentThreadShell>();
+  for (const shell of baseShells) {
+    const key = missionThreadKey(String(shell.environmentId), String(shell.id));
+    keySet.add(key);
+    byKey.set(key, shell);
+  }
+  const parentByKey = new Map<string, string | null>();
+  const requiredParent = new Set<string>();
+  for (const shell of baseShells) {
+    const key = missionThreadKey(String(shell.environmentId), String(shell.id));
+    const isRequired =
+      shell.lineage.sideChat === true || shell.lineage.relationshipToParent === "subagent";
+    parentByKey.set(key, resolveShellParentKey(shell, keySet));
+    if (isRequired) requiredParent.add(key);
+  }
+  const kept = new Set(byKey.keys());
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const key of kept) {
+      const parentKey = parentByKey.get(key) ?? null;
+      const required = requiredParent.has(key);
+      if (parentKey !== null && !kept.has(parentKey)) {
+        if (required) {
+          kept.delete(key);
+          changed = true;
+        } else {
+          parentByKey.set(key, null);
+        }
+      } else if ((parentKey === null && required) || parentKey === key) {
+        kept.delete(key);
+        changed = true;
+      }
+    }
+  }
+  const rootOf = (key: string): string => {
+    let curr = key;
+    const seen = new Set<string>();
+    while (!seen.has(curr)) {
+      seen.add(curr);
+      const p = parentByKey.get(curr) ?? null;
+      if (p === null || !kept.has(p)) return curr;
+      curr = p;
+    }
+    return curr;
+  };
+  const nowIso = new Date().toISOString();
+  const raceCounts = new Map<string, number>();
+  const raceRoot = new Map<string, string>();
+  const youFamilies = new Set<string>();
+  for (const key of kept) {
+    const shell = byKey.get(key);
+    if (!shell) continue;
+    const root = rootOf(key);
+    const rootShell = byKey.get(root);
+    if (
+      rootShell &&
+      rootShell.snoozedUntil !== null &&
+      effectiveSnoozed(rootShell, { now: nowIso })
+    ) {
+      continue;
+    }
+    const groupKind = shell.group ? classifyThreadGroupKind(shell.group.id) : null;
+    if (groupKind === "race" && shell.group) {
+      if (!raceRoot.has(shell.group.id)) raceRoot.set(shell.group.id, key);
+      if (!isShellSettled(shell)) {
+        raceCounts.set(shell.group.id, (raceCounts.get(shell.group.id) ?? 0) + 1);
+      }
+    }
+    if (isShellSettled(shell) || isShellOffline(shell)) continue;
+    if (
+      shell.hasPendingApprovals ||
+      shell.hasPendingUserInput ||
+      shell.hasActionableProposedPlan ||
+      shell.latestRun?.status === "failed" ||
+      shell.runtime?.status === "failed"
+    ) {
+      youFamilies.add(groupKind === "race" && shell.group ? `race:${shell.group.id}` : root);
+    }
+  }
+  for (const [raceId, activeCount] of raceCounts) {
+    if (activeCount < 2) continue;
+    const familyKey = `race:${raceId}`;
+    if (youFamilies.has(familyKey)) continue;
+    for (const key of kept) {
+      const shell = byKey.get(key);
+      if (
+        shell &&
+        shell.group?.id === raceId &&
+        !isShellSettled(shell) &&
+        !isShellOffline(shell) &&
+        shell.latestRun?.status === "completed"
+      ) {
+        youFamilies.add(familyKey);
+        break;
+      }
+    }
+  }
+  return youFamilies.size;
+}
+
+const needYouCountAtom = Atom.make((get) =>
+  countNeedYouFamilies(get(environmentThreadShells.quietThreadShellsAtom)),
+);
 
 /** Files from every thread. Pressing it again goes back, like Mission Control. */
 export function ArtifactsSidebarButton() {
@@ -42,36 +245,15 @@ export function ArtifactsSidebarButton() {
   );
 }
 
-export function MissionSidebarButton({
-  fixtureCurrent,
-  onFixtureClick,
+function MissionSidebarButtonView({
+  current,
+  need,
+  onClick,
 }: {
-  fixtureCurrent?: boolean;
-  onFixtureClick?: () => void;
+  readonly current: boolean;
+  readonly need: number;
+  readonly onClick: () => void;
 }) {
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const navigate = useNavigate();
-  const families = useMissionFamilies();
-  const current =
-    fixtureCurrent ?? (pathname.startsWith("/mission") && pathname !== ARTIFACTS_PATH);
-  const ref = resolveThreadRouteRef(useParams({ strict: false }));
-  const actions = useMissionActions();
-  function toggle() {
-    if (onFixtureClick) return onFixtureClick();
-    const store = useMissionStore.getState();
-    if (current) {
-      if (store.activeThreadKey) void actions.open(store.activeThreadKey);
-      else void navigate({ to: "/" });
-    } else {
-      if (ref) {
-        const key = scopedThreadKey(ref);
-        store.setActiveThreadKey(key);
-        store.setCursorKey(families.find((family) => family.members.includes(key))?.lead ?? key);
-      }
-      void navigate({ to: "/mission" });
-    }
-  }
-  const need = families.filter((family) => family.bucket === "you").length;
   const [badgeCount, setBadgeCount] = useState(need);
   const badgeRef = useRef<HTMLElement | null>(null);
   if (need > 0 && need !== badgeCount) setBadgeCount(need);
@@ -100,7 +282,7 @@ export function MissionSidebarButton({
       type="button"
       className="mission-scope mission-mcb"
       aria-current={current ? "page" : undefined}
-      onClick={toggle}
+      onClick={onClick}
     >
       <MissionIcon name="layout-dashboard" />
       <span>Mission Control</span>
@@ -117,5 +299,89 @@ export function MissionSidebarButton({
         </small>
       ) : null}
     </button>
+  );
+}
+
+function MissionSidebarButtonLive({
+  current,
+  onFixtureClick,
+}: {
+  readonly current: boolean;
+  readonly onFixtureClick?: () => void;
+}) {
+  const navigate = useNavigate();
+  const ref = resolveThreadRouteRef(useParams({ strict: false }));
+  const actions = useMissionActions();
+  const need = useAtomValue(needYouCountAtom);
+  function toggle() {
+    if (onFixtureClick) return onFixtureClick();
+    const store = useMissionStore.getState();
+    if (current) {
+      if (store.activeThreadKey) void actions.open(store.activeThreadKey);
+      else void navigate({ to: "/" });
+    } else {
+      if (ref) {
+        const key = scopedThreadKey(ref);
+        store.setActiveThreadKey(key);
+        const shells = appAtomRegistry.get(environmentThreadShells.quietThreadShellsAtom);
+        store.setCursorKey(findLeadKeyForShells(shells, key));
+      }
+      void navigate({ to: "/mission" });
+    }
+  }
+  return <MissionSidebarButtonView current={current} need={need} onClick={toggle} />;
+}
+
+function MissionSidebarButtonFixture({
+  current,
+  onFixtureClick,
+}: {
+  readonly current: boolean;
+  readonly onFixtureClick?: () => void;
+}) {
+  const navigate = useNavigate();
+  const families = useMissionFamilies();
+  const ref = resolveThreadRouteRef(useParams({ strict: false }));
+  const actions = useMissionActions();
+  function toggle() {
+    if (onFixtureClick) return onFixtureClick();
+    const store = useMissionStore.getState();
+    if (current) {
+      if (store.activeThreadKey) void actions.open(store.activeThreadKey);
+      else void navigate({ to: "/" });
+    } else {
+      if (ref) {
+        const key = scopedThreadKey(ref);
+        store.setActiveThreadKey(key);
+        store.setCursorKey(families.find((family) => family.members.includes(key))?.lead ?? key);
+      }
+      void navigate({ to: "/mission" });
+    }
+  }
+  const need = families.filter((family) => family.bucket === "you").length;
+  return <MissionSidebarButtonView current={current} need={need} onClick={toggle} />;
+}
+
+export function MissionSidebarButton({
+  fixtureCurrent,
+  onFixtureClick,
+}: {
+  fixtureCurrent?: boolean;
+  onFixtureClick?: () => void;
+}) {
+  const mode = useMissionMode();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const current =
+    fixtureCurrent ?? (pathname.startsWith("/mission") && pathname !== ARTIFACTS_PATH);
+  if (mode === "fixture") {
+    return (
+      <MissionSidebarButtonFixture
+        current={current}
+        {...(onFixtureClick ? { onFixtureClick } : {})}
+      />
+    );
+  }
+  return (
+    <MissionSidebarButtonLive current={current} {...(onFixtureClick ? { onFixtureClick } : {})} />
   );
 }

@@ -14,24 +14,35 @@ export function canShowDocument(url: string): boolean {
 }
 
 function TextFile({ url, name }: { readonly url: string; readonly name: string }) {
-  const [text, setText] = useState("");
+  const [content, setContent] = useState<{
+    readonly text: string;
+    readonly truncated: boolean;
+  } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the file from the host
   useEffect(() => {
     const controller = new AbortController();
     void fetch(url, { signal: controller.signal })
       .then((response) => (response.ok ? response.text() : ""))
-      .then(setText)
+      .then((raw) => {
+        if (raw === "") {
+          setContent(null);
+          return;
+        }
+        setContent({
+          text: raw.slice(0, MAX_TABLE_TEXT),
+          truncated: raw.length > MAX_TABLE_TEXT,
+        });
+      })
       .catch(() => undefined);
     return () => controller.abort();
   }, [url]);
-  if (text === "") return null;
-  if (TEXT.has(extensionOf(url)))
-    return <pre className="mission-review-text">{text.slice(0, MAX_TABLE_TEXT)}</pre>;
+  if (content === null) return null;
+  if (TEXT.has(extensionOf(url))) return <pre className="mission-review-text">{content.text}</pre>;
   return (
     <DelimitedTablePreview
       name={name}
-      text={text.slice(0, MAX_TABLE_TEXT)}
-      truncated={text.length > MAX_TABLE_TEXT}
+      text={content.text}
+      truncated={content.truncated}
       delimiter={extensionOf(url) === "tsv" ? "\t" : ","}
     />
   );

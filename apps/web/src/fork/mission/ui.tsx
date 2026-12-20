@@ -374,7 +374,12 @@ export function Segmented({
       optionCount,
     );
 
+    let readyFrame = 0;
     const place = (instant: boolean) => {
+      if (readyFrame !== 0) {
+        cancelAnimationFrame(readyFrame);
+        readyFrame = 0;
+      }
       const active = activeIndex >= 0 ? (buttons[activeIndex] ?? null) : null;
       if (active === null) {
         thumb.style.opacity = "0";
@@ -388,14 +393,20 @@ export function Segmented({
       thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
       thumb.style.opacity = "1";
       if (snap) {
-        void thumb.offsetWidth;
-        thumb.dataset.ready = "";
+        readyFrame = requestAnimationFrame(() => {
+          readyFrame = 0;
+          thumb.dataset.ready = "";
+        });
       }
       visibleRef.current = true;
     };
 
     place(false);
-    return observeResize([group, ...buttons], () => place(true));
+    const disconnect = observeResize(group, () => place(true));
+    return () => {
+      if (readyFrame !== 0) cancelAnimationFrame(readyFrame);
+      disconnect();
+    };
   }, [activeIndex, optionCount]);
 
   return (
@@ -572,12 +583,18 @@ export function MissionMenu({
     };
   }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves the last open snapshot for exit and positions the portal before first paint
+  const itemCount = items.length;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves the last open snapshot for exit animation without forcing layout
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    snapshotBox.set({ anchor, items, width, up, end });
+  }, [isOpen, anchor, items, width, up, end, snapshotBox]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- positions the portal before first paint when open state, geometry, or item count changes
   useLayoutEffect(() => {
     if (!isOpen) return;
     if (idRef.current === null) idRef.current = nextMenuId();
     const id = idRef.current;
-    snapshotBox.set({ anchor, items, width, up, end });
     notifyMenuOpen(id);
     const menu = menuRef.current;
     if (menu === null) return;
@@ -600,7 +617,8 @@ export function MissionMenu({
     return () => {
       if (anchor.isConnected) anchor.setAttribute("aria-expanded", "false");
     };
-  }, [isOpen, anchor, items, width, up, end, snapshotBox]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- reposition when width or itemCount changes without re-measuring on new items array references
+  }, [isOpen, anchor, itemCount, width, up, end]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the first item when a menu opens or switches anchor
   useLayoutEffect(() => {
@@ -1112,7 +1130,7 @@ export function DiffBlock({
   readonly lines: readonly string[];
 }) {
   return (
-    <div className="mission-diff">
+    <div className={lines.length > 80 ? "mission-diff mission-diff-large" : "mission-diff"}>
       <div className="h">
         <MissionIcon name="file-diff" className="mission-icon-small" />
         <span>{file}</span>
@@ -1272,8 +1290,10 @@ function ArtifactPreviewBody({
     if (!fill) return;
     const node = containerRef.current;
     if (node === null) return;
-    return observeResize(node, () => {
-      const next = { width: node.clientWidth, height: node.clientHeight };
+    return observeResize(node, (entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const next = { width: entry.contentRect.width, height: entry.contentRect.height };
       if (next.width === 0 || next.height === 0) return;
       setFillBox((current) =>
         current !== null && current.width === next.width && current.height === next.height

@@ -4,8 +4,10 @@ import { motionMs } from "../motion";
 import { useNavigate } from "@tanstack/react-router";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  createContext,
   lazy,
   Suspense,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -43,6 +45,7 @@ import {
   useMissionLatestReply,
   useMissionNow,
   useMissionPending,
+  useMissionSource,
   useMissionThreads,
   type MissionHarness,
 } from "../source";
@@ -69,6 +72,55 @@ import "./overview.css";
 
 const visibleCardKeys = new Set<string>();
 const detailedCardKeys = new Set<string>();
+
+interface CardVisibilityObserver {
+  readonly observe: (node: Element, onChange: (isIntersecting: boolean) => void) => () => void;
+  readonly disconnect: () => void;
+}
+
+function createCardVisibilityObserver(): CardVisibilityObserver {
+  const listeners = new Map<Element, (isIntersecting: boolean) => void>();
+  let observer: IntersectionObserver | null = null;
+  const ensureObserver = () => {
+    if (observer === null) {
+      observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const listener = listeners.get(entry.target);
+          if (listener) listener(Boolean(entry.isIntersecting));
+        }
+      });
+    }
+    return observer;
+  };
+  return {
+    observe(node, onChange) {
+      listeners.set(node, onChange);
+      ensureObserver().observe(node);
+      return () => {
+        listeners.delete(node);
+        observer?.unobserve(node);
+      };
+    },
+    disconnect() {
+      listeners.clear();
+      observer?.disconnect();
+      observer = null;
+    },
+  };
+}
+
+const CardVisibilityContext = createContext<CardVisibilityObserver | null>(null);
+
+function CardAge({ lead, since }: { readonly lead: MissionThread; readonly since: number }) {
+  const now = useMissionNow();
+  return (
+    <span className="mission-card-age">
+      {lead.snoozedUntil !== null && missionSnoozeActive(lead, now)
+        ? `until ${new Date(lead.snoozedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+        : agoLabel(since, now)}
+    </span>
+  );
+}
 const CARD_REPLY_EXIT_MS = 130;
 const CARD_ACTION_EXIT_MS = 120;
 const CARD_BODY_EXIT_MS = 130;
@@ -324,6 +376,7 @@ function VisibleCard(
   props: Omit<Parameters<typeof OverviewCard>[0], "detailed"> & { readonly groupId: string },
 ) {
   const ref = useRef<HTMLDivElement>(null);
+  const visibility = useContext(CardVisibilityContext);
   const zoom = useMissionStore(
     (state) => (state.overview.cursorKey ?? state.activeThreadKey) === props.family.lead,
   );
@@ -331,11 +384,10 @@ function VisibleCard(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mount detail subscriptions only inside the scroll viewport
   useLayoutEffect(() => {
     const node = ref.current;
-    if (!node) return;
+    if (!node || !visibility) return;
     const lead = props.family.lead;
     let hideTimer: number | null = null;
-    const observer = new IntersectionObserver(([entry]) => {
-      const next = Boolean(entry?.isIntersecting);
+    const unobserve = visibility.observe(node, (next) => {
       if (hideTimer !== null) {
         window.clearTimeout(hideTimer);
         hideTimer = null;
@@ -356,12 +408,11 @@ function VisibleCard(
         setVisible(false);
       }
     });
-    observer.observe(node);
     return () => {
       if (hideTimer !== null) window.clearTimeout(hideTimer);
-      observer.disconnect();
+      unobserve();
     };
-  }, [props.family.lead]);
+  }, [props.family.lead, visibility]);
   const [detailed, setDetailed] = useState(() => detailedCardKeys.has(props.family.lead));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a card scrolled past must not request its whole thread
   useEffect(() => {
@@ -419,23 +470,24 @@ function OverviewCard({
   family,
   threads,
   harnesses,
-  now,
   detailed,
   onMutate,
 }: {
   readonly family: MissionFamily;
   readonly threads: ReadonlyMap<string, MissionThread>;
   readonly harnesses: readonly MissionHarness[];
-  readonly now: number;
   readonly detailed: boolean;
   readonly onMutate: () => void;
 }) {
   const mode = useMissionMode();
+  const source = useMissionSource();
   const actions = useMissionActions();
   const navigate = useNavigate();
-  const selectedKeys = useMissionStore((state) => state.overview.selectedKeys);
+  const selected = useMissionStore((state) => state.overview.selectedKeys.includes(family.lead));
   const toggleSelectedKey = useMissionStore((state) => state.toggleSelectedKey);
-  const cursorKey = useMissionStore((state) => state.overview.cursorKey ?? state.activeThreadKey);
+  const focused = useMissionStore(
+    (state) => (state.overview.cursorKey ?? state.activeThreadKey) === family.lead,
+  );
   const setCursorKey = useMissionStore((state) => state.setCursorKey);
   const lead = threads.get(family.lead);
   const front = threads.get(family.front) ?? lead;
@@ -535,8 +587,6 @@ function OverviewCard({
           multiSelect: false,
           allowCustomAnswer: false,
         });
-  const selected = selectedKeys.includes(family.lead);
-  const focused = cursorKey === family.lead;
   const runs = family.members.flatMap((key) => threads.get(key) ?? []);
   const kids = lead === undefined ? [] : runs.filter((run) => run.key !== lead.key);
   const open = () => {
@@ -990,7 +1040,7 @@ function OverviewCard({
               void (lead.pinned ? actions.unpin(family.members) : actions.pin(family.members));
             },
           },
-          lead.snoozedUntil !== null && missionSnoozeActive(lead, now)
+          lead.snoozedUntil !== null && missionSnoozeActive(lead, source.getNow())
             ? {
                 key: "wake",
                 label: "Wake now",
@@ -1052,6 +1102,13 @@ function OverviewCard({
           },
   ];
 
+  const summaryOnly =
+    (family.bucket === "res" || family.bucket === "set") &&
+    !isRace &&
+    !showPreview &&
+    family.members.length <= 1 &&
+    front.files.length === 0;
+
   return (
     <>
       <article
@@ -1061,6 +1118,7 @@ function OverviewCard({
         aria-label={lead.title}
         aria-description={selected ? "Selected" : undefined}
         data-family={family.lead}
+        data-summary-only={summaryOnly || undefined}
         onFocus={() => setCursorKey(family.lead)}
         onKeyDown={(event) => {
           if (
@@ -1127,11 +1185,7 @@ function OverviewCard({
           <span className={`mission-card-status mission-tone-${family.statusTone}`}>
             {family.kind === "race" && !isRace ? "" : family.statusLabel}
           </span>
-          <span className="mission-card-age">
-            {lead.snoozedUntil !== null && missionSnoozeActive(lead, now)
-              ? `until ${new Date(lead.snoozedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-              : agoLabel(family.since, now)}
-          </span>
+          <CardAge lead={lead} since={family.since} />
           <span className="mission-card-hover-actions">
             <button
               type="button"
@@ -1312,17 +1366,16 @@ function OverviewCard({
 
 function HarnessPanel({
   harnesses,
-  now,
   rect,
   leaving,
   onClose,
 }: {
   readonly harnesses: readonly MissionHarness[];
-  readonly now: number;
   readonly rect: { readonly left: number; readonly top: number };
   readonly leaving: boolean;
   readonly onClose: () => void;
 }) {
+  const now = useMissionNow();
   const actions = useMissionActions();
   const [adding, setAdding] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -1469,13 +1522,14 @@ function HarnessPanel({
 
 export function MissionOverview() {
   const mode = useMissionMode();
+  const source = useMissionSource();
   const navigate = useNavigate();
   const families = useMissionFamilies();
   const threads = useMissionThreads();
   const instances = useMissionHarnesses();
   const harnesses = enabledMissionHarnesses(instances);
   const actions = useMissionActions();
-  const now = useMissionNow();
+  const now = source.getNow();
   const older = useOlderSettled();
   const filters = useMissionStore((state) => state.overview.filters);
   const selectedKeys = useMissionStore((state) => state.overview.selectedKeys);
@@ -1577,6 +1631,19 @@ export function MissionOverview() {
     environmentIcons,
     projectOrder,
   };
+  const wantedHarnesses = filters.harnessIds.length > 0 ? new Set(filters.harnessIds) : null;
+  const normalizedQuery = filters.query.trim().toLowerCase();
+  const bucketCounts: Record<"you" | "res" | "run" | "wait" | "snooze" | "set", number> = {
+    you: 0,
+    res: 0,
+    run: 0,
+    wait: 0,
+    snooze: 0,
+    set: 0,
+  };
+  for (const family of families) {
+    bucketCounts[family.bucket] += 1;
+  }
   const flow = families
     .filter((family) => {
       if (filters.status === "all") {
@@ -1595,13 +1662,12 @@ export function MissionOverview() {
       } else if (family.bucket !== filters.status) {
         return false;
       }
-      if (filters.harnessIds.length > 0) {
-        const wanted = new Set(filters.harnessIds);
+      if (wantedHarnesses !== null) {
         const matches = family.members.some((key) => {
           const thread = threads.get(key);
           return (
             thread !== undefined &&
-            wanted.has(`${thread.environmentId}:${thread.providerInstanceId}`)
+            wantedHarnesses.has(`${thread.environmentId}:${thread.providerInstanceId}`)
           );
         });
         if (!matches) return false;
@@ -1617,8 +1683,7 @@ export function MissionOverview() {
         if (filters.age === "week" && (elapsed <= day || elapsed > 7 * day)) return false;
         if (filters.age === "older" && elapsed <= 7 * day) return false;
       }
-      const query = filters.query.trim().toLowerCase();
-      if (query.length > 0) {
+      if (normalizedQuery.length > 0) {
         const haystack = family.members
           .map((key) => threads.get(key))
           .flatMap((thread) => {
@@ -1636,7 +1701,7 @@ export function MissionOverview() {
           })
           .join(" ")
           .toLowerCase();
-        if (!haystack.includes(query)) return false;
+        if (!haystack.includes(normalizedQuery)) return false;
       }
       return true;
     })
@@ -1648,7 +1713,7 @@ export function MissionOverview() {
   const groups = groupMissionFamilies(threads, flow, filters.groupBy, context);
   const countFor = (value: (typeof STATUS_OPTIONS)[number]["value"]): number => {
     if (value === "all") return families.length;
-    return families.filter((family) => family.bucket === value).length;
+    return bucketCounts[value];
   };
   const statusOptions = STATUS_OPTIONS.filter(
     (option) => option.value !== "snooze" || filters.status === "snooze" || countFor("snooze") > 0,
@@ -1675,7 +1740,8 @@ export function MissionOverview() {
       artifactIndex: Math.max(0, (threads.get(family.front)?.artifactCount ?? 1) - 1),
     }));
   const reviewable = reviewQueue.length;
-  const selectedFamilies = flow.filter((family) => selectedKeys.includes(family.lead));
+  const selectedKeySet = new Set(selectedKeys);
+  const selectedFamilies = flow.filter((family) => selectedKeySet.has(family.lead));
   const selectedThreadKeys = selectedFamilies.flatMap((family) => family.members);
   const selectedRunning = selectedFamilies.some((family) =>
     family.members.some((key) => threads.get(key)?.state === "running"),
@@ -1753,6 +1819,9 @@ export function MissionOverview() {
   const scroll = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLDivElement>(null);
   const help = useRef<HTMLDialogElement>(null);
+  const scrollYRef = useRef(0);
+  const [visibilityObserver] = useState(createCardVisibilityObserver);
+  const keydownRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const activeThreadKey = useMissionStore((state) => state.activeThreadKey);
   const cursor = useMissionStore((state) => state.overview.cursorKey ?? state.activeThreadKey);
   const ordered = groups.flatMap((group) => group.families);
@@ -1779,7 +1848,19 @@ export function MissionOverview() {
     const node = scroll.current,
       bar = thumb.current;
     if (!node || !bar) return;
-    node.scrollTop = useMissionStore.getState().overview.scrollY;
+    let flushTimer: number | null = null;
+    const flushScrollY = () => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (useMissionStore.getState().overview.scrollY !== scrollYRef.current) {
+        useMissionStore.getState().setScrollY(scrollYRef.current);
+      }
+    };
+    const initialScrollY = useMissionStore.getState().overview.scrollY;
+    node.scrollTop = initialScrollY;
+    scrollYRef.current = initialScrollY;
     function update() {
       if (!node || !bar) return;
       const v =
@@ -1790,8 +1871,7 @@ export function MissionOverview() {
       bar.hidden = max < 4;
       bar.style.height = height + "px";
       bar.style.transform = `translateY(${((v - height) * node.scrollTop) / (max || 1)}px)`;
-      if (useMissionStore.getState().overview.scrollY !== node.scrollTop)
-        useMissionStore.getState().setScrollY(node.scrollTop);
+      scrollYRef.current = node.scrollTop;
     }
     const disconnect = observeResize(node, () => {
       update();
@@ -1810,14 +1890,19 @@ export function MissionOverview() {
     const onScroll = () => {
       update();
       flipRef.current?.syncScroll();
+      if (flushTimer !== null) window.clearTimeout(flushTimer);
+      flushTimer = window.setTimeout(flushScrollY, 150);
     };
-    node.addEventListener("scroll", onScroll);
+    node.addEventListener("scroll", onScroll, { passive: true });
+    node.addEventListener("scrollend", flushScrollY, { passive: true });
     update();
     return () => {
       disconnect();
       node.removeEventListener("scroll", onScroll);
+      node.removeEventListener("scrollend", flushScrollY);
+      flushScrollY();
     };
-  });
+  }, [scroll, thumb, scrollYRef, scrollSizeRef, flipRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bind the FLIP controller to the overview scroll viewport and clean up ghosts on unmount
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -1828,10 +1913,11 @@ export function MissionOverview() {
     return () => {
       controller.cancel();
       flipRef.current = null;
+      visibilityObserver.disconnect();
       visibleCardKeys.clear();
       detailedCardKeys.clear();
     };
-  }, [scroll]);
+  }, [scroll, visibilityObserver, flipRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animate card and group-heading layout changes when layout changes
   useLayoutEffect(() => {
     const controller = flipRef.current;
@@ -1854,10 +1940,10 @@ export function MissionOverview() {
       layoutSig,
     };
     controller.commit(mode);
-  }, [layoutSig, filters.query, filterKey, hasGroups, flipStateRef]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- overview shortcuts also work before a card receives focus
-  useEffect(() => {
-    function keydown(e: KeyboardEvent) {
+  }, [layoutSig, filters.query, filterKey, hasGroups, flipStateRef, flipRef]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the latest keyboard shortcut handler in a ref so the window listener binds once
+  useLayoutEffect(() => {
+    keydownRef.current = (e: KeyboardEvent) => {
       if (comparison.length) {
         if (e.key === "Escape") missionSwap(() => setComparison([]), ".mission-overview-scroll");
         return;
@@ -1948,12 +2034,20 @@ export function MissionOverview() {
           .querySelector("article")
           ?.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
       }
-    }
-    window.addEventListener("keydown", keydown);
-    return () => window.removeEventListener("keydown", keydown);
+    };
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- overview shortcuts also work before a card receives focus
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keydownRef.current(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [keydownRef]);
   return (
-    <section className="mission-scope mission-root mission-overview" aria-label="Mission Control">
+    <section
+      className="mission-scope mission-root mission-overview"
+      aria-label="Mission Control"
+      data-comparing={comparison.length > 0 || undefined}
+    >
       {comparison.length ? (
         <div className="mission-compare">
           <button
@@ -2164,112 +2258,124 @@ export function MissionOverview() {
       </dialog>
       <div ref={thumb} className="mission-scroll-thumb" />
       <div ref={ghostOverlay} className="mission-flip-ghosts" aria-hidden="true" inert />
-      <div ref={scroll} className="mission-overview-scroll">
-        {emptyPresence.mounted ? (
-          <div
-            className="mission-empty"
-            data-leaving={emptyPresence.leaving || undefined}
-            aria-hidden={emptyPresence.leaving || undefined}
-            inert={emptyPresence.leaving}
-          >
-            <h2>{emptyCopy.value === "matches" ? "Nothing matches" : "Nothing here"}</h2>
-            <p>
-              {emptyCopy.value === "you"
-                ? "No thread needs you right now."
-                : "Clear a filter to see more threads."}
-            </p>
-            <MissionButton
-              variant="primary"
-              onClick={() => {
-                markFlip();
-                resetFilters();
-              }}
+      <CardVisibilityContext.Provider value={visibilityObserver}>
+        <div
+          ref={scroll}
+          className="mission-overview-scroll"
+          data-has-groups={hasGroups || undefined}
+        >
+          {emptyPresence.mounted ? (
+            <div
+              className="mission-empty"
+              data-leaving={emptyPresence.leaving || undefined}
+              aria-hidden={emptyPresence.leaving || undefined}
+              inert={emptyPresence.leaving}
             >
-              Show everything
-            </MissionButton>
-          </div>
-        ) : null}
-        {groups.map((group) => {
-          const groupLead = threads.get(group.families[0]?.lead ?? "");
-          const needCount = group.families.filter((family) => family.bucket === "you").length;
-          const allSelected =
-            group.families.length > 0 &&
-            group.families.every((family) => selectedKeys.includes(family.lead));
-          return (
-            <section key={group.id} className="mission-overview-group" aria-label={group.label}>
-              <button
-                type="button"
-                className="mission-group-heading"
-                data-flip-key={`group:${group.id}`}
-                data-flip-kind="group"
-                aria-pressed={allSelected}
-                aria-label={`Select ${group.label}`}
+              <h2>{emptyCopy.value === "matches" ? "Nothing matches" : "Nothing here"}</h2>
+              <p>
+                {emptyCopy.value === "you"
+                  ? "No thread needs you right now."
+                  : "Clear a filter to see more threads."}
+              </p>
+              <MissionButton
+                variant="primary"
                 onClick={() => {
-                  const keys = group.families.map((family) => family.lead);
-                  setSelectedKeys(
-                    allSelected
-                      ? selectedKeys.filter((key) => !keys.includes(key))
-                      : [...new Set([...selectedKeys, ...keys])],
-                  );
+                  markFlip();
+                  resetFilters();
                 }}
               >
-                {filters.groupBy === "project" ? (
-                  <MissionProjectMark
-                    project={groupLead?.project ?? null}
-                    environmentId={groupLead?.environmentId ?? ""}
-                    size={18}
-                  />
-                ) : group.icon !== null ? (
-                  <MissionIcon name={group.icon} />
-                ) : null}
-                <b>{group.label}</b>
-                <span>{group.families.length}</span>
-                {needCount > 0 ? (
-                  <em>
-                    {needCount} need{needCount === 1 ? "s" : ""} you
-                  </em>
-                ) : null}
-              </button>
-              <div className="mission-card-grid">
-                {group.families.map((family) => (
-                  <VisibleCard
-                    key={family.lead}
-                    groupId={group.id}
-                    family={family}
-                    threads={threads}
-                    harnesses={harnesses}
-                    now={now}
-                    onMutate={markFlip}
-                  />
-                ))}
-              </div>
-            </section>
-          );
-        })}
-        {olderPresence.mounted ? (
-          <div
-            className="mission-older"
-            data-leaving={olderPresence.leaving || undefined}
-            aria-hidden={olderPresence.leaving || undefined}
-            inert={olderPresence.leaving}
-          >
-            <MissionButton
-              variant="secondary"
-              disabled={older.loading}
-              onClick={() => {
-                markFlip();
-                older.more();
-              }}
+                Show everything
+              </MissionButton>
+            </div>
+          ) : null}
+          {groups.map((group) => {
+            const groupLead = threads.get(group.families[0]?.lead ?? "");
+            const needCount = group.families.filter((family) => family.bucket === "you").length;
+            const allSelected =
+              group.families.length > 0 &&
+              group.families.every((family) => selectedKeySet.has(family.lead));
+            const span =
+              group.families.length < 4 ? String(Math.max(1, group.families.length)) : undefined;
+            return (
+              <section
+                key={group.id}
+                className="mission-overview-group"
+                aria-label={group.label}
+                data-span={span}
+              >
+                <button
+                  type="button"
+                  className="mission-group-heading"
+                  data-flip-key={`group:${group.id}`}
+                  data-flip-kind="group"
+                  aria-pressed={allSelected}
+                  aria-label={`Select ${group.label}`}
+                  onClick={() => {
+                    const keys = group.families.map((family) => family.lead);
+                    setSelectedKeys(
+                      allSelected
+                        ? selectedKeys.filter((key) => !keys.includes(key))
+                        : [...new Set([...selectedKeys, ...keys])],
+                    );
+                  }}
+                >
+                  {filters.groupBy === "project" ? (
+                    <MissionProjectMark
+                      project={groupLead?.project ?? null}
+                      environmentId={groupLead?.environmentId ?? ""}
+                      size={18}
+                    />
+                  ) : group.icon !== null ? (
+                    <MissionIcon name={group.icon} />
+                  ) : null}
+                  <b>{group.label}</b>
+                  <span>{group.families.length}</span>
+                  {needCount > 0 ? (
+                    <em>
+                      {needCount} need{needCount === 1 ? "s" : ""} you
+                    </em>
+                  ) : null}
+                </button>
+                <div className="mission-card-grid">
+                  {group.families.map((family) => (
+                    <VisibleCard
+                      key={family.lead}
+                      groupId={group.id}
+                      family={family}
+                      threads={threads}
+                      harnesses={harnesses}
+                      onMutate={markFlip}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+          {olderPresence.mounted ? (
+            <div
+              className="mission-older"
+              data-leaving={olderPresence.leaving || undefined}
+              aria-hidden={olderPresence.leaving || undefined}
+              inert={olderPresence.leaving}
             >
-              {older.loading
-                ? "Loading"
-                : older.failed
-                  ? "Could not load older threads. Try again"
-                  : `Load older threads (${older.unloaded} left)`}
-            </MissionButton>
-          </div>
-        ) : null}
-      </div>
+              <MissionButton
+                variant="secondary"
+                disabled={older.loading}
+                onClick={() => {
+                  markFlip();
+                  older.more();
+                }}
+              >
+                {older.loading
+                  ? "Loading"
+                  : older.failed
+                    ? "Could not load older threads. Try again"
+                    : `Load older threads (${older.unloaded} left)`}
+              </MissionButton>
+            </div>
+          ) : null}
+        </div>
+      </CardVisibilityContext.Provider>
 
       {dockPresence.mounted ? (
         <div
@@ -2432,7 +2538,6 @@ export function MissionOverview() {
       {harnessPresence.value !== null ? (
         <HarnessPanel
           harnesses={mode === "fixture" ? instances : harnesses}
-          now={now}
           rect={harnessPresence.value}
           leaving={harnessPresence.leaving}
           onClose={() => {

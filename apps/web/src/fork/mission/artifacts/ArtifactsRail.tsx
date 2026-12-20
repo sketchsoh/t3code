@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 
 import { RailResizer } from "./RailResizer";
 import {
@@ -46,6 +46,7 @@ function RailContent({
   const thread = useMissionThread(threadKey);
   const [scope, setScope] = useState<"thread" | "project" | "all">("thread");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [kind, setKind] = useState<ArtifactKindFilter>(null);
   const [shownGroups, setShownGroups] = useState(THREADS);
   const scopeKey =
@@ -61,7 +62,7 @@ function RailContent({
   const threadArtifacts = useMissionArtifacts(threadKey, scope === "thread", true);
   const { kinds, activeKind, groups, review, goneCount } = useArtifactList(
     scope === "thread" ? threadArtifacts : indexed,
-    query,
+    deferredQuery,
     kind,
   );
   const progress = scope === "thread" ? undefined : artifactIndexProgress.get(indexed);

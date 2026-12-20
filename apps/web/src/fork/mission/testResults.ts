@@ -6,6 +6,16 @@ import { useTurnItemDetail } from "../../state/queries";
 import { useMissionHistory, useMissionMode, useMissionThread } from "./source";
 import { type Command, counts, resultState, runsTests } from "./usage/parser";
 
+const commandCountsCache = new WeakMap<Command, ReturnType<typeof counts>>();
+
+function cachedCounts(command: Command | undefined): ReturnType<typeof counts> {
+  if (!command) return null;
+  if (commandCountsCache.has(command)) return commandCountsCache.get(command) ?? null;
+  const parsed = counts(command.output ?? "");
+  commandCountsCache.set(command, parsed);
+  return parsed;
+}
+
 export interface MissionTestResult {
   readonly state: "passed" | "failed" | "none" | "unknown";
   readonly passed: number | null;
@@ -20,6 +30,11 @@ export const UNKNOWN_TEST_RESULT: MissionTestResult = {
   total: null,
   command: null,
   itemId: null,
+};
+
+const NONE_TEST_RESULT: MissionTestResult = {
+  ...UNKNOWN_TEST_RESULT,
+  state: "none",
 };
 
 function fromReported(text: string | null): MissionTestResult {
@@ -52,19 +67,19 @@ export function useMissionTestResult(key: string | null, enabled: boolean): Miss
   );
   const full = detail.data?.item;
   const command = full?.type === "command_execution" && full.id === item?.id ? full : item;
-  const parsed = cached ?? counts(command?.output ?? "");
+  const parsed = cached ?? cachedCounts(command);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persist only summary counts for withheld command output
   useEffect(() => {
     if (item?.outputOmitted && parsed && !cached) saveCache(id, parsed);
   }, [item, id, parsed, cached]);
+  const hasMoreHistory = state?.history.hasMoreHistory;
+  const hasGaps = Boolean(state?.history.gaps?.length);
+  const hasDeferredWork = Boolean(data?.turnItems.some((i) => i.deferredWork));
   if (!enabled) return UNKNOWN_TEST_RESULT;
   if (mode === "fixture") return fromReported(thread?.tests ?? null);
   if (!command)
-    return data &&
-      !state?.history.hasMoreHistory &&
-      !state?.history.gaps?.length &&
-      !data.turnItems.some((i) => i.deferredWork)
-      ? { ...UNKNOWN_TEST_RESULT, state: "none" }
+    return data && !hasMoreHistory && !hasGaps && !hasDeferredWork
+      ? NONE_TEST_RESULT
       : UNKNOWN_TEST_RESULT;
   return {
     ...UNKNOWN_TEST_RESULT,

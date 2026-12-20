@@ -167,9 +167,9 @@ export function ChatCanvas({
           );
         }
       }
-      // While a panel/rail/terminal transition is actively running with the docked rail,
-      // skip intermediate-frame store updates (which otherwise re-render ChatCanvas and
-      // ThreadDetailsCard on every frame); the finished callback above measures the end state.
+      // While a panel/rail/terminal transition is actively running, skip intermediate-frame
+      // store updates (which otherwise re-render ChatCanvas and ThreadDetailsCard on every frame);
+      // the finished callback above measures the end state.
       if (
         !transitionsChanged &&
         transitionWidths !== null &&
@@ -177,7 +177,11 @@ export function ChatCanvas({
           transitions.every(
             (animation) =>
               animation.transitionProperty === "grid-template-rows" ||
-              animation.transitionProperty === "height",
+              animation.transitionProperty === "height" ||
+              (animation.transitionProperty === "width" &&
+                animation.effect instanceof KeyframeEffect &&
+                animation.effect.target instanceof Element &&
+                animation.effect.target.matches('[data-preview-panel-mode="inline"]')),
           ))
       ) {
         return;
@@ -264,6 +268,21 @@ export function ChatCanvas({
       dragEndObserver.disconnect();
     };
   }, [store, composerOverlayElement, timelineElement, detailsCardTopInset, rightPanelOpen]);
+  const hasTimeline = timelineElement !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors timeline presence onto data attributes so wallpaper CSS avoids descendant :has() invalidation during streaming
+  useLayoutEffect(() => {
+    const element = elementRef.current;
+    if (!element || !hasTimeline) return;
+    element.setAttribute("data-has-timeline", "");
+    const inset = element.closest<HTMLElement>('[data-slot="sidebar-inset"]');
+    inset?.setAttribute("data-has-timeline", "");
+    return () => {
+      element.removeAttribute("data-has-timeline");
+      if (inset && !inset.querySelector("[data-chat-canvas][data-has-timeline]")) {
+        inset.removeAttribute("data-has-timeline");
+      }
+    };
+  }, [hasTimeline]);
   const detailsCardInlineOpen = useRightPanelStore((state) =>
     threadRef === null
       ? false

@@ -3,6 +3,7 @@ import { exitMs, prefersReducedMotion } from "../motion";
 import { GraphPendingCard } from "./GraphPendingCard";
 import { agentRounds, clockLabel, MISSION_STATE_META } from "../model";
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -27,7 +28,7 @@ function shownState(thread: MissionThread): MissionThread["state"] {
 /** Opens an agent from its node, given the event so a modified click can go elsewhere. */
 type OpenAgent = (thread: MissionThread, event: MouseEvent) => void;
 
-function AgentNode({
+const AgentNode = memo(function AgentNode({
   node,
   thread,
   onOpen,
@@ -89,9 +90,9 @@ function AgentNode({
       </TooltipPopup>
     </Tooltip>
   );
-}
+});
 
-function GraphCanvas({
+const GraphCanvas = memo(function GraphCanvas({
   rounds,
   onOpen,
   allIn,
@@ -103,8 +104,9 @@ function GraphCanvas({
   readonly reports: string;
 }) {
   const [width, setWidth] = useState(0);
-  const [hovered, setHovered] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the node positions depend on the panel's measured width
   useLayoutEffect(() => {
     const element = frame.current;
@@ -113,16 +115,53 @@ function GraphCanvas({
     measure();
     return observeResize(element, measure);
   }, []);
+  const onHover = (key: string | null) => {
+    const canvas = canvasRef.current;
+    const svg = svgRef.current;
+    if (canvas === null || svg === null) return;
+    if (key === null) {
+      canvas.removeAttribute("data-hovering");
+      for (const path of svg.querySelectorAll("path[data-lit]")) {
+        path.removeAttribute("data-lit");
+      }
+      return;
+    }
+    canvas.setAttribute("data-hovering", "");
+    const paths = svg.querySelectorAll("path");
+    const outWaists = new Set<string>();
+    const inWaists = new Set<string>();
+    for (const path of paths) {
+      if (path.dataset.from === key && path.dataset.to?.startsWith("waist:")) {
+        outWaists.add(path.dataset.to);
+      } else if (path.dataset.to === key && path.dataset.from?.startsWith("waist:")) {
+        inWaists.add(path.dataset.from);
+      }
+    }
+    for (const path of paths) {
+      const from = path.dataset.from;
+      const to = path.dataset.to;
+      if (
+        from === key ||
+        to === key ||
+        (from !== undefined && outWaists.has(from)) ||
+        (to !== undefined && inWaists.has(to))
+      ) {
+        path.setAttribute("data-lit", "");
+      } else {
+        path.removeAttribute("data-lit");
+      }
+    }
+  };
   const layout = width > 0 ? layoutGraph(rounds, width) : null;
   return (
     <div ref={frame} className="mission-graph-frame">
       {layout ? (
         <div
+          ref={canvasRef}
           className="mission-graph-canvas"
-          data-hovering={hovered === null ? undefined : ""}
           style={{ width: layout.width, height: layout.height }}
         >
-          <svg width={layout.width} height={layout.height} aria-hidden="true">
+          <svg ref={svgRef} width={layout.width} height={layout.height} aria-hidden="true">
             <defs>
               <marker
                 id="mission-graph-arrow"
@@ -142,9 +181,10 @@ function GraphCanvas({
                 key={`${edge.from}>${edge.to}`}
                 d={edge.path}
                 data-kind={edge.kind}
-                data-lit={hovered === edge.from || hovered === edge.to ? "" : undefined}
+                data-from={edge.from}
+                data-to={edge.to}
                 markerEnd={
-                  edge.kind === "flow" || edge.kind === "ended"
+                  edge.kind === "flow" || edge.kind === "ended" || edge.to.startsWith("waist:")
                     ? undefined
                     : "url(#mission-graph-arrow)"
                 }
@@ -158,7 +198,7 @@ function GraphCanvas({
                 node={node}
                 thread={node.thread}
                 onOpen={onOpen}
-                onHover={setHovered}
+                onHover={onHover}
               />
             ) : (
               <span
@@ -179,7 +219,7 @@ function GraphCanvas({
       ) : null}
     </div>
   );
-}
+});
 
 export function useDelegation(threadKey: string | null | undefined) {
   const families = useMissionFamilies();
@@ -230,11 +270,35 @@ export function AgentGraph({
   }, [questionKey, lastQuestionKey]);
 
   const lead = family ? threads.get(family.lead) : undefined;
+  const leadBranch = lead?.branch ?? null;
+  const kids = family
+    ? family.members
+        .filter((key) => key !== family.lead)
+        .map((key) => threads.get(key))
+        .filter((thread): thread is MissionThread => thread !== undefined)
+    : [];
+  const kidsKey = `${leadBranch ?? ""}\n${kids
+    .map(
+      (kid) =>
+        `${kid.key}\0${kid.title}\0${kid.state}\0${kid.outcome ?? ""}\0${kid.branch ?? ""}\0${kid.startedAt ?? ""}\0${kid.workedFor ?? ""}\0${kid.driverKind}\0${kid.model ?? ""}`,
+    )
+    .join("\n")}`;
+  // Cached by kidsKey so unrelated thread updates do not recompute agentRounds or layoutGraph.
+  const [cachedRounds, setCachedRounds] = useState<{
+    readonly key: string;
+    readonly rounds: readonly AgentRound<MissionThread>[];
+  } | null>(null);
+  const rounds =
+    cachedRounds !== null && cachedRounds.key === kidsKey
+      ? cachedRounds.rounds
+      : agentRounds(kids, leadBranch);
+  if (cachedRounds === null || cachedRounds.key !== kidsKey) {
+    setCachedRounds({ key: kidsKey, rounds });
+  }
+  const openAgent = (thread: MissionThread) => {
+    void actions.open(thread.key);
+  };
   if (family === undefined || lead === undefined) return null;
-  const kids = family.members
-    .filter((key) => key !== family.lead)
-    .map((key) => threads.get(key))
-    .filter((thread): thread is MissionThread => thread !== undefined);
   const finished = kids.filter((kid) => shownState(kid) === "done").length;
   const cutShort = kids.filter(endedEarly).length;
   const allIn = finished + cutShort === kids.length;
@@ -266,8 +330,8 @@ export function AgentGraph({
       </div>
       {lastQuestionKey !== null ? <GraphPendingCard threadKey={lastQuestionKey} /> : null}
       <GraphCanvas
-        rounds={agentRounds(kids, lead.branch)}
-        onOpen={onOpenAgent ?? ((thread) => void actions.open(thread.key))}
+        rounds={rounds}
+        onOpen={onOpenAgent ?? openAgent}
         allIn={allIn}
         reports={`${finished} of ${kids.length} ${kids.length === 1 ? "report" : "reports"} in`}
       />

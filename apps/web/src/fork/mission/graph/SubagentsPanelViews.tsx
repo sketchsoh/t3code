@@ -1,4 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
+import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sideThreadOpenIntentOf } from "@t3tools/client-runtime/side-thread";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
@@ -8,15 +9,50 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { forkChildThreadRefsAtom } from "~/fork/sidebar/forkChildThreads";
 import { openSideThread } from "~/lib/sideChatPane";
 import { isMacPlatform } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
 import type { MissionThread } from "../model";
+import { useMissionMode } from "../source";
 import { AgentGraph, useDelegation } from "./AgentGraph";
 
 type PanelView = "graph" | "list";
 let lastView: PanelView = "graph";
+
+function GraphPanelView({
+  threadKey,
+  total,
+  openAgent,
+  toggle,
+  onShowList,
+}: {
+  readonly threadKey: string;
+  readonly total: number;
+  readonly openAgent: (thread: MissionThread, event: MouseEvent) => void;
+  readonly toggle: ReactNode;
+  readonly onShowList: () => void;
+}) {
+  const family = useDelegation(threadKey);
+  const onlyInList = family ? total - (family.members.length - 1) : 0;
+  return (
+    <div key="graph" className="mission-agents-view flex min-h-0 flex-1 flex-col">
+      <ScrollArea scrollFade className="min-h-0 flex-1">
+        <div className="p-3">
+          <AgentGraph threadKey={threadKey} onOpenAgent={openAgent} trailing={toggle} />
+        </div>
+      </ScrollArea>
+      {onlyInList > 0 ? (
+        <footer className="border-t border-border/60 px-2 py-1">
+          <Button size="xs" variant="ghost" onClick={onShowList}>
+            {onlyInList} more in the list
+          </Button>
+        </footer>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * The Subagents panel opens on the graph of delegated agents. The stock list stays one click away
@@ -34,10 +70,11 @@ export function SubagentsPanelViews({
   readonly children: ReactNode;
 }) {
   const navigate = useNavigate();
+  const mode = useMissionMode();
   const threadKey = scopedThreadKey(threadRef);
-  const family = useDelegation(threadKey);
+  const childRefs = useAtomValue(forkChildThreadRefsAtom(threadKey));
   const [view, setView] = useState<PanelView>(lastView);
-  if (family === undefined) return children;
+  if (mode !== "fixture" && childRefs.length === 0) return children;
 
   const show = (next: PanelView) => {
     lastView = next;
@@ -79,21 +116,13 @@ export function SubagentsPanelViews({
       </div>
     );
   }
-  const onlyInList = total - (family.members.length - 1);
   return (
-    <div key="graph" className="mission-agents-view flex min-h-0 flex-1 flex-col">
-      <ScrollArea scrollFade className="min-h-0 flex-1">
-        <div className="p-3">
-          <AgentGraph threadKey={threadKey} onOpenAgent={openAgent} trailing={toggle} />
-        </div>
-      </ScrollArea>
-      {onlyInList > 0 ? (
-        <footer className="border-t border-border/60 px-2 py-1">
-          <Button size="xs" variant="ghost" onClick={() => show("list")}>
-            {onlyInList} more in the list
-          </Button>
-        </footer>
-      ) : null}
-    </div>
+    <GraphPanelView
+      threadKey={threadKey}
+      total={total}
+      openAgent={openAgent}
+      toggle={toggle}
+      onShowList={() => show("list")}
+    />
   );
 }

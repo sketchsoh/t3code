@@ -14,6 +14,7 @@ import {
 } from "~/hooks/usePreviewPanelInlineSize";
 import { RESIZABLE_WIDTH_PROPERTY } from "~/hooks/useResizableWidth";
 import { canReturnFocusTo, workspaceAreaProps } from "../../lib/workspaceFocus";
+import { usePanelAnimationSettings } from "../../panelAnimations";
 import { cn } from "~/lib/utils";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
@@ -88,6 +89,8 @@ function PreviewPanelShellFrame(
   const restoreFocusOnUnmount = props.restoreFocusOnUnmount ?? collapsible;
   const open = props.open ?? true;
   const maximized = props.maximized ?? false;
+  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
+    usePanelAnimationSettings();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const spacerRef = useRef<HTMLDivElement | null>(null);
   const returnedFocus = useRef(false);
@@ -173,29 +176,50 @@ function PreviewPanelShellFrame(
     host.toggleAttribute("inert", collapsed);
   }, [collapsible, open, hostRef]);
   const [hiddenAfterClose, setHiddenAfterClose] = useState(!open);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [isTransitioning, setIsTransitioning] = useState(
+    () => collapsible && open && panelAnimationsActive && panelAnimationDurationMs > 0,
+  );
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open && hiddenAfterClose) setHiddenAfterClose(false);
+    setIsTransitioning(collapsible && panelAnimationsActive && panelAnimationDurationMs > 0);
+  }
   if (open && hiddenAfterClose) setHiddenAfterClose(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the offscreen panel layer after its GPU exit slide finishes so warm-kept content stops painting
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears will-change after open/close transitions and hides the offscreen panel layer after its exit slide finishes
   useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!collapsible || open || !host) return;
-    const win = host.ownerDocument.defaultView;
-    const animHost = host.closest("[data-panel-animations]");
-    const animated =
-      Boolean(win) &&
-      animHost?.getAttribute("data-panel-animations") === "true" &&
-      !win!.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const durationMs = animated
-      ? Number.parseFloat(
-          win!.getComputedStyle(animHost!).getPropertyValue("--panel-animation-duration"),
-        ) || 0
-      : 0;
-    if (durationMs <= 0 || suppressWidthTransition) {
-      const frame = window.requestAnimationFrame(() => setHiddenAfterClose(true));
+    if (!collapsible) return;
+    if (open) {
+      if (!isTransitioning) return;
+      if (!panelAnimationsActive || panelAnimationDurationMs <= 0 || suppressWidthTransition) {
+        const frame = window.requestAnimationFrame(() => setIsTransitioning(false));
+        return () => window.cancelAnimationFrame(frame);
+      }
+      const timer = window.setTimeout(() => setIsTransitioning(false), panelAnimationDurationMs);
+      return () => window.clearTimeout(timer);
+    }
+    if (hiddenAfterClose && !isTransitioning) return;
+    if (!panelAnimationsActive || panelAnimationDurationMs <= 0 || suppressWidthTransition) {
+      const frame = window.requestAnimationFrame(() => {
+        setHiddenAfterClose(true);
+        setIsTransitioning(false);
+      });
       return () => window.cancelAnimationFrame(frame);
     }
-    const timer = window.setTimeout(() => setHiddenAfterClose(true), durationMs);
+    const timer = window.setTimeout(() => {
+      setHiddenAfterClose(true);
+      setIsTransitioning(false);
+    }, panelAnimationDurationMs);
     return () => window.clearTimeout(timer);
-  }, [collapsible, open, suppressWidthTransition]);
+  }, [
+    collapsible,
+    open,
+    hiddenAfterClose,
+    isTransitioning,
+    panelAnimationsActive,
+    panelAnimationDurationMs,
+    suppressWidthTransition,
+  ]);
 
   const syncSpacerWidth = () => {
     const host = hostRef.current;
@@ -268,7 +292,10 @@ function PreviewPanelShellFrame(
                 : "relative shrink-0 border-l border-border"
             : "relative w-full",
           decoupledSlide &&
-            "[[data-panel-animations=true]_&]:transition-transform [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out [[data-panel-animations=true]_&]:will-change-transform",
+            "[[data-panel-animations=true]_&]:transition-transform [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
+          decoupledSlide &&
+            isTransitioning &&
+            "[[data-panel-animations=true]_&]:will-change-transform",
           decoupledSlide &&
             open &&
             "translate-x-0 [[data-panel-animations=true]_&]:starting:translate-x-full",

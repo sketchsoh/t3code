@@ -6,12 +6,13 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useMessages } from "gt-react";
-import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { lazyPanel } from "../lib/lazyPanel";
 import type { TerminalContextSelection } from "../lib/terminalContext";
 import { focusActiveDrawerTerminal, focusTerminal } from "../lib/terminalFocus";
+import { usePanelAnimationSettings } from "../panelAnimations";
 import { cn } from "~/lib/utils";
 import {
   selectThreadRightPanelState,
@@ -198,7 +199,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     onAddTerminalContext(selection);
   };
 
-  const drawerHostRef = useRef<HTMLDivElement | null>(null);
+  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
+    usePanelAnimationSettings();
   const [heightTransition, setHeightTransition] = useState(() => ({
     visible,
     height: terminalUiState.terminalHeight,
@@ -215,29 +217,49 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     });
   }
   const [hiddenAfterClose, setHiddenAfterClose] = useState(!visible);
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [isTransitioning, setIsTransitioning] = useState(
+    () => active && visible && panelAnimationsActive && panelAnimationDurationMs > 0,
+  );
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (visible && hiddenAfterClose) setHiddenAfterClose(false);
+    setIsTransitioning(active && panelAnimationsActive && panelAnimationDurationMs > 0);
+  }
   if (visible && hiddenAfterClose) setHiddenAfterClose(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the offscreen terminal layer after its GPU exit slide finishes so Ghostty stops painting while closed
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears will-change after open/close transitions and hides the offscreen terminal layer after its exit slide finishes
   useLayoutEffect(() => {
-    const host = drawerHostRef.current;
-    if (!active || visible || !host) return;
-    const win = host.ownerDocument.defaultView;
-    const animHost = host.closest("[data-panel-animations]");
-    const animated =
-      Boolean(win) &&
-      animHost?.getAttribute("data-panel-animations") === "true" &&
-      !win!.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const durationMs = animated
-      ? Number.parseFloat(
-          win!.getComputedStyle(animHost!).getPropertyValue("--panel-animation-duration"),
-        ) || 0
-      : 0;
-    if (durationMs <= 0) {
-      const frame = window.requestAnimationFrame(() => setHiddenAfterClose(true));
+    if (!active) return;
+    if (visible) {
+      if (!isTransitioning) return;
+      if (!panelAnimationsActive || panelAnimationDurationMs <= 0) {
+        const frame = window.requestAnimationFrame(() => setIsTransitioning(false));
+        return () => window.cancelAnimationFrame(frame);
+      }
+      const timer = window.setTimeout(() => setIsTransitioning(false), panelAnimationDurationMs);
+      return () => window.clearTimeout(timer);
+    }
+    if (hiddenAfterClose && !isTransitioning) return;
+    if (!panelAnimationsActive || panelAnimationDurationMs <= 0) {
+      const frame = window.requestAnimationFrame(() => {
+        setHiddenAfterClose(true);
+        setIsTransitioning(false);
+      });
       return () => window.cancelAnimationFrame(frame);
     }
-    const timer = window.setTimeout(() => setHiddenAfterClose(true), durationMs);
+    const timer = window.setTimeout(() => {
+      setHiddenAfterClose(true);
+      setIsTransitioning(false);
+    }, panelAnimationDurationMs);
     return () => window.clearTimeout(timer);
-  }, [active, visible]);
+  }, [
+    active,
+    visible,
+    hiddenAfterClose,
+    isTransitioning,
+    panelAnimationsActive,
+    panelAnimationDurationMs,
+  ]);
 
   if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
     return null;
@@ -265,13 +287,13 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
         }
       />
       <div
-        ref={drawerHostRef}
         inert={!visible}
         className={cn(
           "absolute inset-x-0 bottom-0 z-20 overflow-clip [contain:layout_style_paint]",
           !active && "hidden",
           active &&
-            "[[data-panel-animations=true]_&]:transition-transform [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out [[data-panel-animations=true]_&]:will-change-transform",
+            "[[data-panel-animations=true]_&]:transition-transform [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
+          active && isTransitioning && "[[data-panel-animations=true]_&]:will-change-transform",
           active &&
             visible &&
             "translate-y-0 [[data-panel-animations=true]_&]:starting:translate-y-full",

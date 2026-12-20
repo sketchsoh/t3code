@@ -20,8 +20,16 @@ import { missionSwap } from "../zoom";
 import { useDrawer } from "./useDrawer";
 import "./timeline.css";
 
-function eventTimeLabel(event: MissionEvent, events: readonly MissionEvent[]): string {
-  const start = events.find((item) => item.at !== null)?.at ?? null;
+const turnTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const turnDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+});
+
+function eventTimeLabel(event: MissionEvent, start: number | null): string {
   if (event.at === null || start === null) return "";
   return elapsedClockLabel(event.at, start);
 }
@@ -117,6 +125,7 @@ function stepText(event: MissionEvent): string {
 /** One column per prompt. A checkpoint marks the end of every turn, so only a failed one is shown. */
 function groupTurns(events: readonly MissionEvent[], everyEvent: boolean): readonly Turn[] {
   const turns: { head: MissionEvent; title: string; steps: Step[] }[] = [];
+  let stepIndexByKey = new Map<string, number>();
   for (const event of events) {
     const prompt = event.icon === "message-square";
     const last = turns.at(-1);
@@ -133,27 +142,31 @@ function groupTurns(events: readonly MissionEvent[], everyEvent: boolean): reado
             : "Before the loaded messages",
         steps: [],
       });
+      stepIndexByKey = new Map<string, number>();
       if (prompt || everyEvent) continue;
     }
     if (event.checkpointId !== null && event.tone !== "bad") continue;
     const steps = turns.at(-1)?.steps;
     if (steps === undefined) continue;
     const text = stepText(event);
-    const same = steps.findIndex((step) => step.text === text && step.event.label === event.label);
-    const earlier = steps[same];
-    if (earlier) steps[same] = { ...earlier, event, count: earlier.count + 1 };
-    else steps.push({ event, text, count: 1 });
+    const key = `${event.label}\0${text}`;
+    const same = stepIndexByKey.get(key);
+    const earlier = same === undefined ? undefined : steps[same];
+    if (earlier !== undefined && same !== undefined) {
+      steps[same] = { ...earlier, event, count: earlier.count + 1 };
+    } else {
+      stepIndexByKey.set(key, steps.length);
+      steps.push({ event, text, count: 1 });
+    }
   }
   return turns;
 }
 
-function turnTime(at: number | null): string {
+function turnTime(at: number | null, todayStr: string): string {
   if (at === null) return "Not reported";
   const date = new Date(at);
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return date.toDateString() === new Date().toDateString()
-    ? time
-    : `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+  const time = turnTimeFormatter.format(date);
+  return date.toDateString() === todayStr ? time : `${turnDateFormatter.format(date)}, ${time}`;
 }
 
 export function TimelineDrawer(props: Props) {
@@ -175,6 +188,8 @@ function Drawer({
   const allTurns = groupTurns(all, fixture);
   const turns = allTurns.slice(-limit);
   const events = turns.flatMap((turn) => [turn.head, ...turn.steps.map((step) => step.event)]);
+  const start = events.find((item) => item.at !== null)?.at ?? null;
+  const [todayStr] = useState(() => new Date().toDateString());
   const scratch = useScratchThread(threadKey);
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -196,7 +211,7 @@ function Drawer({
     {
       key: "head",
       header: active
-        ? `Put files back to ${eventTimeLabel(active, events)}. The conversation stays.`
+        ? `Put files back to ${eventTimeLabel(active, start)}. The conversation stays.`
         : "No checkpoint selected.",
     },
     {
@@ -424,7 +439,11 @@ function Drawer({
                       onClick={() => select(turn.head)}
                     >
                       <u />
-                      <i>{fixture ? eventTimeLabel(turn.head, events) : turnTime(turn.head.at)}</i>
+                      <i>
+                        {fixture
+                          ? eventTimeLabel(turn.head, start)
+                          : turnTime(turn.head.at, todayStr)}
+                      </i>
                       <b>{turn.title}</b>
                     </button>
                   ))}
