@@ -42,6 +42,7 @@ import {
   readThreadShell,
   useProjects,
   useQuietThreadShells,
+  useServerConfigs,
   useServerConfigEnvironmentIds,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
