@@ -2130,36 +2130,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-<<<<<<< ours
 {inFolder || !shows("projectIcon") ? null : (
-              <span
-                className={cn(
-                  "flex shrink-0 items-center transition-opacity",
-                  (!props.isActive || variantAction === "unsettle") &&
-                    DIMMED_PROJECT_ICON_CLASS_NAME,
-                )}
-              >
-                {props.project ? (
-                  <ProjectFavicon
-                    project={props.project}
-                    fallbackProjects={projectIconFallbacks}
-                    className="size-4"
-                  />
-                ) : null}
+              <span className={cn("flex shrink-0 items-center transition-opacity", (!props.isActive || variantAction === "unsettle") && DIMMED_PROJECT_ICON_CLASS_NAME)}>
+                {props.project ? <ProjectFavicon project={props.project} fallbackProjects={projectIconFallbacks} className="size-4" /> : null}
               </span>
             )}
             {!inFolder || outline ? projectFavicon : null}
-=======
-            {projectFavicon}
->>>>>>> theirs
             {inFolder && !outline && jumpHintLabel ? (
-              <span className="pointer-events-none absolute inset-s-2.5 z-10">
-                <SidebarProjectMark jumpLabel={jumpHintLabel}>{null}</SidebarProjectMark>
-              </span>
+              <span className="pointer-events-none absolute inset-s-2.5 z-10"><SidebarProjectMark jumpLabel={jumpHintLabel}>{null}</SidebarProjectMark></span>
             ) : null}
-              </span>
-            ) : null}
-            {draftIndicator}
+                        {draftIndicator}
             {title}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
