@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   ChevronRightIcon,
   Clock3Icon,
@@ -21,7 +21,7 @@ import {
 import { useNowMinute } from "../hooks/useNowMinute";
 import { environmentThreadShells } from "../state/threads";
 import { buildThreadRouteParams } from "../threadRoutes";
-import { formatRelativeTimeLabel } from "../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import {
   buildMeridianSuggestions,
   scopedMeridianThreads,
@@ -40,6 +40,7 @@ export function MeridianSuggestions({
   hasChanges: boolean;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const nowMs = Date.parse(`${useNowMinute()}:00Z`);
   const [recent, setRecent] = useState(false);
@@ -62,7 +63,7 @@ export function MeridianSuggestions({
     icon: Clock3Icon,
     tone: "text-info",
     title: thread.title,
-    detail: formatRelativeTimeLabel(thread.latestUserMessageAt ?? thread.updatedAt, nowMs),
+    detail: formatRelativeTimeLabel(thread.latestUserMessageAt ?? thread.updatedAt, messages, nowMs),
     action: gt`Resume`,
     key: thread.id,
     run: () =>
