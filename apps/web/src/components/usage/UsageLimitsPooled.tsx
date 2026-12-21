@@ -38,6 +38,7 @@ import { ensureLocalApi } from "../../localApi";
 import { useLocalStorage, writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import {
   deriveProviderInstanceEntries,
   resolveProviderInstanceInitials,
@@ -45,8 +46,7 @@ import {
 } from "../../providerInstances";
 import {
   formatDateTimeTimestamp,
-  formatRelativeTimeLabel,
-  formatUpcomingTimestamp,
+    formatUpcomingTimestamp,
 } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -200,7 +200,7 @@ function SegmentPopover({
       : account.sourceLabel;
   const latestSource =
     account.latestSourceLabel ?? account.environments[0]?.label ?? account.sourceLabel;
-  const syncedAgo = formatRelativeTimeLabel(account.limits.checkedAt, now, m);
+  const syncedAgo = formatRelativeTimeLabel(account.limits.checkedAt, m, now);
   const syncedAt = syncedAgo
     ? formatDateTimeTimestamp(account.limits.checkedAt, timestampFormat)
     : "";
@@ -846,7 +846,7 @@ function PoolSection({
     latestAccount?.sourceLabel ??
     null;
   const syncedAgo = latestAccount
-    ? formatRelativeTimeLabel(latestAccount.limits.checkedAt, now, m)
+    ? formatRelativeTimeLabel(latestAccount.limits.checkedAt, m, now)
     : "";
   const syncedAt =
     latestAccount && syncedAgo
