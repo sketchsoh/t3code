@@ -50,7 +50,7 @@ prompt="$(sed \
 start_thread() {
   printf '%s' "$prompt" | "$T3_BIN" thread start \
     --title "Fix custom frontend for $TAG" \
-    --provider claudeAgent --model claude-opus-5-5 --option effort=medium \
+    --provider claudeAgent --model claude-opus-5-6 --option effort=medium \
     --worktree "$BASE_REF" --branch "$FIX_BRANCH" \
     "$REPO_DIR" - 2>&1
 }
