@@ -7,7 +7,7 @@ const model = (instanceId: string, name: string, option: string, value: string) 
   ({ instanceId, model: name, options: [{ id: option, value }] }) as unknown as ModelSelection;
 const OPUS = model("claudeAgent", "claude-opus-5-6", "effort", "medium");
 const ASTRA = model("codex", "gpt-6.3-astra", "reasoningEffort", "medium");
-const HELIUM = model("antigravity", "gemini-helium", "thought_level", "high");
+const HELIUM = model("antigravity", "gemini-helium", "thought_level", "medium");
 const NEON = model("antigravity", "gemini-4-neon", "thought_level", "medium");
 const DEEPSEEK = model("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "high");
 const DEEPSEEK_FAST = model("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "low");
