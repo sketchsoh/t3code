@@ -412,6 +412,7 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { godOfChat } from "../fork/cabins/cabins";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -2265,6 +2266,7 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  const godChatId = godOfChat(activeThreadShell?.group?.id ?? draftThread?.group?.id);
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -2857,6 +2859,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const showComposerContextStrip =
     !embedded &&
+    godChatId === null &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
       persistInActiveThreads: settings.persistComposerContextStrip,
@@ -4472,6 +4475,7 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              godChatId={godChatId}
             />
           </header>
         )}
