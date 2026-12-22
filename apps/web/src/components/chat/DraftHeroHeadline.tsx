@@ -46,7 +46,11 @@ import {
   type SidebarProjectSnapshot,
 } from "~/sidebarProjectGrouping";
 import { useProjects } from "~/state/entities";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import {
+  useEnvironmentProvidersIgnoringCheckedAt,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "~/state/environments";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
@@ -65,8 +69,15 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { useForkSettings } from "../../fork/forkSettings";
-import { GODS, godOfChat, godOfThread } from "../../fork/cabins/cabins";
+import {
+  GODS,
+  godOfChat,
+  godOfThread,
+  modelName,
+  providerDisplayName,
+} from "../../fork/cabins/cabins";
 import { GodFace } from "../../fork/cabins/GodFace";
+import "../../fork/cabins/cabins.css";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
 
@@ -96,6 +107,7 @@ export function DraftHeroHeadline({
   const { showNewThreadLaunchpad } = useForkSettings();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { environments } = useEnvironments();
+  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   // A boolean, so typing in a draft does not re-render the hero.
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
@@ -111,6 +123,13 @@ export function DraftHeroHeadline({
     groupId !== null && godOfChat(groupId) === null && godOfThread(groupId) !== "hermes"
       ? godOfThread(groupId)
       : null;
+  const cabinWorkModel = cabinGod !== null ? GODS[cabinGod].work : null;
+  const draftCabinModelSelection = useComposerDraftStore((store) =>
+    draftId && cabinWorkModel
+      ? (store.getComposerDraft(draftId)?.modelSelectionByProvider?.[cabinWorkModel.instanceId] ??
+        null)
+      : null,
+  );
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
   const sendsToGroup =
     environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
@@ -233,8 +252,35 @@ export function DraftHeroHeadline({
 
   if (cabinGod !== null) {
     const god = GODS[cabinGod];
+    const activeEnv = activeProject
+      ? (environments.find((entry) => entry.environmentId === activeProject.environmentId) ?? null)
+      : null;
+    const draftModelSelection = draftCabinModelSelection ?? undefined;
+    const activeProviders = activeProject
+      ? (providersByEnvironment.get(activeProject.environmentId) ?? [])
+      : [];
+    const workProvider = activeProviders.find(
+      (provider) => provider.instanceId === god.work.instanceId,
+    );
+    const workModelUnavailable =
+      activeProviders.length > 0 &&
+      (!workProvider || !workProvider.enabled || workProvider.status !== "ready");
+    const chosenModelDiffers =
+      draftModelSelection !== undefined && draftModelSelection.model !== god.work.model;
+    const clearCabinGroup = () => {
+      if (!draftId || !activeProjectRef) return;
+      const store = useComposerDraftStore.getState();
+      const session = store.getDraftSession(draftId);
+      if (!session) return;
+      store.setLogicalProjectDraftThreadId(session.logicalProjectKey, activeProjectRef, draftId, {
+        group: null,
+      });
+    };
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-2 text-center">
+      <div
+        data-cabin-draft-hero=""
+        className="mx-auto flex w-full max-w-5xl flex-col items-center gap-2 text-center"
+      >
         <GodFace god={cabinGod} size={56} />
         <h1 className="font-semibold text-2xl text-foreground tracking-tight">
           <T>
@@ -245,12 +291,32 @@ export function DraftHeroHeadline({
           {sendsToGroup ? (
             <T>It starts already claimed.</T>
           ) : (
-            <T>Thread groups are off on this machine, so this thread will start unclaimed.</T>
+            <T>
+              Thread groups are off on <Var>{activeEnv?.label ?? "this machine"}</Var>. Sending is
+              blocked until you turn them on or send without <Var>{god.name}</Var>.
+            </T>
           )}
         </p>
-        <div className="flex max-w-full items-center justify-center gap-2 text-sm">
+        {workModelUnavailable || chosenModelDiffers ? (
+          <p className="text-xs text-muted-foreground">
+            <T>
+              <Var>{modelName(god.work)}</Var> is unavailable on{" "}
+              <Var>{activeEnv?.label ?? "this machine"}</Var>. Check the{" "}
+              <Var>{providerDisplayName(god.work.instanceId)}</Var> provider, or continue with
+              another model.
+            </T>
+          </p>
+        ) : null}
+        <div className="flex max-w-full flex-wrap items-center justify-center gap-2 text-sm">
           {projectSelector}
           {!shouldShowProjectMenu ? orStartWithoutProject : null}
+          {!sendsToGroup ? (
+            <InlineButton tone="muted" className="pointer-events-auto" onClick={clearCabinGroup}>
+              <T>
+                Send without <Var>{god.name}</Var>
+              </T>
+            </InlineButton>
+          ) : null}
         </div>
       </div>
     );

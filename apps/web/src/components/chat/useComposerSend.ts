@@ -176,7 +176,8 @@ import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
-import { draftSendGroup } from "../../lib/draftThreadGroup";
+import { cabinDraftBlockedByGroupsOff, draftSendGroup } from "../../lib/draftThreadGroup";
+import { GODS } from "../../fork/cabins/cabins";
 import { applyCabinBriefForSend } from "../../fork/cabins/cabinsHome";
 import { environmentThreadDetails } from "../../state/threads";
 import { readThreadShell } from "../../state/entities";
@@ -1072,6 +1073,39 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
       );
       return;
+    }
+    if (isLocalDraftThread && draftId) {
+      const blockedCabinGod = cabinDraftBlockedByGroupsOff(draftThread?.group, environmentId);
+      if (blockedCabinGod !== null) {
+        const machineLabel =
+          readEnvironmentPresentation(environmentId)?.entry.target.label ?? "this machine";
+        const godName = GODS[blockedCabinGod].name;
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            // oxlint-disable-next-line t3code/no-untranslated-copy -- fork cabins feature copy
+            title: `Thread groups are turned off on ${machineLabel}`,
+            // oxlint-disable-next-line t3code/no-untranslated-copy -- fork cabins feature copy
+            description: `Turn on Thread groups in Labs settings before starting a thread in ${godName}’s cabin, or send it without the cabin.`,
+            actionProps: {
+              // oxlint-disable-next-line t3code/no-untranslated-copy -- fork cabins feature copy
+              children: "Send without cabin",
+              onClick: () => {
+                const store = useComposerDraftStore.getState();
+                const session = store.getDraftSession(draftId);
+                if (!session) return;
+                store.setLogicalProjectDraftThreadId(
+                  session.logicalProjectKey,
+                  scopeProjectRef(activeProject.environmentId, activeProject.id),
+                  draftId,
+                  { group: null },
+                );
+              },
+            },
+          }),
+        );
+        return;
+      }
     }
     const threadIdForSend = activeThread.id;
     const sendSnapshot = snapshotComposerSend({
