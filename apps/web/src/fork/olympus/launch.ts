@@ -1,4 +1,10 @@
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  DEFAULT_RUNTIME_MODE,
+  type EnvironmentId,
+  type ProjectId,
+  type RuntimeMode,
+  type ThreadId,
+} from "@t3tools/contracts";
 
 import { newMessageId, newThreadId } from "../../lib/utils";
 import type { threadEnvironment } from "../../state/threads";
@@ -46,6 +52,7 @@ export async function launchOlympusMeeting({
   projectName,
   question,
   seats,
+  runtimeMode = DEFAULT_RUNTIME_MODE,
   startTurn,
   guard = olympusStartGuard,
 }: {
@@ -54,6 +61,8 @@ export async function launchOlympusMeeting({
   readonly projectName: string;
   readonly question: string;
   readonly seats: readonly GodId[];
+  /** A meeting runs unattended, so a mode that asks first would leave it waiting. */
+  readonly runtimeMode?: RuntimeMode | undefined;
   readonly startTurn: StartOlympusTurnFn;
   readonly guard?: OlympusStartGuard;
 }): Promise<
@@ -71,7 +80,6 @@ export async function launchOlympusMeeting({
     const title = olympusMeetingTitle(trimmed);
     const group = createOlympusGroup();
     const modelSelection = GODS.hermes.chat;
-    const runtimeMode = "approval-required" as const;
     const interactionMode = "default" as const;
     const prompt = olympusPrompt({
       question: trimmed,

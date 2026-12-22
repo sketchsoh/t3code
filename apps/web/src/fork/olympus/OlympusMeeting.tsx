@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- fork Olympus UI avoids upstream locale catalogs; mission and olympus classes live in local stylesheets */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, RuntimeMode, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -111,6 +111,7 @@ async function runInterruptChair(input: {
 async function runSendChairMessage(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly runtimeMode: RuntimeMode;
   readonly text: string;
   readonly startTurn: (
     args: Parameters<typeof threadEnvironment.startTurn.run>[1],
@@ -129,7 +130,7 @@ async function runSendChairMessage(input: {
           text: input.text,
           attachments: [],
         },
-        runtimeMode: "approval-required",
+        runtimeMode: input.runtimeMode,
         interactionMode: "default",
         createdAt: new Date().toISOString(),
       },
@@ -309,10 +310,11 @@ export function OlympusMeeting({
 
   const sendChairMessage = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || !online || sending) return;
+    if (!trimmed || !online || sending || !thread) return;
     void runSendChairMessage({
       environmentId,
       threadId,
+      runtimeMode: thread.runtimeMode,
       text: trimmed,
       startTurn,
       setSending,
@@ -321,7 +323,7 @@ export function OlympusMeeting({
 
   const handleFollowUp = () => {
     const trimmed = followUp.trim();
-    if (!trimmed || !online || sending) return;
+    if (!trimmed || !online || sending || !thread) return;
     const targetSeats = seats.length > 0 ? seats.map((seat) => seat.god) : (requestedSeats ?? []);
     setFollowUp("");
     setView("debate");

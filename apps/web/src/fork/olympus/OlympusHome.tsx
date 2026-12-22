@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- fork Olympus UI avoids upstream locale catalogs; mission and olympus classes live in local stylesheets */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, RuntimeMode } from "@t3tools/contracts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
@@ -93,6 +94,7 @@ async function runStartOlympus(input: {
   readonly projectName: string;
   readonly question: string;
   readonly seats: readonly GodId[];
+  readonly runtimeMode: RuntimeMode | undefined;
   readonly startTurn: StartOlympusTurnFn;
   readonly submitLockRef: { current: boolean };
   readonly setStarting: (value: boolean) => void;
@@ -109,6 +111,7 @@ async function runStartOlympus(input: {
       projectName: input.projectName,
       question: input.question,
       seats: input.seats,
+      runtimeMode: input.runtimeMode,
       startTurn: input.startTurn,
     });
     if (!result.ok) {
@@ -308,6 +311,9 @@ export function OlympusHome() {
       projectName: chosenProject.title,
       question,
       seats: availableSeats,
+      runtimeMode:
+        chosenServerSettings &&
+        resolveProjectSettings(chosenServerSettings, ref.projectId).settings.defaultRuntimeMode,
       startTurn,
       submitLockRef,
       setStarting,
