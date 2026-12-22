@@ -2,7 +2,14 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { EnvironmentId, ThreadGroup, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { cabinGroup, GOD_IDS } from "../cabins/cabins";
-import { buildCabinClaimChanges, expandRaceMembers, isCabinGroupId } from "../cabins/claim";
+import {
+  buildCabinClaimChanges,
+  expandRaceMembers,
+  isCabinGroupId,
+  runCabinClaim,
+  undoCabinClaim,
+  type CabinGroupUpdateInput,
+} from "../cabins/claim";
 import { cabinThreads, parseMeridianView } from "./MeridianSidebar";
 
 function makeThread(
@@ -107,5 +114,158 @@ describe("cabins sidebar logic", () => {
     expect(changes[1]?.group?.id).toBe("race-cabin_aphrodite-123");
     expect(isCabinGroupId("cabin-aphrodite")).toBe(true);
     expect(isCabinGroupId("race-cabin_aphrodite-123")).toBe(false);
+  });
+
+  it("commits all runs when every claim update succeeds", async () => {
+    const race = { id: "race-99", name: "Speed race" };
+    const run1 = makeThread("r1", { group: race });
+    const run2 = makeThread("r2", { group: race });
+    const changes = buildCabinClaimChanges([run1, run2], "aphrodite");
+    const calls: CabinGroupUpdateInput[] = [];
+    const started: string[] = [];
+    const rolledBack: string[] = [];
+
+    const outcome = await runCabinClaim(
+      changes,
+      async (input) => {
+        calls.push(input);
+        return { _tag: "Success" };
+      },
+      {
+        inFlight: new Set(),
+        onOptimisticStart: (list) => started.push(...list.map((c) => c.thread.id)),
+        onRollback: (list) => rolledBack.push(...list.map((c) => c.thread.id)),
+      },
+    );
+
+    expect(outcome.status).toBe("succeeded");
+    expect(started).toEqual(["r1", "r2"]);
+    expect(rolledBack).toEqual([]);
+    expect(calls).toHaveLength(2);
+    expect(calls.every((call) => call.group?.id === "race-cabin_aphrodite-99")).toBe(true);
+    expect(calls.every((call) => call.expectedGroup?.id === "race-99")).toBe(true);
+  });
+
+  it("rolls back succeeded race runs with swapped expectedGroup when one fails", async () => {
+    const race = { id: "race-split", name: "Split race" };
+    const run1 = makeThread("r1", { group: race });
+    const run2 = makeThread("r2", { group: race });
+    const run3 = makeThread("r3", { group: race });
+    const changes = buildCabinClaimChanges([run1, run2, run3], "anubis");
+    const calls: CabinGroupUpdateInput[] = [];
+    const rolledBack: string[] = [];
+
+    const outcome = await runCabinClaim(
+      changes,
+      async (input) => {
+        calls.push(input);
+        if (input.threadId === "r3" && input.group?.id === "race-cabin_anubis-split") {
+          return { _tag: "Failure", error: new Error("offline") };
+        }
+        return { _tag: "Success" };
+      },
+      {
+        inFlight: new Set(),
+        onRollback: (list) => rolledBack.push(...list.map((c) => c.thread.id)),
+      },
+    );
+
+    expect(outcome.status).toBe("rolled-back");
+    if (outcome.status !== "rolled-back") return;
+    expect(outcome.failedCount).toBe(1);
+    expect(outcome.rollbackFailedCount).toBe(0);
+    expect(outcome.title).toBe("Could not move to cabin");
+    expect(outcome.description).toContain("Nothing was changed");
+    expect(rolledBack).toEqual(["r1", "r2", "r3"]);
+
+    const rollbacks = calls.slice(3);
+    expect(rollbacks).toHaveLength(2);
+    expect(rollbacks.map((call) => call.threadId)).toEqual(["r1", "r2"]);
+    expect(rollbacks.every((call) => call.group?.id === "race-split")).toBe(true);
+    expect(rollbacks.every((call) => call.expectedGroup?.id === "race-cabin_anubis-split")).toBe(
+      true,
+    );
+  });
+
+  it("reports rollback failure in the toast message", async () => {
+    const race = { id: "race-rb", name: "Rollback fail" };
+    const run1 = makeThread("r1", { group: race });
+    const run2 = makeThread("r2", { group: race });
+    const changes = buildCabinClaimChanges([run1, run2], "pluto");
+
+    const outcome = await runCabinClaim(
+      changes,
+      async (input) => {
+        if (input.threadId === "r2") return { _tag: "Failure", error: new Error("boom") };
+        if (input.group?.id === "race-rb") return { _tag: "Failure", error: new Error("rb boom") };
+        return { _tag: "Success" };
+      },
+      { inFlight: new Set() },
+    );
+
+    expect(outcome.status).toBe("rolled-back");
+    if (outcome.status !== "rolled-back") return;
+    expect(outcome.rollbackFailedCount).toBe(1);
+    expect(outcome.title).toBe("Could not finish moving to cabin");
+    expect(outcome.description).toContain("could not be put back");
+  });
+
+  it("ignores overlapping claims for the same race or thread while in flight", async () => {
+    const race = { id: "race-lock", name: "Locked race" };
+    const run1 = makeThread("r1", { group: race });
+    const run2 = makeThread("r2", { group: race });
+    const firstChanges = buildCabinClaimChanges([run1, run2], "aphrodite");
+    const secondChanges = buildCabinClaimChanges([run1, run2], "hephaestus");
+    const inFlight = new Set<string>();
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const firstPromise = runCabinClaim(
+      firstChanges,
+      async () => {
+        await gate;
+        return { _tag: "Success" };
+      },
+      { inFlight },
+    );
+
+    const overlapping = await runCabinClaim(secondChanges, async () => ({ _tag: "Success" }), {
+      inFlight,
+    });
+    expect(overlapping.status).toBe("in-flight");
+
+    releaseFirst();
+    expect((await firstPromise).status).toBe("succeeded");
+    expect(inFlight.size).toBe(0);
+
+    const afterDone = await runCabinClaim(secondChanges, async () => ({ _tag: "Success" }), {
+      inFlight,
+    });
+    expect(afterDone.status).toBe("succeeded");
+  });
+
+  it("rolls back undo claims atomically with undo copy", async () => {
+    const race = { id: "race-undo", name: "Undo race" };
+    const run1 = makeThread("r1", { group: race });
+    const run2 = makeThread("r2", { group: race });
+    const changes = buildCabinClaimChanges([run1, run2], "anubis");
+
+    const outcome = await undoCabinClaim(
+      changes,
+      async (input) => {
+        if (input.threadId === "r2" && input.group?.id === "race-undo") {
+          return { _tag: "Failure", error: new Error("undo failed") };
+        }
+        return { _tag: "Success" };
+      },
+      { inFlight: new Set() },
+    );
+
+    expect(outcome.status).toBe("rolled-back");
+    if (outcome.status !== "rolled-back") return;
+    expect(outcome.title).toBe("Could not undo cabin move");
+    expect(outcome.rollbackFailedCount).toBe(0);
   });
 });
