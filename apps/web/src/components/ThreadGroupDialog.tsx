@@ -38,6 +38,7 @@ import {
 import { Input } from "./ui/input";
 import { toastManager } from "./ui/toast";
 import { ThreadGroupIcon } from "./ProjectFavicon";
+import { isReservedGodChatGroup } from "../fork/cabins/cabins";
 
 // The full Lucide set loads only when a group is edited.
 const GroupIconEditor = lazy(() => import("./ThreadGroupIconEditor"));
@@ -84,7 +85,11 @@ export function joinableGroups(threads: readonly Thread[]): ThreadGroup[] | null
     return null;
   return appAtomRegistry
     .get(environmentThreadShells.listedThreadGroupsAtom)
-    .filter((group) => threads.some((thread) => thread.group?.id !== group.id));
+    .filter(
+      (group) =>
+        !isReservedGodChatGroup(group.id) &&
+        threads.some((thread) => thread.group?.id !== group.id),
+    );
 }
 
 /**
@@ -192,7 +197,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
   const gt = useGT();
   const listedGroups = useAtomValue(
     request.kind === "add" ? searchableGroupsAtom : EMPTY_SEARCHABLE_GROUPS_ATOM,
-  );
+  ).filter(({ group }) => !isReservedGodChatGroup(group.id));
   const memberCount = useAtomValue(
     request.kind === "rename"
       ? visibleGroupMemberCountAtom(request.group.id)
