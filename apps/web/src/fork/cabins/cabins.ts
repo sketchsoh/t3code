@@ -1,4 +1,4 @@
-import type { ModelSelection, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection, ProjectId, ThreadGroup } from "@t3tools/contracts";
 
 export const GOD_IDS = ["aphrodite", "anubis", "hephaestus", "pluto", "hermes"] as const;
 export type GodId = (typeof GOD_IDS)[number];
@@ -40,6 +40,30 @@ export const godChatGroup = (god: GodId): ThreadGroup => ({ id: CHAT + god, name
 export function godOfChat(groupId: string | null | undefined): GodId | null {
   const id = groupId?.startsWith(CHAT) ? groupId.slice(CHAT.length) : "";
   return isGodId(id) ? id : null;
+}
+
+/** True for reserved `god-*` groups that ordinary pickers and menus must never offer. */
+export function isReservedGodChatGroup(groupId: string | null | undefined): boolean {
+  return godOfChat(groupId) !== null;
+}
+
+/**
+ * A thread counts as a god's own chat only when it sits in that god's reserved group AND in the
+ * home environment and home project.
+ */
+export function isGodChatThread(
+  thread: {
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId;
+    readonly group?: { readonly id: string } | null | undefined;
+  },
+  home: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId } | null,
+): GodId | null {
+  if (!home) return null;
+  if (thread.environmentId !== home.environmentId || thread.projectId !== home.projectId) {
+    return null;
+  }
+  return godOfChat(thread.group?.id);
 }
 
 /** Threads without a cabin, including ones in ordinary groups, belong to Hermes. */
@@ -105,8 +129,50 @@ export function godChatBrief(god: GodId): string {
   return lines.join("\n");
 }
 
-/** The blank line after a brief marks its end, so a brief itself never contains one. */
-const BRIEF = /^\[(?:Cabin: |You are )[\s\S]*?\]\n\n/;
 export const withBrief = (brief: string, text: string) => `${brief}\n\n${text}`;
-/** Hides the brief when a message is shown. */
-export const withoutBrief = (text: string) => text.replace(BRIEF, "");
+
+const EXACT_CABIN_BRIEF_PREFIXES = GOD_IDS.map((god) => ({
+  god,
+  prefix: `${cabinBrief(god)}\n\n`,
+}));
+const EXACT_GOD_CHAT_BRIEF_PREFIXES = GOD_IDS.map((god) => `${godChatBrief(god)}\n\n`);
+const ALL_EXACT_BRIEF_PREFIXES: readonly string[] = [
+  ...EXACT_CABIN_BRIEF_PREFIXES.map((entry) => entry.prefix),
+  ...EXACT_GOD_CHAT_BRIEF_PREFIXES,
+];
+const MIN_BRIEF_FRAGMENT_LENGTH = 16;
+
+/** Returns the cabin god if `text` starts with one of our exact generated cabin briefs. */
+export function cabinBriefGodOfText(text: string): GodId | null {
+  for (const entry of EXACT_CABIN_BRIEF_PREFIXES) {
+    if (text.startsWith(entry.prefix)) return entry.god;
+  }
+  return null;
+}
+
+/** Hides the brief when a message is shown. Matches only exact generated briefs. */
+export function withoutBrief(text: string): string {
+  for (const prefix of ALL_EXACT_BRIEF_PREFIXES) {
+    if (text.startsWith(prefix)) return text.slice(prefix.length);
+  }
+  return text;
+}
+
+/**
+ * Strips an exact leading brief, or a leading fragment left when the server truncates a search
+ * excerpt mid-brief. Leaves ordinary user text untouched.
+ */
+export function stripBriefOrLeadingFragment(text: string): string {
+  const stripped = withoutBrief(text);
+  if (stripped !== text) return stripped;
+  const trimmed = text.replace(/^(?:…|\.\.\.)\s*/, "");
+  for (const prefix of ALL_EXACT_BRIEF_PREFIXES) {
+    const boundary = trimmed.indexOf("\n\n");
+    if (boundary === -1) continue;
+    const candidate = trimmed.slice(0, boundary + 2);
+    if (candidate.length >= MIN_BRIEF_FRAGMENT_LENGTH && prefix.endsWith(candidate)) {
+      return trimmed.slice(boundary + 2);
+    }
+  }
+  return text;
+}
