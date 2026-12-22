@@ -438,7 +438,7 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        {!parentThreadLink ? (
+        {originTitle === null ? (
           <FamilyBreadcrumb
             threadKey={missionThreadKey(activeThreadEnvironmentId, activeThreadId)}
           />
