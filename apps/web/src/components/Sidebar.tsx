@@ -163,6 +163,7 @@ import {
 } from "../state/environments";
 import {
   readThreadShell,
+  readThreadShells,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
   useProjects,
@@ -221,6 +222,7 @@ import {
   isCabinGroupId,
   playClaimAnimation,
   playClaimCancelAnimation,
+  runCabinClaim,
 } from "../fork/cabins/claim";
 import { useNewCabinThread, useOpenGod } from "../fork/cabins/navigation";
 import { childIndexAtom } from "../fork/sidebar/forkChildThreads";
@@ -1246,7 +1248,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const cabinDropCommittedRef = useRef(false);
   const viewRef = useRef(view);
   const connectedEnvironmentIdsRef = useRef(connectedEnvironmentIds);
-  const allThreadsRef = useRef<readonly EnvironmentThreadShell[]>([]);
   const dragScrollRef = useRef<{
     readonly viewport: Element;
     readonly top: number;
@@ -2233,7 +2234,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const claimThreadsForGod = useStableCallback(
     async (rawTargets: readonly EnvironmentThreadShell[], god: GodId) => {
-      const targets = expandRaceMembers(rawTargets, allThreadsRef.current);
+      const targets = expandRaceMembers(rawTargets, readThreadShells());
       if (targets.length === 0) return false;
       const availability = checkCabinClaimAvailability(
         targets,
@@ -2252,28 +2253,53 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (!checkThreadOperations(targets, false, messages)) return false;
       const changes = buildCabinClaimChanges(targets, god);
       if (changes.length === 0) return false;
-      const changedKeys = changes.map((change) => threadShellKey(change.thread));
-      setPendingClaims((current) => {
-        const next = new Map(current);
-        for (const change of changes) next.set(threadShellKey(change.thread), change.group);
-        return next;
-      });
-      const failed = await setThreadGroups(changes);
-      if (failed.length > 0) {
-        const failedKeys = new Set(failed.map((change) => threadShellKey(change.thread)));
-        setPendingClaims((current) => {
-          const next = new Map(current);
-          for (const key of failedKeys) next.delete(key);
-          return next;
-        });
-      }
-      const failedKeySet = new Set(failed.map((change) => threadShellKey(change.thread)));
-      const firstSucceeded = changes.find(
-        (change) => !failedKeySet.has(threadShellKey(change.thread)),
+      const outcome = await runCabinClaim(
+        changes,
+        async (input) => {
+          const result = await setThreadGroup({
+            environmentId: input.environmentId,
+            input: {
+              threadId: input.threadId,
+              group: input.group,
+              expectedGroup: input.expectedGroup,
+            },
+          });
+          return result._tag === "Success"
+            ? { _tag: "Success" }
+            : { _tag: "Failure", error: squashAtomCommandFailure(result) };
+        },
+        {
+          onOptimisticStart: (started) => {
+            setPendingClaims((current) => {
+              const next = new Map(current);
+              for (const change of started) next.set(threadShellKey(change.thread), change.group);
+              return next;
+            });
+          },
+          onRollback: (reverted) => {
+            setPendingClaims((current) => {
+              const next = new Map(current);
+              for (const change of reverted) next.delete(threadShellKey(change.thread));
+              return next;
+            });
+          },
+        },
       );
-      if (firstSucceeded) {
-        const targetGroupId = firstSucceeded.group?.id;
-        const targetThreadKey = changedKeys.find((key) => !failedKeySet.has(key));
+      if (outcome.status === "rolled-back") {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: outcome.title,
+            description: outcome.description,
+          }),
+        );
+        return false;
+      }
+      if (outcome.status !== "succeeded") return false;
+      const first = outcome.changes[0];
+      if (first) {
+        const targetGroupId = first.group?.id;
+        const targetThreadKey = threadShellKey(first.thread);
         requestAnimationFrame(() => {
           const rowEl =
             (targetGroupId && !isCabinGroupId(targetGroupId)
@@ -2281,15 +2307,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   `[data-cabin-group-id="${CSS.escape(targetGroupId)}"]`,
                 )
               : null) ??
-            (targetThreadKey
-              ? document.querySelector<HTMLElement>(
-                  `[data-thread-item="${CSS.escape(targetThreadKey)}"]`,
-                )
-              : null);
+            document.querySelector<HTMLElement>(
+              `[data-thread-item="${CSS.escape(targetThreadKey)}"]`,
+            );
           playClaimAnimation(god, rowEl);
         });
       }
-      return failed.length === 0;
+      return true;
     },
   );
   const finishThreadDrag = (started: boolean) => {
@@ -2468,7 +2492,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       showCabinMoveTarget(null);
       const refs = contextDragThreads();
       const targetKeys = new Set(refs.map(scopedThreadKey));
-      const targetThreads = allThreadsRef.current.filter((thread) =>
+      const targetThreads = readThreadShells().filter((thread) =>
         targetKeys.has(threadShellKey(thread)),
       );
       void claimThreadsForGod(targetThreads, cabinMove.god);
@@ -2510,7 +2534,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sectionByThreadKeyRef.current = sectionByThreadKey;
     viewRef.current = view;
     connectedEnvironmentIdsRef.current = connectedEnvironmentIds;
-    allThreadsRef.current = threads;
   });
   const startActionSweep = useStableCallback(
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
@@ -2909,7 +2932,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refs are stable
   }, [listMotionPass, shelfLayoutKey]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
@@ -3726,7 +3748,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           threadRef.environmentId,
           AuthOrchestrationOperateScope,
         );
-        const cabinTargets = expandRaceMembers([thread], allThreadsRef.current);
+        const cabinTargets = expandRaceMembers([thread], readThreadShells());
         const cabinAvailability = checkCabinClaimAvailability(
           cabinTargets,
           new Set(connectedEnvironmentIdsRef.current),
@@ -4316,7 +4338,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           (ref) => scopedThreadKey(ref) === routeThreadKey,
                         );
                         const targetRef = cabins.waiting[(index + 1) % cabins.waiting.length]!;
-                        const targetThread = allThreadsRef.current.find(
+                        const targetThread = readThreadShells().find(
                           (thread) => threadShellKey(thread) === scopedThreadKey(targetRef),
                         );
                         if (targetThread) {
@@ -4433,7 +4455,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {view !== "cabins" && showEmptyState ? (
+          {showEmptyState &&
+          (view !== "cabins" ||
+            hasEnvironmentFilter ||
+            scopedProjectGroups.length > 0 ||
+            projects.length === 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               {projects.length === 0 ? (
                 <>
@@ -5085,7 +5111,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                                 !settledShelfExpanded &&
                                   !dragState &&
-                                  "fork-settled-shelf sticky bottom-0 z-10",
+                                  "fork-settled-shelf sticky bottom-(--sidebar-content-inset) z-10",
                                 view === "projects" && "mb-px",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
