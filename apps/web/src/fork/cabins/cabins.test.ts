@@ -6,6 +6,7 @@ import {
   cabinGroup,
   claimGroup,
   GOD_IDS,
+  GODS,
   godChatBrief,
   godChatGroup,
   godOfChat,
@@ -71,6 +72,11 @@ describe("cabin ownership", () => {
       isGodChatThread({ ...matching, projectId: ProjectId.make("other-proj") }, home),
     ).toBeNull();
     expect(isGodChatThread(matching, null)).toBeNull();
+    // A thread the god launched starts in the same group, but it is work and stays visible.
+    const launched = { ...matching, id: "mcp:123" };
+    expect(isGodChatThread(launched, home)).toBeNull();
+    expect(hiddenAsGodChat(launched, home)).toBe(false);
+    expect(hiddenAsGodChat(launched, null)).toBe(false);
   });
 
   it("strips only exact generated briefs and leaves user brackets untouched", () => {
@@ -87,6 +93,29 @@ describe("cabin ownership", () => {
     const multiParagraph = "[You are testing this]\n\nParagraph 1.\n\nParagraph 2.";
     expect(withoutBrief(multiParagraph)).toBe(multiParagraph);
     expect(cabinBriefGodOfText(fakeCabin)).toBeNull();
+  });
+
+  it("gives each god the exact settings its new threads need", () => {
+    for (const god of GOD_IDS.filter((id) => id !== "hermes")) {
+      for (const brief of [godChatBrief(god), godChatBrief("hermes")]) {
+        expect(brief).toContain("t3_thread_launch");
+        expect(brief).toContain(`"model":"${GODS[god].work.model}"`);
+        expect(brief).toContain(JSON.stringify(cabinGroup(god)));
+        expect(brief).toContain(cabinBrief(god));
+      }
+    }
+    expect(godChatBrief("aphrodite")).toContain(
+      '{"instanceId":"antigravity","model":"gemini-helium","options":{"thought_level":"medium"}}',
+    );
+  });
+
+  it("hides a chat brief in search excerpts, whole or cut", () => {
+    for (const god of GOD_IDS) {
+      const collapsed = withBrief(godChatBrief(god), "Hi there").replace(/\s+/g, " ");
+      expect(stripBriefOrLeadingFragment(collapsed)).toBe("Hi there");
+      expect(stripBriefOrLeadingFragment(`…${collapsed.slice(-60)}`)).toBe("Hi there");
+      expect(stripBriefOrLeadingFragment(`${collapsed.slice(0, 90)}…`)).toBe("");
+    }
   });
 
   it("still hides a chat brief written before a god's job or model changed", () => {
