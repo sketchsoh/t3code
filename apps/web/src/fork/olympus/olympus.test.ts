@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { GODS, withoutBrief, modelName } from "../cabins/cabins";
 import { createOlympusStartGuard, launchOlympusMeeting } from "./launch";
 import {
+  createOlympusParserCache,
   extractLatestOlympusResult,
   formatOlympusDuration,
   formatOlympusTokens,
@@ -101,20 +102,25 @@ describe("olympus result parsing", () => {
   });
 
   it("keeps the latest valid block when a later message has a broken or partial block", () => {
-    const cache = new Map();
+    const cache = createOlympusParserCache();
+    cache.reset("env-1:thread-1");
     const first = {
       id: "m1",
+      runId: "run-1",
       role: "assistant",
       text: `Round 1\n\`\`\`olympus\n${JSON.stringify(VALID_RESULT)}\n\`\`\``,
     };
     const broken = {
       id: "m2",
+      runId: "run-2",
       role: "assistant",
       text: 'Round 2\n```olympus\n{"version":1,"round":2',
     };
 
-    const state = extractLatestOlympusResult([first, broken], 3, cache);
+    const state = extractLatestOlympusResult([first, broken], 3, cache, "run-2");
     expect(state.result).toEqual(VALID_RESULT);
+    expect(state.resultRunId).toBe("run-1");
+    expect(state.latestFinishedRunHasValidBlock).toBe(false);
     expect(state.hasAnyBlock).toBe(true);
     expect(state.latestBlockInvalid).toBe(true);
 
@@ -126,12 +132,58 @@ describe("olympus result parsing", () => {
     };
     const fixed = {
       id: "m2",
+      runId: "run-2",
       role: "assistant",
       text: `Round 2\n\`\`\`olympus\n${JSON.stringify(round2)}\n\`\`\``,
     };
-    const updated = extractLatestOlympusResult([first, fixed], 3, cache);
+    const updated = extractLatestOlympusResult([first, fixed], 3, cache, "run-2");
     expect(updated.result).toEqual(round2);
+    expect(updated.resultRunId).toBe("run-2");
+    expect(updated.latestFinishedRunHasValidBlock).toBe(true);
     expect(updated.latestBlockInvalid).toBe(false);
+
+    // Switching meetings clears the scoped cache.
+    cache.reset("env-1:thread-2");
+    expect(cache.byMessageId.size).toBe(0);
+  });
+
+  it("enforces exact prompt seats, drops non-seated debate/agree entries, and requires answer when done", () => {
+    const withExtras = {
+      ...VALID_RESULT,
+      debate: [
+        { round: 2, from: "aphrodite", to: "anubis", text: "Valid line" },
+        { round: 2, from: "pluto", to: "aphrodite", text: "Unseated speaker" },
+        { round: 2, from: "aphrodite", to: "pluto", text: "Unseated target" },
+      ],
+      agree: [
+        { point: "Shared", gods: ["aphrodite", "pluto"] },
+        { point: "Only unseated", gods: ["pluto"] },
+      ],
+    };
+
+    const parsed = parseOlympusResultJson(JSON.stringify(withExtras), [
+      "aphrodite",
+      "anubis",
+      "hermes",
+    ]);
+    expect(parsed?.debate).toEqual([
+      { round: 2, from: "aphrodite", to: "anubis", text: "Valid line" },
+    ]);
+    expect(parsed?.agree).toEqual([{ point: "Shared", gods: ["aphrodite"] }]);
+
+    // Missing or wrong seat set is rejected.
+    expect(
+      parseOlympusResultJson(JSON.stringify(VALID_RESULT), ["aphrodite", "anubis", "pluto"]),
+    ).toBeNull();
+
+    // done: true without answer is rejected.
+    expect(
+      parseOlympusResultJson(JSON.stringify({ ...VALID_RESULT, done: true, answer: undefined }), [
+        "aphrodite",
+        "anubis",
+        "hermes",
+      ]),
+    ).toBeNull();
   });
 });
 
@@ -149,6 +201,10 @@ describe("hidden names", () => {
     expect(masked).toContain("Seat A");
     expect(masked).toContain("Seat B");
     expect(masked).toContain("Seat C");
+
+    const pathMasked = maskOlympusText("cabins/anubis_notes.md", VALID_RESULT.seats, true);
+    expect(pathMasked).not.toMatch(/anubis/i);
+    expect(pathMasked).toContain("Seat B");
   });
 
   it("formats real durations and tokens without inventing missing values", () => {

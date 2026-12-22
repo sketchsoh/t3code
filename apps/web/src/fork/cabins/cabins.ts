@@ -56,9 +56,16 @@ const isGodId = (value: string): value is GodId => GOD_IDS.some((id) => id === v
 const CABIN = "cabin-";
 const CHAT = "god-";
 const RACE = "race-cabin_";
+const OLYMPUS = "olympus-";
+const OLYMPUS_CABIN = "olympus-cabin_";
 
 export const cabinGroup = (god: GodId): ThreadGroup => ({ id: CABIN + god, name: GODS[god].name });
 export const godChatGroup = (god: GodId): ThreadGroup => ({ id: CHAT + god, name: GODS[god].name });
+
+/** True for `olympus-*` meeting groups (including cabin-claimed meetings). */
+export function isOlympusGroup(groupId: string | null | undefined): boolean {
+  return typeof groupId === "string" && groupId.startsWith(OLYMPUS);
+}
 
 /** The god whose own chat this group marks, or null. Chats never appear as cabin rows. */
 export function godOfChat(groupId: string | null | undefined): GodId | null {
@@ -113,12 +120,16 @@ export function godOfThread(groupId: string | null | undefined): GodId {
     const id = groupId.slice(RACE.length).split("-")[0] ?? "";
     if (isGodId(id)) return id;
   }
+  if (groupId?.startsWith(OLYMPUS_CABIN)) {
+    const id = groupId.slice(OLYMPUS_CABIN.length).split("-")[0] ?? "";
+    if (isGodId(id)) return id;
+  }
   return "hermes";
 }
 
 /**
- * The group a claimed thread moves to. A race keeps its own group so its runs stay together, and
- * carries the owner in the id. Null leaves the cabin, which hands a plain thread back to Hermes.
+ * The group a claimed thread moves to. Races and Olympus meetings keep their own group so their
+ * threads stay grouped/listed, and carry the owner in the id. Null leaves the cabin for Hermes.
  */
 export function claimGroup(
   current: ThreadGroup | null | undefined,
@@ -128,9 +139,20 @@ export function claimGroup(
     const run = current.id.startsWith(RACE)
       ? current.id.slice(RACE.length).split("-").slice(1).join("-")
       : current.id.slice("race-".length);
+    const prefix = god === "hermes" ? "race-" : `${RACE}${god}-`;
     return {
       ...current,
-      id: (god === "hermes" ? `race-${run}` : `${RACE}${god}-${run}`).slice(0, 64),
+      id: `${prefix}${run.slice(0, 64 - prefix.length)}`,
+    };
+  }
+  if (current?.id.startsWith(OLYMPUS)) {
+    const meeting = current.id.startsWith(OLYMPUS_CABIN)
+      ? current.id.slice(OLYMPUS_CABIN.length).split("-").slice(1).join("-")
+      : current.id.slice(OLYMPUS.length);
+    const prefix = god === "hermes" ? OLYMPUS : `${OLYMPUS_CABIN}${god}-`;
+    return {
+      ...current,
+      id: `${prefix}${meeting.slice(0, 64 - prefix.length)}`,
     };
   }
   return god === "hermes" ? null : cabinGroup(god);

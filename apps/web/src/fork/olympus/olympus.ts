@@ -6,21 +6,20 @@ import { randomUUID } from "../../lib/utils";
 import {
   GOD_IDS,
   GODS,
+  isOlympusGroup,
   OLYMPUS_BRIEF_CLOSING,
   OLYMPUS_BRIEF_OPENING,
   withBrief,
   type GodId,
 } from "../cabins/cabins";
 
+export { isOlympusGroup };
+
 export const OLYMPUS_GROUP_PREFIX = "olympus-";
 export const OLYMPUS_GROUP_NAME = "Olympus";
 export const OLYMPUS_DEFAULT_SEATS: readonly GodId[] = ["aphrodite", "anubis", "hermes"];
 export const OLYMPUS_MIN_SEATS = 2;
 export const OLYMPUS_MAX_SEATS = 5;
-
-export function isOlympusGroup(groupId: string | null | undefined): boolean {
-  return typeof groupId === "string" && groupId.startsWith(OLYMPUS_GROUP_PREFIX);
-}
 
 export function createOlympusGroup(id: string = randomUUID()): ThreadGroup {
   return {
@@ -92,6 +91,7 @@ export const OlympusResultSchema = Schema.Struct({
 export type OlympusResult = typeof OlympusResultSchema.Type;
 
 const decodeOlympusResult = Schema.decodeUnknownOption(OlympusResultSchema);
+const isGodId = (value: string): value is GodId => GOD_IDS.some((id) => id === value);
 
 interface ModelSelectionParts {
   readonly instanceId: string;
@@ -170,7 +170,7 @@ export function parseOlympusSeatsFromPrompt(text: string): readonly GodId[] | nu
   const ids = match[1]
     .split(",")
     .map((part) => part.trim())
-    .filter((part): part is GodId => GOD_IDS.some((id) => id === part));
+    .filter(isGodId);
   return ids.length > 0 ? ids : null;
 }
 
@@ -180,9 +180,15 @@ export function hasOlympusFence(text: string): boolean {
   return text.includes("```olympus");
 }
 
+export type ExpectedOlympusSeats = readonly GodId[] | number;
+
+function expectedKeyOf(expected: ExpectedOlympusSeats): string {
+  return typeof expected === "number" ? `min:${expected}` : `exact:${expected.join(",")}`;
+}
+
 export function parseOlympusResultJson(
   rawJson: string,
-  expectedMinSeats = OLYMPUS_MIN_SEATS,
+  expected: ExpectedOlympusSeats = OLYMPUS_MIN_SEATS,
 ): OlympusResult | null {
   let parsed: unknown;
   try {
@@ -193,13 +199,44 @@ export function parseOlympusResultJson(
   const decoded = decodeOlympusResult(parsed);
   if (decoded._tag === "None") return null;
   const value = decoded.value;
-  if (value.seats.length < expectedMinSeats) return null;
+
+  if (value.done && (!value.answer || !value.answer.title.trim() || !value.answer.detail.trim())) {
+    return null;
+  }
+
   const seen = new Set<GodId>();
   for (const seat of value.seats) {
     if (seen.has(seat.god)) return null;
     seen.add(seat.god);
   }
-  return value;
+
+  if (typeof expected === "number") {
+    if (value.seats.length < expected) return null;
+  } else {
+    const expectedSet = new Set<GodId>(expected);
+    if (seen.size !== expectedSet.size) return null;
+    for (const god of expectedSet) {
+      if (!seen.has(god)) return null;
+    }
+  }
+
+  const debate = value.debate.filter((line) => {
+    if (!seen.has(line.from)) return false;
+    if (line.to !== undefined) {
+      const normalizedTo = line.to.trim().toLowerCase();
+      if (isGodId(normalizedTo) && !seen.has(normalizedTo)) return false;
+    }
+    return true;
+  });
+
+  const agree = value.agree
+    .map((entry) => ({
+      point: entry.point,
+      gods: entry.gods.filter((god) => seen.has(god)),
+    }))
+    .filter((entry) => entry.gods.length > 0);
+
+  return { ...value, debate, agree };
 }
 
 export function extractOlympusBlocksFromText(text: string): readonly string[] {
@@ -213,12 +250,12 @@ export function extractOlympusBlocksFromText(text: string): readonly string[] {
 
 export function parseLatestOlympusBlockFromText(
   text: string,
-  expectedMinSeats = OLYMPUS_MIN_SEATS,
+  expected: ExpectedOlympusSeats = OLYMPUS_MIN_SEATS,
 ): { readonly valid: OlympusResult | null; readonly sawBlock: boolean } {
   const blocks = extractOlympusBlocksFromText(text);
   const sawBlock = hasOlympusFence(text);
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
-    const valid = parseOlympusResultJson(blocks[i]!, expectedMinSeats);
+    const valid = parseOlympusResultJson(blocks[i]!, expected);
     if (valid !== null) return { valid, sawBlock: true };
   }
   return { valid: null, sawBlock };
@@ -228,59 +265,132 @@ export interface OlympusAssistantMessageLike {
   readonly id: string;
   readonly role: string;
   readonly text: string;
+  readonly runId?: string | null;
 }
 
 export interface ExtractedOlympusState {
   readonly result: OlympusResult | null;
+  readonly resultRunId: string | null;
   readonly hasAnyBlock: boolean;
   readonly latestBlockInvalid: boolean;
+  readonly latestFinishedRunHasValidBlock: boolean;
+}
+
+interface ParsedBlockCacheEntry {
+  readonly raw: string;
+  readonly valid: OlympusResult | null;
+}
+
+interface MessageBlockCacheEntry {
+  readonly expectedKey: string;
+  readonly closedCount: number;
+  readonly closedEnd: number;
+  readonly blocks: ParsedBlockCacheEntry[];
+}
+
+export interface OlympusParserCache {
+  meetingKey: string | null;
+  readonly byMessageId: Map<string, MessageBlockCacheEntry>;
+  readonly reset: (meetingKey: string | null) => void;
+}
+
+export function createOlympusParserCache(): OlympusParserCache {
+  const byMessageId = new Map<string, MessageBlockCacheEntry>();
+  const cache: OlympusParserCache = {
+    meetingKey: null,
+    byMessageId,
+    reset(nextKey) {
+      if (cache.meetingKey === nextKey) return;
+      cache.meetingKey = nextKey;
+      byMessageId.clear();
+    },
+  };
+  return cache;
+}
+
+function parseMessageClosedBlocks(
+  messageId: string,
+  text: string,
+  expected: ExpectedOlympusSeats,
+  expectedKey: string,
+  cache?: OlympusParserCache,
+): { readonly valid: OlympusResult | null; readonly sawBlock: boolean } {
+  const sawBlock = hasOlympusFence(text);
+  if (!sawBlock) return { valid: null, sawBlock: false };
+
+  const blocks = extractOlympusBlocksFromText(text);
+  const existing = cache?.byMessageId.get(messageId);
+  const canReuse = existing !== undefined && existing.expectedKey === expectedKey;
+  const cachedBlocks: ParsedBlockCacheEntry[] = canReuse ? existing.blocks : [];
+
+  let latestValid: OlympusResult | null = null;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const raw = blocks[i]!;
+    const prev = cachedBlocks[i];
+    if (prev && prev.raw === raw) {
+      if (prev.valid !== null) latestValid = prev.valid;
+      continue;
+    }
+    const valid = parseOlympusResultJson(raw, expected);
+    cachedBlocks[i] = { raw, valid };
+    if (valid !== null) latestValid = valid;
+  }
+  if (cachedBlocks.length > blocks.length) {
+    cachedBlocks.length = blocks.length;
+  }
+
+  cache?.byMessageId.set(messageId, {
+    expectedKey,
+    closedCount: blocks.length,
+    closedEnd: text.length,
+    blocks: cachedBlocks,
+  });
+
+  return { valid: latestValid, sawBlock: true };
 }
 
 export function extractLatestOlympusResult(
   messages: readonly OlympusAssistantMessageLike[],
-  expectedMinSeats = OLYMPUS_MIN_SEATS,
-  cache?: Map<
-    string,
-    {
-      readonly text: string;
-      readonly minSeats: number;
-      readonly valid: OlympusResult | null;
-      readonly sawBlock: boolean;
-    }
-  >,
+  expected: ExpectedOlympusSeats = OLYMPUS_MIN_SEATS,
+  cache?: OlympusParserCache,
+  latestFinishedRunId?: string | null,
 ): ExtractedOlympusState {
+  const expectedKey = expectedKeyOf(expected);
   let latestValid: OlympusResult | null = null;
+  let resultRunId: string | null = null;
   let hasAnyBlock = false;
   let latestBlockInvalid = false;
+  let latestFinishedRunHasValidBlock = false;
 
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     if (!hasOlympusFence(message.text)) continue;
     hasAnyBlock = true;
 
-    let parsed: { readonly valid: OlympusResult | null; readonly sawBlock: boolean };
-    const cached = cache?.get(message.id);
-    if (cached && cached.text === message.text && cached.minSeats === expectedMinSeats) {
-      parsed = cached;
-    } else {
-      parsed = parseLatestOlympusBlockFromText(message.text, expectedMinSeats);
-      cache?.set(message.id, {
-        text: message.text,
-        minSeats: expectedMinSeats,
-        valid: parsed.valid,
-        sawBlock: parsed.sawBlock,
-      });
-    }
-
+    const parsed = parseMessageClosedBlocks(message.id, message.text, expected, expectedKey, cache);
     if (parsed.valid !== null) {
       latestValid = parsed.valid;
+      resultRunId = message.runId ?? null;
       latestBlockInvalid = false;
+      if (
+        latestFinishedRunId !== undefined &&
+        latestFinishedRunId !== null &&
+        message.runId === latestFinishedRunId
+      ) {
+        latestFinishedRunHasValidBlock = true;
+      }
     } else if (parsed.sawBlock) {
       latestBlockInvalid = true;
     }
   }
 
-  return { result: latestValid, hasAnyBlock, latestBlockInvalid };
+  return {
+    result: latestValid,
+    resultRunId,
+    hasAnyBlock,
+    latestBlockInvalid,
+    latestFinishedRunHasValidBlock,
+  };
 }
 
 const SEAT_LETTERS = "ABCDEFGHIJ";
@@ -295,18 +405,18 @@ export function seatDisplayName(god: GodId, index: number, hidden: boolean): str
 
 const MODEL_NAME_PATTERNS: readonly RegExp[] = [
   /claude-opus-5-6/gi,
-  /\bopus\s*5\.6\b/gi,
-  /\bclaude\s+opus\b/gi,
+  /(?<![a-zA-Z0-9])opus\s*5\.6(?![a-zA-Z0-9])/gi,
+  /(?<![a-zA-Z0-9])claude\s+opus(?![a-zA-Z0-9])/gi,
   /gpt-6\.3-astra/gi,
-  /\bgpt-6\.3\b/gi,
-  /\bastra\b/gi,
+  /(?<![a-zA-Z0-9])gpt-6\.3(?![a-zA-Z0-9])/gi,
+  /(?<![a-zA-Z0-9])astra(?![a-zA-Z0-9])/gi,
   /gemini-helium/gi,
-  /\bgemini\s+helium\b/gi,
+  /(?<![a-zA-Z0-9])gemini\s+helium(?![a-zA-Z0-9])/gi,
   /gemini-4-neon/gi,
-  /\bgemini\s+4\s+neon\b/gi,
+  /(?<![a-zA-Z0-9])gemini\s+4\s+neon(?![a-zA-Z0-9])/gi,
   /opencode-go\/deepseek-v4\.1-flash/gi,
   /deepseek-v4\.1-flash/gi,
-  /\bdeepseek\b/gi,
+  /(?<![a-zA-Z0-9])deepseek(?![a-zA-Z0-9])/gi,
 ];
 
 export function maskOlympusText(
@@ -322,7 +432,7 @@ export function maskOlympusText(
   for (const god of GOD_IDS) {
     const index = seatIndexByGod.get(god);
     const replacement = index !== undefined ? `Seat ${seatLetter(index)}` : "another seat";
-    const nameRe = new RegExp(`\\b${GODS[god].name}\\b`, "gi");
+    const nameRe = new RegExp(`(?<![a-zA-Z0-9])${GODS[god].name}(?![a-zA-Z0-9])`, "gi");
     masked = masked.replace(nameRe, replacement);
   }
   for (const pattern of MODEL_NAME_PATTERNS) {
