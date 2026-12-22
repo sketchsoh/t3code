@@ -4,13 +4,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildLiveSnapshot,
+  canSettleReviewThread,
   createLiveEngineLifecycle,
+  formatTimelinePromptTitle,
   isSettledChild,
   liveAllowWithRequest,
   livePickRaceWithPorts,
   permissionScopeLabel,
   resolveFamilyActionKeys,
   resolveLiveModelSelection,
+  resolveRaceFollowUpRuns,
+  resolveRecordedWinner,
   validateUserInputAnswers,
   normalizeRaceGroupName,
   resolveLiveRaceLaunchPlan,
@@ -895,5 +899,81 @@ describe("live mission adapter", () => {
     expect(snapshot.families.map((family) => family.lead)).toEqual([
       missionThreadKey("Desktop", "work"),
     ]);
+  });
+
+  it("keeps recorded race winners across cabin moves and reads legacy full-id entries", () => {
+    const winnerKey = missionThreadKey("Desktop", "run-b");
+    const moved = new Map<string, string>([["race-r1", winnerKey]]);
+    expect(resolveRecordedWinner(moved, "race-cabin_anubis-r1")).toBe(winnerKey);
+    const legacy = new Map<string, string>([["race-cabin_aphrodite-r1", winnerKey]]);
+    expect(resolveRecordedWinner(legacy, "race-cabin_aphrodite-r1")).toBe(winnerKey);
+
+    const snapshot = buildLiveSnapshot({
+      ...input([
+        shell("Desktop", "run-a", {
+          group: { id: "race-cabin_anubis-r1", name: "Race" },
+          latestRun: { status: "completed" },
+        }),
+        shell("Desktop", "run-b", {
+          group: { id: "race-cabin_anubis-r1", name: "Race" },
+          latestRun: { status: "completed" },
+        }),
+      ]),
+      raceWinners: moved,
+    });
+    expect(snapshot.threads.get(winnerKey)?.won).toBe(true);
+  });
+
+  it("resolves explicit displayed run keys for Combine and Judge and rejects stale keys", () => {
+    const snapshot = buildLiveSnapshot(
+      input([
+        shell("Desktop", "run-a", { group: { id: "race-r1", name: "Race" } }),
+        shell("Desktop", "run-b", { group: { id: "race-r1", name: "Race" } }),
+        shell("Desktop", "run-c", { group: { id: "race-r1", name: "Race" } }),
+      ]),
+    );
+    const a = missionThreadKey("Desktop", "run-a");
+    const b = missionThreadKey("Desktop", "run-b");
+    const c = missionThreadKey("Desktop", "run-c");
+
+    const combine = resolveRaceFollowUpRuns({
+      threads: snapshot.threads,
+      raceId: "race-r1",
+      runKeys: [c, a],
+      combining: true,
+    });
+    expect(combine.ok).toBe(true);
+    if (combine.ok) expect(combine.selected.map((run) => run.key)).toEqual([c, a]);
+
+    const stale = resolveRaceFollowUpRuns({
+      threads: snapshot.threads,
+      raceId: "race-r1",
+      runKeys: [c, missionThreadKey("Desktop", "missing")],
+      combining: true,
+    });
+    expect(stale.ok).toBe(false);
+
+    const judge = resolveRaceFollowUpRuns({
+      threads: snapshot.threads,
+      raceId: "race-r1",
+      runKeys: [b, c, a],
+      combining: false,
+    });
+    expect(judge.ok).toBe(true);
+    if (judge.ok) expect(judge.selected.map((run) => run.key)).toEqual([b, c, a]);
+  });
+
+  it("guards Review Looks good to done non-browse threads", () => {
+    expect(canSettleReviewThread({ state: "done" }, false)).toEqual({ ok: true });
+    expect(canSettleReviewThread({ state: "done" }, true).ok).toBe(false);
+    expect(canSettleReviewThread({ state: "running" }, false).ok).toBe(false);
+    expect(canSettleReviewThread({ state: "pr" }, false).ok).toBe(false);
+    expect(canSettleReviewThread({ state: "race" }, false).ok).toBe(false);
+  });
+
+  it("strips cabin briefs before slicing timeline prompt titles", () => {
+    const prompt =
+      "[Cabin: Aphrodite. Read ~/.config/dern-code/cabins/aphrodite.md and follow its rules in this thread.]\n\nFix the header alignment";
+    expect(formatTimelinePromptTitle(prompt)).toBe("Fix the header alignment");
   });
 });

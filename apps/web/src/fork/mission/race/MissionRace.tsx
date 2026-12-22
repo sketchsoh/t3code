@@ -670,6 +670,7 @@ export function MissionRace() {
               raceId: activeRaceId ?? "",
               harnessId: harness.id,
               model: models[0]?.slug ?? "",
+              runKeys: runs.map((run) => run.key),
             }),
           );
           if (fixture && result?.ok) setRaceState({ judge: result.message });
@@ -694,7 +695,7 @@ export function MissionRace() {
         leftRun && rightRun
           ? `${runLabel(leftRun, leftIndex, mist, harnesses)} and ${runLabel(rightRun, rightIndex, mist, harnesses)}`
           : "Choose two runs",
-      disabled: busy || !combiner || leftRun === rightRun,
+      disabled: busy || !combiner || !leftRun || !rightRun || leftRun.key === rightRun.key,
       description: !combiner
         ? "No harness available"
         : fixture
@@ -703,12 +704,13 @@ export function MissionRace() {
             ? "Both originals are kept. Uses a harness quota."
             : `Both originals are kept. Uses ${combiner.label} quota.`,
       onSelect: () => {
-        if (combiner)
+        if (combiner && leftRun && rightRun && leftRun.key !== rightRun.key)
           void perform(
             actions.combineRace({
               raceId: activeRaceId ?? "",
               harnessId: combiner.id,
               model: harnessModels(combiner)[0]?.slug ?? "",
+              runKeys: [leftRun.key, rightRun.key],
               instructions: `Combine the two runs for ${displayTitle} in this separate worktree.`,
             }),
           );
@@ -1319,9 +1321,11 @@ export function MissionRace() {
                       variant="secondary"
                       disabled={busy || !open || run.state === "running"}
                       onClick={() => {
-                        if (activeRaceId !== null) setRaceMist(activeRaceId, false);
-                        else setRaceState({ blind: false });
-                        void perform(actions.pickRace(run.key));
+                        void perform(actions.pickRace(run.key)).then((result) => {
+                          if (!result?.ok) return;
+                          if (activeRaceId !== null) setRaceMist(activeRaceId, false);
+                          else setRaceState({ blind: false });
+                        });
                       }}
                     >
                       Pick

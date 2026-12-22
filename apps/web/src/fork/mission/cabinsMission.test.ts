@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { machineLabelWithPlace, placeOfMachine } from "./places";
-import { isMistActive, maskMistText, orderRaceRuns, raceRunName } from "./mist";
+import { canonicalRaceId, isMistActive, maskMistText, orderRaceRuns, raceRunName } from "./mist";
+import { parseCabinRuleLines } from "./overview/CabinRulesButton";
 import type { MissionThread } from "./model";
 
 function makeRun(id: string, overrides: Partial<MissionThread> = {}): MissionThread {
@@ -89,5 +90,29 @@ describe("mist", () => {
     expect(isMistActive("race-1", [makeRun("a"), makeRun("b")], {})).toBe(true);
     expect(isMistActive("race-1", [makeRun("a", { won: true }), makeRun("b")], {})).toBe(false);
     expect(isMistActive("race-1", [makeRun("a"), makeRun("b")], { "race-1": false })).toBe(false);
+  });
+
+  it("keeps run order and Mist override stable when a race moves cabins", () => {
+    expect(canonicalRaceId("race-cabin_aphrodite-abc-123")).toBe("race-abc-123");
+    expect(canonicalRaceId("race-cabin_anubis-abc-123")).toBe("race-abc-123");
+    expect(canonicalRaceId("race-abc-123")).toBe("race-abc-123");
+    const runs = [makeRun("alpha"), makeRun("beta"), makeRun("gamma")];
+    const before = orderRaceRuns(runs, "race-cabin_aphrodite-abc").map((run) => run.key);
+    const after = orderRaceRuns(runs, "race-cabin_anubis-abc").map((run) => run.key);
+    const unowned = orderRaceRuns(runs, "race-abc").map((run) => run.key);
+    expect(before).toEqual(after);
+    expect(after).toEqual(unowned);
+    expect(isMistActive("race-cabin_anubis-abc", runs, { "race-abc": false })).toBe(false);
+    expect(isMistActive("race-cabin_anubis-abc", runs, { "race-cabin_anubis-abc": false })).toBe(
+      false,
+    );
+  });
+});
+
+describe("parseCabinRuleLines", () => {
+  it("extracts rule text without headings or blank lines", () => {
+    expect(
+      parseCabinRuleLines("# Aphrodite\n\n- Animate every state\n1. Use live components\n"),
+    ).toEqual(["Animate every state", "Use live components"]);
   });
 });
