@@ -333,10 +333,7 @@ export const ChatHeader = memo(function ChatHeader({
     const god = GODS[godChatId];
     return (
       <div
-        className={cn(
-          "flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-3",
-          rightPanelOpen && "pr-10",
-        )}
+        className={cn("flex min-w-0 flex-1 items-center gap-2 sm:gap-3", rightPanelOpen && "pr-10")}
         data-chat-header-title={rightPanelOpen ? undefined : ""}
         onContextMenu={handleHeaderContextMenu}
       >
@@ -347,7 +344,7 @@ export const ChatHeader = memo(function ChatHeader({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-          <CabinRulesButton god={godChatId} onTalk={() => undefined} />
+          <CabinRulesButton god={godChatId} />
           <Button type="button" variant="ghost" size="sm" onClick={() => newCabinThread(godChatId)}>
             <PlusIcon className="size-4" />
             <T>New thread</T>

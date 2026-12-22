@@ -77,6 +77,7 @@ import {
   providerDisplayName,
 } from "../../fork/cabins/cabins";
 import { GodFace } from "../../fork/cabins/GodFace";
+import { GodGreeting } from "../../fork/cabins/GodHelloView";
 import "../../fork/cabins/cabins.css";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
@@ -249,6 +250,9 @@ export function DraftHeroHeadline({
       />
     );
   }
+
+  const chatGod = godOfChat(groupId);
+  if (chatGod !== null) return <GodGreeting god={chatGod} draftId={draftId ?? null} />;
 
   if (cabinGod !== null) {
     const god = GODS[cabinGod];

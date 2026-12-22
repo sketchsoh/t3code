@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 
+import { Button } from "../../../components/ui/button";
 import { appAtomRegistry } from "../../../rpc/atomRegistry";
 import { environmentProjects, projectEnvironment } from "../../../state/projects";
 import { GODS, type GodId } from "../../cabins/cabins";
@@ -60,12 +61,24 @@ async function readCabinRules(god: GodId): Promise<RulesState> {
   return lines.length === 0 ? { status: "empty" } : { status: "ready", lines };
 }
 
+function RulesTrigger({
+  inHeader,
+  ...props
+}: ComponentProps<"button"> & { readonly inHeader: boolean }) {
+  return inHeader ? (
+    <Button type="button" variant="ghost" size="sm" {...props} />
+  ) : (
+    <button type="button" className="mission-cabin-action" {...props} />
+  );
+}
+
 export function CabinRulesButton({
   god,
   onTalk,
 }: {
   readonly god: GodId;
-  readonly onTalk: () => void;
+  /** Leave out on the god's own page, where the popup needs no way there. */
+  readonly onTalk?: (() => void) | undefined;
 }) {
   const mode = useMissionMode();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -107,30 +120,31 @@ export function CabinRulesButton({
       });
     }
   }
-  items.push(
-    { key: "sep", separator: true },
-    {
-      key: "talk",
-      label: `Talk to ${name}`,
-      icon: "message-square",
-      onSelect: () => {
-        setOpen(false);
-        onTalk();
+  if (onTalk !== undefined) {
+    items.push(
+      { key: "sep", separator: true },
+      {
+        key: "talk",
+        label: `Talk to ${name}`,
+        icon: "message-square",
+        onSelect: () => {
+          setOpen(false);
+          onTalk();
+        },
       },
-    },
-  );
+    );
+  }
 
   return (
     <>
-      <button
-        type="button"
-        className="mission-cabin-action"
+      <RulesTrigger
+        inHeader={onTalk === undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={(event) => toggle(event.currentTarget)}
       >
         Rules
-      </button>
+      </RulesTrigger>
       <MissionMenu
         open={open}
         anchor={anchor}

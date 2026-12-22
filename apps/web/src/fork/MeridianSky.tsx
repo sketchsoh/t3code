@@ -120,7 +120,10 @@ export function MeridianSky() {
   const Icon = icons[weather];
   return (
     <div className="relative flex min-h-0 shrink-0 basis-[max(0px,calc(50%-5rem))] flex-col items-center justify-center pb-10 [@media(max-height:38rem)]:pb-5 [@media(max-height:36rem)]:basis-24">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-(--chat-header-height) -bottom-3">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-(--chat-header-height) -bottom-3"
+      >
         <MeridianLandscape period={period} weather={weather} />
       </div>
       <div className="relative flex select-none flex-col items-center gap-1 text-white">

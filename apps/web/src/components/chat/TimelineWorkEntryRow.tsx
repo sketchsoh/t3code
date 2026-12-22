@@ -741,10 +741,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
 
   if (item?.type === "todo_list") {
     return (
-      <div
-        data-work-entry-id={workEntry.id}
-        data-v2-item-type={workEntry.projectedItem?.item.type}
-      >
+      <div data-work-entry-id={workEntry.id} data-v2-item-type={workEntry.projectedItem?.item.type}>
         <ForkTodoListCard steps={item.steps} explanation={item.explanation} />
       </div>
     );
@@ -753,10 +750,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const webSearchData = extractWebSearchData(item);
   if (webSearchData !== null) {
     return (
-      <div
-        data-work-entry-id={workEntry.id}
-        data-v2-item-type={workEntry.projectedItem?.item.type}
-      >
+      <div data-work-entry-id={workEntry.id} data-v2-item-type={workEntry.projectedItem?.item.type}>
         <ForkWebSearch data={webSearchData} threadRef={threadRef} />
       </div>
     );
