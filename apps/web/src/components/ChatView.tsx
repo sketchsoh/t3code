@@ -5089,7 +5089,7 @@ export default function ChatView(props: ChatViewProps) {
                   </div>
                 </div>
               </div>
-              {showLaunchpad && composerBannerItems.length === 0 ? (
+              {showLaunchpad && godChatId === null && composerBannerItems.length === 0 ? (
                 <ForkNewThreadLaunchpad
                   hasChanges={gitStatusQuery.data?.hasWorkingTreeChanges === true}
                   runtimeMode={runtimeMode}
