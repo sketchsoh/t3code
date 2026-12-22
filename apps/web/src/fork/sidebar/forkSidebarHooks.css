@@ -34,11 +34,15 @@
 
 [data-fork-sidebar-hook]::after {
   inset-block-end: 50%;
-  inline-size: calc(var(--spacing) * 3);
+  inline-size: 17px;
   block-size: var(--fork-hook-curve);
   border-inline-start: 1px solid var(--fork-child-rail, var(--contrast-sidebar-border));
   border-block-end: 1px solid var(--fork-child-rail, var(--contrast-sidebar-border));
   border-end-start-radius: var(--fork-hook-curve);
+}
+
+[data-fork-child-tree] > [data-fork-sidebar-hook]::after {
+  inline-size: calc(var(--spacing) * 3);
 }
 
 [data-fork-sidebar-hook]:last-child::before {
@@ -126,7 +130,10 @@
 
 [data-cabin-member] {
   position: relative;
-  --cabin-rail: color-mix(in srgb, var(--cabin-color) 65%, transparent);
+  --cabin-rail: color-mix(in srgb, var(--cabin-color) 65%, var(--sidebar));
+  /* Middle of the row's project icon, and the run from the rail to just short of it. */
+  --cabin-hook-y: calc(var(--spacing) * 3 + var(--sidebar-content-inset));
+  --cabin-hook-run: calc(7px + var(--sidebar-row-content-inset));
   padding-inline-start: 28px;
 }
 
@@ -144,11 +151,22 @@
 }
 
 [data-cabin-member]::after {
-  inset-block: -1px 50%;
-  inline-size: 9px;
+  inset-block-start: -1px;
+  block-size: calc(var(--cabin-hook-y) + 1.75px);
+  inline-size: calc(7px + var(--cabin-hook-run));
   border-inline-start: 1.5px solid var(--cabin-rail);
   border-block-end: 1.5px solid var(--cabin-rail);
   border-end-start-radius: 8px;
+}
+
+[data-cabin-group-id][data-cabin-member] {
+  --cabin-hook-y: calc(var(--spacing) * 3 + 10px);
+  --cabin-hook-run: var(--sidebar-row-content-inset);
+}
+
+[data-cabin-nested="true"] > [data-group-rail] {
+  inset-inline-start: calc(37.5px + var(--sidebar-row-content-inset));
+  inline-size: 18px;
 }
 
 [data-cabin-member][data-cabin-last="true"]::before {
