@@ -13,6 +13,7 @@ import {
 
 import { useMissionTestResult } from "../testResults";
 import { agoLabel, pluralize, resetAtLabel, type MissionThread } from "../model";
+import { isMistActive, maskMistText, orderRaceRuns, raceRunLetter, raceRunName } from "../mist";
 import { missionSwap } from "../zoom";
 import {
   useMissionActions,
@@ -179,7 +180,7 @@ function runLabel(
   blind: boolean,
   harnesses: readonly MissionHarness[],
 ): string {
-  if (blind) return `Run ${"ABCDEFGH"[index] ?? index + 1}`;
+  if (blind) return raceRunName(index);
   const harness = harnessForThread(harnesses, run);
   return harness?.label ?? run.driverKind ?? run.providerInstanceId;
 }
@@ -433,6 +434,7 @@ export function MissionRace() {
   const race = useMissionStore((state) => state.race);
   const openRace = useMissionStore((state) => state.openRace);
   const setRaceState = useMissionStore((state) => state.setRaceState);
+  const setRaceMist = useMissionStore((state) => state.setRaceMist);
   const fixture = useMissionMode() === "fixture";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -450,9 +452,11 @@ export function MissionRace() {
     families.find((family) => family.kind === "race" && family.raceId === race.raceId) ??
     families.find((family) => family.kind === "race");
   const activeRaceId = race.raceId ?? raceFamily?.raceId ?? null;
-  const runs = [...threads.values()].filter(
+  const rawRuns = [...threads.values()].filter(
     (thread) => activeRaceId !== null && thread.raceId === activeRaceId,
   );
+  const runs = orderRaceRuns(rawRuns, activeRaceId);
+  const mist = isMistActive(activeRaceId, runs, race.blindByRace);
   // Opened without a race, or after its threads were deleted, there is nothing to compare.
   const isSetup = race.mode === "setup" || (!fixture && threads.size > 0 && runs.length === 0);
   const projects = useMissionRaceProjects(race.projectId, isSetup);
@@ -508,6 +512,7 @@ export function MissionRace() {
   const activeFamily =
     raceFamily ?? families.find((family) => runs.some((run) => family.members.includes(run.key)));
   const title = activeFamily?.title ?? runs[0]?.prompt ?? "New race";
+  const displayTitle = mist ? maskMistText(title, runs, harnesses) : title;
   const someRunning = runs.some((run) => run.state === "running");
   const unsettledWinner =
     !fixture && runs.some((run) => !run.won && run.state !== "settled")
@@ -687,14 +692,16 @@ export function MissionRace() {
       icon: "layers",
       label:
         leftRun && rightRun
-          ? `${runLabel(leftRun, leftIndex, race.blind, harnesses)} and ${runLabel(rightRun, rightIndex, race.blind, harnesses)}`
+          ? `${runLabel(leftRun, leftIndex, mist, harnesses)} and ${runLabel(rightRun, rightIndex, mist, harnesses)}`
           : "Choose two runs",
       disabled: busy || !combiner || leftRun === rightRun,
       description: !combiner
         ? "No harness available"
         : fixture
           ? "Both originals are kept"
-          : `Both originals are kept. Uses ${combiner.label} quota.`,
+          : mist
+            ? "Both originals are kept. Uses a harness quota."
+            : `Both originals are kept. Uses ${combiner.label} quota.`,
       onSelect: () => {
         if (combiner)
           void perform(
@@ -702,7 +709,7 @@ export function MissionRace() {
               raceId: activeRaceId ?? "",
               harnessId: combiner.id,
               model: harnessModels(combiner)[0]?.slug ?? "",
-              instructions: `Combine the two runs for ${title} in this separate worktree.`,
+              instructions: `Combine the two runs for ${displayTitle} in this separate worktree.`,
             }),
           );
       },
@@ -1043,7 +1050,7 @@ export function MissionRace() {
         <nav aria-label="Breadcrumb">
           <span>Race Arena</span>
           <i>/</i>
-          <h2>{title}</h2>
+          <h2>{displayTitle}</h2>
         </nav>
       </header>
       <div className="mission-arena-toolbar">
@@ -1063,12 +1070,15 @@ export function MissionRace() {
         />
         <GhostButton
           icon="eye"
-          aria-pressed={race.blind}
+          aria-pressed={mist}
           onClick={() =>
-            missionSwap(() => setRaceState({ blind: !race.blind }), ".mission-arena-stage")
+            missionSwap(() => {
+              if (activeRaceId !== null) setRaceMist(activeRaceId, !mist);
+              else setRaceState({ blind: !mist });
+            }, ".mission-arena-stage")
           }
         >
-          {race.blind ? "Show names" : "Hide names"}
+          {mist ? "Lift the Mist" : "Bring back the Mist"}
         </GhostButton>
         {unsettledWinner ? (
           <GhostButton
@@ -1134,8 +1144,8 @@ export function MissionRace() {
               <RaceWipeComparison
                 leftRunKey={leftRun.key}
                 rightRunKey={rightRun.key}
-                leftLabel={runLabel(leftRun, leftIndex, race.blind, harnesses)}
-                rightLabel={runLabel(rightRun, rightIndex, race.blind, harnesses)}
+                leftLabel={runLabel(leftRun, leftIndex, mist, harnesses)}
+                rightLabel={runLabel(rightRun, rightIndex, mist, harnesses)}
               />
             ) : (
               <p className="mission-muted">No runs to compare yet.</p>
@@ -1229,13 +1239,13 @@ export function MissionRace() {
                 className={`mission-race-row ${run.won ? "mission-race-won" : ""}`}
               >
                 <span>
-                  {race.blind ? (
-                    <span className="mission-race-letter">{"ABCDEFGH"[index] ?? index + 1}</span>
+                  {mist ? (
+                    <span className="mission-race-letter">{raceRunLetter(index)}</span>
                   ) : harness !== undefined ? (
                     <ProviderMark driverKind={harness.driverKind} label={harness.label} size={18} />
                   ) : null}
-                  <b>{runLabel(run, index, race.blind, harnesses)}</b>
-                  {!race.blind ? <i>{run.model ?? ""}</i> : null}
+                  <b>{runLabel(run, index, mist, harnesses)}</b>
+                  {!mist ? <i>{run.model ?? ""}</i> : null}
                 </span>
                 <RaceChecks runKey={run.key} summary />
                 {run.state === "running" && !run.won ? (
@@ -1248,14 +1258,16 @@ export function MissionRace() {
                     <b className="mission-del">-{deletions}</b>
                   </span>
                 )}
-                <span>
-                  {run.workedFor ??
-                    (fixture || run.state === "running"
-                      ? agoLabel(run.since, now)
-                      : "Not reported")}
+                <span className={mist ? "mission-muted" : undefined}>
+                  {mist
+                    ? "Hidden"
+                    : (run.workedFor ??
+                      (fixture || run.state === "running"
+                        ? agoLabel(run.since, now)
+                        : "Not reported"))}
                 </span>
-                <span className={run.tokens === null ? "mission-muted" : undefined}>
-                  {run.tokens ?? "Not reported"}
+                <span className={mist || run.tokens === null ? "mission-muted" : undefined}>
+                  {mist ? "Hidden" : (run.tokens ?? "Not reported")}
                 </span>
                 <span>
                   <button
@@ -1263,7 +1275,7 @@ export function MissionRace() {
                     role="radio"
                     className="mission-race-radio"
                     aria-checked={leftRun?.key === run.key}
-                    aria-label={`Show run ${index + 1} on the left`}
+                    aria-label={`Show ${runLabel(run, index, mist, harnesses)} on the left`}
                     onClick={() =>
                       missionSwap(
                         () =>
@@ -1284,7 +1296,7 @@ export function MissionRace() {
                     role="radio"
                     className="mission-race-radio"
                     aria-checked={rightRun?.key === run.key}
-                    aria-label={`Show run ${index + 1} on the right`}
+                    aria-label={`Show ${runLabel(run, index, mist, harnesses)} on the right`}
                     onClick={() =>
                       missionSwap(
                         () =>
@@ -1306,7 +1318,11 @@ export function MissionRace() {
                     <MissionButton
                       variant="secondary"
                       disabled={busy || !open || run.state === "running"}
-                      onClick={() => void perform(actions.pickRace(run.key))}
+                      onClick={() => {
+                        if (activeRaceId !== null) setRaceMist(activeRaceId, false);
+                        else setRaceState({ blind: false });
+                        void perform(actions.pickRace(run.key));
+                      }}
                     >
                       Pick
                     </MissionButton>

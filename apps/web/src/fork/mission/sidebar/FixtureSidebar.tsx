@@ -23,7 +23,14 @@ import {
 import { T3Wordmark } from "../../../components/T3Wordmark";
 import { missionFixtureHref, type MissionFixtureSurface } from "../fixture";
 import { agoLabel, type MissionFamily } from "../model";
-import { useMissionActions, useMissionFamilies, useMissionThreads, useMissionNow } from "../source";
+import { isMistActive, maskMistText } from "../mist";
+import {
+  useMissionActions,
+  useMissionFamilies,
+  useMissionHarnesses,
+  useMissionThreads,
+  useMissionNow,
+} from "../source";
 import { useMissionStore } from "../stores";
 import { MissionIcon, ProviderMark } from "../ui";
 import { MissionSidebarButton } from "./MissionSidebarButton";
@@ -46,6 +53,8 @@ export function FixtureSidebar({
   const navigate = useNavigate();
   const threads = useMissionThreads();
   const families = useMissionFamilies();
+  const harnesses = useMissionHarnesses();
+  const blindByRace = useMissionStore((s) => s.race.blindByRace);
   const actions = useMissionActions();
   const now = useMissionNow();
   const raceId = useMissionStore((s) => s.race.raceId);
@@ -110,6 +119,9 @@ export function FixtureSidebar({
               const t = threads.get(f.lead);
               if (!t) return null;
               const race = f.kind === "race";
+              const raceRuns = race ? f.members.flatMap((key) => threads.get(key) ?? []) : [];
+              const mist = race && isMistActive(f.raceId, raceRuns, blindByRace);
+              const rowTitle = mist ? maskMistText(f.title, raceRuns, harnesses) : f.title;
               const open =
                 surface === "race"
                   ? race && raceId === f.raceId
@@ -135,7 +147,7 @@ export function FixtureSidebar({
                             </span>
                           )}
                         </span>
-                        <span className="truncate text-sm font-medium">{f.title}</span>
+                        <span className="truncate text-sm font-medium">{rowTitle}</span>
                         <span
                           className={`ms-auto shrink-0 text-xs tabular-nums ${status ? "font-medium mission-tone-" + f.statusTone : "text-muted-foreground"}`}
                         >
@@ -164,7 +176,13 @@ export function FixtureSidebar({
                           {f.members.length > 1 ? familyProgress(f, threads) : t.branch}
                         </span>
                         <span className="ms-auto flex">
-                          <ProviderMark driverKind={t.driverKind} label={t.driverKind} size={14} />
+                          {mist ? null : (
+                            <ProviderMark
+                              driverKind={t.driverKind}
+                              label={t.driverKind}
+                              size={14}
+                            />
+                          )}
                         </span>
                       </span>
                     </button>
