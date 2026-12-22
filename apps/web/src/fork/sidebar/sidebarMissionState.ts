@@ -2,6 +2,13 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { useSyncExternalStore } from "react";
 import { randomUUID } from "../../lib/utils";
+import {
+  canonicalRaceId,
+  isMistActive,
+  orderRaceRuns,
+  raceRunLetter,
+  raceRunName,
+} from "../mission/mist";
 import { isThreadWorking, resolveThreadAttention } from "./sidebarFork";
 
 export type SidebarGroupKind = "mission" | "race" | "bug" | "milestone";
@@ -119,4 +126,65 @@ export function getMissionFocusGroupId(): string | null {
 
 export function useMissionFocusGroupId(): string | null {
   return useSyncExternalStore(subscribeToMissionFocus, getMissionFocusGroupId, () => null);
+}
+
+const RACE_WINNERS_STORAGE_KEY = "t3code:mission-race-winners:v1";
+
+export function readRecordedRaceWinner(raceId: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(RACE_WINNERS_STORAGE_KEY);
+    if (!raw) return null;
+    const entries: unknown = JSON.parse(raw);
+    if (!Array.isArray(entries)) return null;
+    const map = new Map<string, string>(
+      entries.filter(
+        (entry): entry is [string, string] =>
+          Array.isArray(entry) && typeof entry[0] === "string" && typeof entry[1] === "string",
+      ),
+    );
+    return map.get(canonicalRaceId(raceId)) ?? map.get(raceId) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveSidebarRaceOrder<
+  T extends Pick<EnvironmentThreadShell, "environmentId" | "id">,
+>(members: readonly T[], raceId: string): readonly T[] {
+  const keyed = members.map((member) => ({
+    member,
+    key: `${member.environmentId}:${member.id}`,
+    raceId,
+  }));
+  return orderRaceRuns(keyed, raceId).map((item) => item.member);
+}
+
+export function isSidebarRaceMistActive(
+  raceId: string,
+  members: readonly Pick<EnvironmentThreadShell, "environmentId" | "id">[],
+  blindByRace: Readonly<Record<string, boolean>>,
+): boolean {
+  const winnerKey = readRecordedRaceWinner(raceId);
+  const runs = members.map((member) => ({
+    won: winnerKey !== null && `${member.environmentId}:${member.id}` === winnerKey,
+  }));
+  return isMistActive(raceId, runs, blindByRace);
+}
+
+export function formatSidebarRaceRun(index: number): {
+  readonly letter: string;
+  readonly name: string;
+} {
+  return { letter: raceRunLetter(index), name: raceRunName(index) };
+}
+
+export function isSidebarRaceFinishedUnpicked(
+  raceId: string,
+  members: readonly EnvironmentThreadShell[],
+): boolean {
+  if (readRecordedRaceWinner(raceId) !== null) return false;
+  if (members.length < 2) return false;
+  if (members.some((member) => isThreadWorking(member))) return false;
+  return members.some((member) => member.latestRun?.status === "completed");
 }

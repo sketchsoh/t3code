@@ -268,4 +268,62 @@ describe("cabins sidebar logic", () => {
     expect(outcome.title).toBe("Could not undo cabin move");
     expect(outcome.rollbackFailedCount).toBe(0);
   });
+
+  it("turns rejected update and rollback promises into failures and releases locks", async () => {
+    const race = { id: "race-reject", name: "Rejected race" };
+    const run1 = makeThread("r1", { group: race });
+    const run2 = makeThread("r2", { group: race });
+    const changes = buildCabinClaimChanges([run1, run2], "aphrodite");
+    const inFlight = new Set<string>();
+
+    const outcome = await runCabinClaim(
+      changes,
+      async (input) => {
+        if (input.threadId === "r2") throw new Error("network reject");
+        if (input.group?.id === "race-reject") throw new Error("rollback reject");
+        return { _tag: "Success" };
+      },
+      { inFlight },
+    );
+
+    expect(outcome.status).toBe("rolled-back");
+    if (outcome.status !== "rolled-back") return;
+    expect(outcome.failedCount).toBe(1);
+    expect(outcome.rollbackFailedCount).toBe(1);
+    expect(inFlight.size).toBe(0);
+  });
+
+  it("releases locks when onOptimisticStart throws", async () => {
+    const run1 = makeThread("throw-1", { group: cabinGroup("hermes") });
+    const changes = buildCabinClaimChanges([run1], "anubis");
+    const inFlight = new Set<string>();
+
+    await expect(
+      runCabinClaim(changes, async () => ({ _tag: "Success" }), {
+        inFlight,
+        onOptimisticStart: () => {
+          throw new Error("boom");
+        },
+      }),
+    ).rejects.toThrow("boom");
+    expect(inFlight.size).toBe(0);
+  });
+
+  it("counts a finished unpicked race as needing you once", () => {
+    const race = { id: "race-cabin_aphrodite-fin", name: "Finished race" };
+    const r1 = {
+      ...makeThread("f1", { group: race }),
+      latestRun: { status: "completed" },
+    } as unknown as EnvironmentThreadShell;
+    const r2 = {
+      ...makeThread("f2", { group: race }),
+      latestRun: { status: "completed" },
+    } as unknown as EnvironmentThreadShell;
+
+    const data = cabinThreads([r1, r2], [r1, r2], new Map(), false);
+    const aphrodite = data.sections.find((section) => section.god === "aphrodite")!;
+    expect(aphrodite.needYouCount).toBe(1);
+    expect(aphrodite.waiting).toHaveLength(1);
+    expect(data.waiting).toHaveLength(1);
+  });
 });
