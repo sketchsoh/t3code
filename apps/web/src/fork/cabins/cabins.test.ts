@@ -12,6 +12,7 @@ import {
   godOfThread,
   hiddenAsGodChat,
   isGodChatThread,
+  isOlympusGroup,
   isReservedGodChatGroup,
   modelName,
   providerDisplayName,
@@ -133,5 +134,32 @@ describe("cabin ownership", () => {
     expect(modelName("custom/unknown-model")).toBe("custom/unknown-model");
     expect(providerDisplayName("opencode")).toBe("OpenCode");
     expect(providerDisplayName("claudeAgent")).toBe("Claude");
+  });
+
+  it("keeps olympus groups across repeated cabin claims and hands back to Hermes", () => {
+    const start = { id: "olympus-12345678-1234-1234-1234-1234567890ab", name: "Olympus" };
+    expect(isOlympusGroup(start.id)).toBe(true);
+    expect(godOfThread(start.id)).toBe("hermes");
+
+    const claimed1 = claimGroup(start, "aphrodite");
+    expect(claimed1).toEqual({
+      id: "olympus-cabin_aphrodite-12345678-1234-1234-1234-1234567890ab",
+      name: "Olympus",
+    });
+    expect(isOlympusGroup(claimed1?.id)).toBe(true);
+    expect(godOfThread(claimed1?.id)).toBe("aphrodite");
+
+    const claimed2 = claimGroup(claimed1, "hephaestus");
+    expect(claimed2).toEqual({
+      id: "olympus-cabin_hephaestus-12345678-1234-1234-1234-1234567890ab",
+      name: "Olympus",
+    });
+    expect(claimed2?.id.length).toBeLessThanOrEqual(64);
+    expect(isOlympusGroup(claimed2?.id)).toBe(true);
+    expect(godOfThread(claimed2?.id)).toBe("hephaestus");
+
+    const backToHermes = claimGroup(claimed2, "hermes");
+    expect(backToHermes).toEqual(start);
+    expect(godOfThread(backToHermes?.id)).toBe("hermes");
   });
 });
