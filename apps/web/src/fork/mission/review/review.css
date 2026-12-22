@@ -555,6 +555,38 @@
   border-radius: inherit;
   cursor: default;
 }
+.mission-review-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 22px 48px;
+}
+.mission-review-empty h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--mission-foreground);
+  margin: 0;
+}
+.mission-review-empty p {
+  max-width: 52ch;
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--mission-muted);
+}
+.mission-review-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 .mission-review-brief {
   display: flex;
   align-items: center;

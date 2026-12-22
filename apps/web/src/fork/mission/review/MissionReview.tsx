@@ -570,12 +570,12 @@ export function MissionReview() {
       Option.isNone(history.error);
     return (
       <section className="mission-scope mission-root mission-review" aria-label="Review">
-        <header className="mission-review-header">
+        <header className="mission-review-header mission-hd">
           <GhostButton icon="arrow-left" onClick={exit}>
             Back
           </GhostButton>
         </header>
-        <div className="mission-empty">
+        <div className="mission-review-empty">
           <h2>{loading ? "Loading" : "Nothing to review"}</h2>
           {thread ? (
             <>
@@ -586,11 +586,6 @@ export function MissionReview() {
                     ? `That file is no longer in ${displayThreadTitle}.`
                     : `${displayThreadTitle} finished without a file to preview.`}
               </p>
-              {!loading && settleCheck.ok ? (
-                <GhostButton icon="check" onClick={settleCurrent}>
-                  Looks good
-                </GhostButton>
-              ) : null}
               <ReviewCollapse value={error || null}>
                 {(message, active) => (
                   <p className="mission-review-error" role={active ? "alert" : undefined}>
@@ -598,23 +593,42 @@ export function MissionReview() {
                   </p>
                 )}
               </ReviewCollapse>
-              <GhostButton icon="arrow-up-right" onClick={() => void actions.open(thread.key)}>
-                Open thread
-              </GhostButton>
+              <div className="mission-review-empty-actions">
+                {!loading && settleCheck.ok ? (
+                  <MissionButton variant="primary" icon="check" onClick={settleCurrent}>
+                    Looks good
+                  </MissionButton>
+                ) : null}
+                <GhostButton icon="arrow-up-right" onClick={() => void actions.open(thread.key)}>
+                  Open thread
+                </GhostButton>
+                {queue.length > 1 ? (
+                  <>
+                    <GhostButton icon="chevron-left" onClick={() => goRelative(-1)}>
+                      Previous
+                    </GhostButton>
+                    <GhostButton icon="chevron-right" onClick={() => goRelative(1)}>
+                      Next
+                    </GhostButton>
+                  </>
+                ) : null}
+              </div>
             </>
           ) : (
-            <p>Nothing is waiting for review right now.</p>
-          )}
-          {queue.length > 1 ? (
             <>
-              <GhostButton icon="chevron-left" onClick={() => goRelative(-1)}>
-                Previous
-              </GhostButton>
-              <GhostButton icon="chevron-right" onClick={() => goRelative(1)}>
-                Next
-              </GhostButton>
+              <p>Nothing is waiting for review right now.</p>
+              {queue.length > 1 ? (
+                <div className="mission-review-empty-actions">
+                  <GhostButton icon="chevron-left" onClick={() => goRelative(-1)}>
+                    Previous
+                  </GhostButton>
+                  <GhostButton icon="chevron-right" onClick={() => goRelative(1)}>
+                    Next
+                  </GhostButton>
+                </div>
+              ) : null}
             </>
-          ) : null}
+          )}
         </div>
       </section>
     );

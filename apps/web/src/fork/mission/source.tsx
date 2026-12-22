@@ -734,6 +734,14 @@ export function useMissionHistory(key: string | null) {
 function plainText(markdown: string) {
   return markdown
     .replace(/```[\s\S]*?(```|$)/g, " ")
+    .split(/\r?\n/)
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (/^\|.*\|$/.test(trimmed)) return false;
+      if (/^\|?[\s:-]+\|[\s|:-]*$/.test(trimmed)) return false;
+      return true;
+    })
+    .join(" ")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/\*\*|__|`/g, "")
