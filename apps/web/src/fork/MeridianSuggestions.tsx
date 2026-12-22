@@ -63,7 +63,11 @@ export function MeridianSuggestions({
     icon: Clock3Icon,
     tone: "text-info",
     title: thread.title,
-    detail: formatRelativeTimeLabel(thread.latestUserMessageAt ?? thread.updatedAt, messages, nowMs),
+    detail: formatRelativeTimeLabel(
+      thread.latestUserMessageAt ?? thread.updatedAt,
+      messages,
+      nowMs,
+    ),
     action: gt`Resume`,
     key: thread.id,
     run: () =>
