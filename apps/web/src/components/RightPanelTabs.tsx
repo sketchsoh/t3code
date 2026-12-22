@@ -1750,7 +1750,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         className={cn(
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
           props.mode === "inline" && !props.layoutControls
-            ? "pr-[max(0.75rem,calc(var(--workspace-titlebar-controls-inset)-var(--fork-rail-shift,0px)))]"
+            ? "pr-(--right-panel-controls-inset)"
             : "pr-3",
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar &&
