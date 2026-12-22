@@ -7,6 +7,8 @@ import { create } from "zustand";
 import { useState, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 
 import type { MissionThread } from "../model";
+import { withoutBrief } from "../../cabins/cabins";
+import { isMistActive, maskMistText, orderRaceRuns, raceRunName } from "../mist";
 import { missionSwap } from "../zoom";
 import { canShowDocument, ReviewDocument } from "./ReviewDocument";
 import {
@@ -16,9 +18,11 @@ import {
   useMissionModelName,
   useMissionArtifacts,
   useMissionFamilies,
+  useMissionHarnesses,
   useMissionHistory,
   useMissionMode,
   useMissionThread,
+  useMissionThreads,
 } from "../source";
 import { useMissionStore, type MissionReviewQueueItem } from "../stores";
 import {
@@ -307,11 +311,14 @@ function ReviewPin({
 export function MissionReview() {
   const router = useRouter();
   const families = useMissionFamilies();
+  const threads = useMissionThreads();
+  const harnesses = useMissionHarnesses();
   const actions = useMissionActions();
   const mode = useMissionMode();
   const supplied = useMissionStore((state) => state.review.queue);
   const queueIndex = useMissionStore((state) => state.review.index);
   const browse = useMissionStore((state) => state.review.browse === true);
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
   const queue: readonly MissionReviewQueueItem[] = supplied.length
     ? supplied
     : families
@@ -481,9 +488,11 @@ export function MissionReview() {
     if (e.key === "Escape") exit();
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
       (queue.length > 1 ? goRelative : goFile)(e.key === "ArrowLeft" ? -1 : 1);
-    else if (e.key === "s" && thread?.state === "done" && !browse)
-      document.querySelector<HTMLButtonElement>(".mission-review-actions .mission-btn")?.click();
-    else return;
+    else if (e.key === "s" && thread?.state === "done" && !browse) {
+      document
+        .querySelector<HTMLButtonElement>(".mission-review-brief-actions .mission-btn")
+        ?.click();
+    } else return;
     e.preventDefault();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- review shortcuts also work when focus is outside the stage
@@ -532,7 +541,7 @@ export function MissionReview() {
           </GhostButton>
         </header>
         <div className="mission-empty">
-          <h2>{loading ? "Loading" : "Nothing to review yet"}</h2>
+          <h2>{loading ? "Loading" : "Nothing to review"}</h2>
           {thread ? (
             <>
               <p>
@@ -549,7 +558,7 @@ export function MissionReview() {
                     if (!busy) void finish(actions.settle([thread.key]));
                   }}
                 >
-                  Settle
+                  Looks good
                 </GhostButton>
               ) : null}
               <ReviewCollapse value={error || null}>
@@ -564,7 +573,7 @@ export function MissionReview() {
               </GhostButton>
             </>
           ) : (
-            <p>Finished artifacts show up here.</p>
+            <p>Nothing is waiting for review right now.</p>
           )}
           {queue.length > 1 ? (
             <>
@@ -671,6 +680,31 @@ export function MissionReview() {
     setFocusPinKey(draftKey + nextId);
     setPins((list) => [...list.filter((p) => p.text.trim()), { x, y, line, id: nextId, text: "" }]);
   };
+  const raceRuns =
+    thread.raceId !== null
+      ? orderRaceRuns(
+          [...threads.values()].filter((candidate) => candidate.raceId === thread.raceId),
+          thread.raceId,
+        )
+      : [];
+  const mist = thread.raceId !== null && isMistActive(thread.raceId, raceRuns, blindByRace);
+  const runIndex = mist ? raceRuns.findIndex((candidate) => candidate.key === thread.key) : -1;
+  const displayThreadTitle = mist
+    ? maskMistText(thread.title, raceRuns, harnesses, "Run")
+    : thread.title;
+  const displayHarnessLabel =
+    mist && runIndex >= 0 ? raceRunName(runIndex) : mist ? "Hidden" : harnessLabel;
+  const firstUserPrompt =
+    thread.prompt ??
+    (history !== null
+      ? (Option.getOrNull(history.data)?.messages.find(
+          (message) => message.role === "user" && message.text.trim() !== "",
+        )?.text ?? null)
+      : null);
+  const askedText = firstUserPrompt ? withoutBrief(firstUserPrompt).trim() : displayThreadTitle;
+  const checkText = thread.title.toLowerCase().includes("tables")
+    ? "Can you read the captions and headers easily?"
+    : "Does this match what you asked for?";
   const caption = stripMarkup(thread.say?.replaceAll(/<\/?code>/g, "\u0001")) || thread.line || "";
 
   const displayPreviewState = resolveDisplayState(previewState, previewImageKey);
@@ -699,7 +733,7 @@ export function MissionReview() {
               size={16}
             />
           ) : null}
-          <span>{thread.title}</span>
+          <span>{displayThreadTitle}</span>
           <i>/</i>
           <h2>{artifact.name}</h2>
         </nav>
@@ -793,6 +827,42 @@ export function MissionReview() {
           </div>
         ) : null}
       </div>
+      {!browse ? (
+        <div className="mission-review-brief">
+          <div>
+            <small>You asked</small>
+            <p>{mist ? maskMistText(askedText, raceRuns, harnesses, "Run prompt") : askedText}</p>
+          </div>
+          <div>
+            <small>Check this</small>
+            <p>{checkText}</p>
+          </div>
+          <div className="mission-review-brief-actions">
+            <GhostButton
+              icon="pencil"
+              onClick={() => {
+                const input = document.querySelector<HTMLElement>(
+                  ".mission-review-composer :is(input,textarea)",
+                );
+                input?.scrollIntoView({ block: "nearest" });
+                input?.focus();
+              }}
+            >
+              Needs changes
+            </GhostButton>
+            <MissionButton
+              variant="primary"
+              icon="check"
+              disabled={busy}
+              onClick={() => {
+                if (!busy) void finish(actions.settle([thread.key]));
+              }}
+            >
+              Looks good
+            </MissionButton>
+          </div>
+        </div>
+      ) : null}
       <div className="mission-review-stage">
         <div
           className="mission-review-piece"
@@ -912,18 +982,6 @@ export function MissionReview() {
         <div className="mission-review-summary">
           <p>{renderCaption(caption)}</p>
           <div className="mission-review-actions">
-            {!browse && thread.state === "done" ? (
-              <MissionButton
-                variant="secondary"
-                disabled={busy}
-                icon="check"
-                onClick={() => {
-                  void finish(actions.settle([thread.key]));
-                }}
-              >
-                Settle
-              </MissionButton>
-            ) : null}
             {!browse &&
             thread.state === "pr" &&
             (mode === "fixture" || thread.pullRequest?.headSha) ? (
@@ -995,12 +1053,14 @@ export function MissionReview() {
             {mode === "fixture" ? "Worktree" : thread.project?.name}
           </span>
           <span>
-            <ProviderMark driverKind={thread.driverKind} label={harnessLabel} size={16} />
-            {harnessLabel}
+            {mist ? null : (
+              <ProviderMark driverKind={thread.driverKind} label={displayHarnessLabel} size={16} />
+            )}
+            {displayHarnessLabel}
             {mode === "fixture" ? <MissionIcon name="lock-open" /> : null}
           </span>
           <span>
-            {thread.branch ? (
+            {!mist && thread.branch ? (
               <>
                 <MissionIcon name="git-branch" className="mission-icon-small" />
                 {thread.branch}

@@ -555,6 +555,38 @@
   border-radius: inherit;
   cursor: default;
 }
+.mission-review-brief {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  flex: none;
+  margin: 4px 22px 14px;
+}
+.mission-review-brief > div:not(.mission-review-brief-actions) {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.mission-review-brief small {
+  font-size: 0.8125rem;
+  color: var(--mission-muted);
+}
+.mission-review-brief p {
+  margin: 1px 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.mission-review-brief-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
 .mission-review-text {
   overflow: auto;
   height: 100%;
