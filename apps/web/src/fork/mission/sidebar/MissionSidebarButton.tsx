@@ -13,6 +13,7 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { environmentThreadShells } from "../../../state/threads";
 import { appAtomRegistry } from "../../../rpc/atomRegistry";
 import { classifyThreadGroupKind } from "../../sidebar/sidebarMissionState";
+import { godOfChat } from "../../cabins/cabins";
 import { useMissionStore } from "../stores";
 import { resolveThreadRouteRef } from "../../../threadRoutes";
 import { useMissionActions, useMissionFamilies, useMissionMode } from "../source";
@@ -63,6 +64,7 @@ function filterLiveShells(shells: readonly EnvironmentThreadShell[]) {
   for (const shell of shells) {
     if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
     if (shell.lineage.workflowStep === true || shell.workflowRun !== null) continue;
+    if (godOfChat(shell.group?.id) !== null) continue;
     if (
       shell.lineage.relationshipToParent === "subagent" &&
       shell.source.creationSource === "provider"

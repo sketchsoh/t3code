@@ -883,4 +883,17 @@ describe("live mission adapter", () => {
     expect(result.ok).toBe(false);
     expect(called).toBe(0);
   });
+
+  it("excludes god chat threads from live snapshot threads and families", () => {
+    const snapshot = buildLiveSnapshot(
+      input([
+        shell("Desktop", "chat", { group: { id: "god-aphrodite", name: "Aphrodite" } }),
+        shell("Desktop", "work", { group: { id: "cabin-aphrodite", name: "Aphrodite" } }),
+      ]),
+    );
+    expect([...snapshot.threads.keys()]).toEqual([missionThreadKey("Desktop", "work")]);
+    expect(snapshot.families.map((family) => family.lead)).toEqual([
+      missionThreadKey("Desktop", "work"),
+    ]);
+  });
 });

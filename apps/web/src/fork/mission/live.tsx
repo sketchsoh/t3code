@@ -203,6 +203,7 @@ function readEnvironmentPresentations(): {
       label,
       connectionPhase: presentation.connection.phase,
       machineIcon: machineIconName(machine),
+      environmentOs: presentation.serverConfig?.environment.platform.os ?? null,
     });
     environmentIcons.set(label, machineIconName(machine));
   }

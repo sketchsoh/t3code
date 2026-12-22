@@ -25,6 +25,7 @@ export interface MissionRaceState {
   readonly leftRunKey: string | null;
   readonly rightRunKey: string | null;
   readonly blind: boolean;
+  readonly blindByRace: Readonly<Record<string, boolean>>;
   readonly judge: string | null;
   readonly prompt: string;
   readonly projectId: string | null;
@@ -87,6 +88,7 @@ export interface MissionState {
   setReviewVersion: (version: number | "wipe") => void;
   closeReview: () => void;
   setRaceState: (patch: Partial<MissionRaceState>) => void;
+  setRaceMist: (raceId: string, blind: boolean) => void;
   openRace: (options?: {
     readonly raceId?: string | null;
     readonly mode?: MissionRaceSurfaceMode;
@@ -102,7 +104,8 @@ const DEFAULT_RACE_STATE: MissionRaceState = {
   view: "preview",
   leftRunKey: null,
   rightRunKey: null,
-  blind: false,
+  blind: true,
+  blindByRace: {},
   judge: null,
   prompt: "",
   projectId: null,
@@ -235,6 +238,14 @@ export const useMissionStore = create<MissionState>((set) => ({
   setReviewVersion: (version) => set((state) => ({ review: { ...state.review, version } })),
   closeReview: () => set({ review: { queue: [], index: 0, version: 0 } }),
   setRaceState: (patch) => set((state) => ({ race: { ...state.race, ...patch } })),
+  setRaceMist: (raceId, blind) =>
+    set((state) => ({
+      race: {
+        ...state.race,
+        blind,
+        blindByRace: { ...state.race.blindByRace, [raceId]: blind },
+      },
+    })),
   openRace: (options = {}) =>
     set((state) => {
       const raceChanged = options.raceId !== undefined && options.raceId !== state.race.raceId;
@@ -242,6 +253,7 @@ export const useMissionStore = create<MissionState>((set) => ({
         return {
           race: {
             ...DEFAULT_RACE_STATE,
+            blindByRace: state.race.blindByRace,
             raceId: options.raceId ?? null,
             mode: options.mode ?? "compare",
             view: options.view ?? "preview",
