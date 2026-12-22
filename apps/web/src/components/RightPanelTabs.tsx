@@ -1711,6 +1711,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     };
   };
 
+  const reservesFloatingControls = props.mode === "inline" && !props.layoutControls;
+
   return (
     <PreviewPanelShell
       workspaceArea
@@ -1748,10 +1750,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
-          props.mode === "inline" && !props.layoutControls
-            ? "pr-(--right-panel-controls-inset)"
-            : "pr-3",
+          // Reversed wrapping keeps the controls on top when the tabs need their own row.
+          "flex min-h-[var(--workspace-topbar-height)] shrink-0 flex-wrap-reverse items-center gap-x-1 pl-2",
+          !reservesFloatingControls && "pr-3",
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar &&
             props.layoutControls &&
@@ -1760,7 +1761,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         )}
         data-right-panel-tabbar
       >
-        <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
+        <div ref={attachTabStrip} className="flex h-10 min-w-0 flex-[1_1_9rem] items-center gap-1">
           <ScrollArea
             radius="none"
             hideScrollbars
@@ -1975,9 +1976,20 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             </div>
           ) : null}
         </div>
-        {props.layoutControls}
-        {ownsDesktopTitleBar && !props.layoutControls ? (
-          <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
+        {props.layoutControls ? (
+          <div className="ms-auto flex h-[var(--workspace-topbar-height)] shrink-0 items-center">
+            {props.layoutControls}
+          </div>
+        ) : null}
+        {reservesFloatingControls ? (
+          <span
+            aria-hidden
+            data-right-panel-controls-space
+            className={cn(
+              "h-[var(--workspace-topbar-height)] w-(--right-panel-controls-inset) shrink-0",
+              ownsDesktopTitleBar && "wco:w-[calc(var(--right-panel-controls-inset)+1.5rem)]",
+            )}
+          />
         ) : null}
         {ownsDesktopTitleBar ? (
           // The panel's paint containment anchors this to the panel, whose right edge stops at a docked rail.

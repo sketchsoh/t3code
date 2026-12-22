@@ -670,7 +670,7 @@ function ContextInspectorDialog({
         if (!open) onClose();
       }}
     >
-      <DialogPopup className="flex h-[min(50rem,calc(100dvh-2rem))] max-w-2xl flex-col">
+      <DialogPopup className="flex h-[min(50rem,calc(100dvh-2*var(--workspace-topbar-height)))] max-w-2xl flex-col">
         <DialogHeader>
           <div className="flex items-start justify-between gap-4 pr-6">
             <DialogTitle>
