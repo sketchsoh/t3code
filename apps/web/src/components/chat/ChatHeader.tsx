@@ -55,6 +55,11 @@ import { GuestShareIndicator } from "./GuestShareControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { FamilyBreadcrumb, SiblingArrows } from "../../fork/mission/graph/FamilyBreadcrumb";
 import { missionThreadKey } from "../../fork/mission/model";
+import { GODS, type GodId } from "../../fork/cabins/cabins";
+import { GodFace } from "../../fork/cabins/GodFace";
+import { useNewCabinThread } from "../../fork/cabins/navigation";
+import { PlusIcon } from "lucide-react";
+import { Button } from "../ui/button";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -76,6 +81,7 @@ interface ChatHeaderProps {
   onNewThreadInProject?: (() => void) | undefined;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  godChatId?: GodId | null | undefined;
 }
 
 function resolveRenameCommit(input: {
@@ -104,7 +110,9 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
+  godChatId,
 }: ChatHeaderProps) {
+  const newCabinThread = useNewCabinThread();
   const gt = useGT();
   const m = useMessages();
   const projects = useProjects();
@@ -320,6 +328,32 @@ export const ChatHeader = memo(function ChatHeader({
       />
     </>
   ) : null;
+  if (godChatId) {
+    const god = GODS[godChatId];
+    return (
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-3",
+          rightPanelOpen && "pr-10",
+        )}
+        data-chat-header-title={rightPanelOpen ? undefined : ""}
+        onContextMenu={handleHeaderContextMenu}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <GodFace god={godChatId} size={20} />
+          <h2 className="truncate font-semibold text-sm text-foreground">{god.name}</h2>
+          <span className="truncate text-sm text-muted-foreground">{god.job}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+          <Button type="button" variant="ghost" size="sm" onClick={() => newCabinThread(godChatId)}>
+            <PlusIcon className="size-4" />
+            <T>New thread</T>
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       ref={breadcrumbContainerRef}

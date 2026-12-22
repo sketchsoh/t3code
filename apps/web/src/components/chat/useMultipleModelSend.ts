@@ -22,6 +22,7 @@ import type { buildMessageContext } from "../../lib/composerContextRecords";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { threadEnvironment } from "../../state/threads";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
+import { applyCabinBriefForSend } from "../../fork/cabins/cabinsHome";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
@@ -185,7 +186,12 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                     role: "user",
                     attachments,
                     ...withMessageContext({
-                      text: target.text,
+                      text: applyCabinBriefForSend({
+                        threadGroupId: group?.id ?? null,
+                        messageText: target.text,
+                        hasAttachments: attachments.length > 0,
+                        existingUserMessageTexts: [],
+                      }),
                       context,
                     }),
                   },

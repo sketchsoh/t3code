@@ -177,6 +177,9 @@ import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
+import { applyCabinBriefForSend } from "../../fork/cabins/cabinsHome";
+import { environmentThreadDetails } from "../../state/threads";
+import { readThreadShell } from "../../state/entities";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
 import type { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
@@ -1730,6 +1733,24 @@ export function useComposerSend(input: ComposerSendInput) {
         baseBranchForWorktree === undefined && !sendQueuesBehindSetup && isCurrentRouteThread()
           ? beginWorktreeSetup({ environmentId, threadId: threadIdForSend }, true)
           : undefined;
+      const liveThreadGroupId =
+        sendGroup?.id ??
+        draftThread?.group?.id ??
+        readThreadShell({ environmentId, threadId: threadIdForSend })?.group?.id ??
+        null;
+      const liveProjection = appAtomRegistry.get(
+        environmentThreadDetails.quietThreadAtom({ environmentId, threadId: threadIdForSend }),
+      )?.projection;
+      const existingUserMessageTexts =
+        liveProjection?.messages.flatMap((message) =>
+          message.role === "user" ? [message.text] : [],
+        ) ?? [];
+      const cabinWireMessageText = applyCabinBriefForSend({
+        threadGroupId: liveThreadGroupId,
+        messageText: outgoingMessageText,
+        hasAttachments: turnAttachmentsResult.value.length > 0,
+        existingUserMessageTexts,
+      });
       const launch = startThreadTurn({
         environmentId,
         input: {
@@ -1739,7 +1760,7 @@ export function useComposerSend(input: ComposerSendInput) {
             role: "user",
             attachments: turnAttachmentsResult.value,
             ...withMessageContext({
-              text: outgoingMessageText,
+              text: cabinWireMessageText,
               context: buildOutgoingMessageContext(
                 boundAttachmentIds(turnAttachmentsResult.value, composerAttachmentsSnapshot),
               ),

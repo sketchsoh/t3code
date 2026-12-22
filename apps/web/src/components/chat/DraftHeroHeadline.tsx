@@ -65,6 +65,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { useForkSettings } from "../../fork/forkSettings";
+import { GODS, godOfChat, godOfThread } from "../../fork/cabins/cabins";
+import { GodFace } from "../../fork/cabins/GodFace";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
 
@@ -99,9 +101,16 @@ export function DraftHeroHeadline({
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
   );
+  const groupId = useComposerDraftStore((store) =>
+    draftId ? (store.getDraftSession(draftId)?.group?.id ?? null) : null,
+  );
   const groupName = useComposerDraftStore((store) =>
     draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
   );
+  const cabinGod =
+    groupId !== null && godOfChat(groupId) === null && godOfThread(groupId) !== "hermes"
+      ? godOfThread(groupId)
+      : null;
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
   const sendsToGroup =
     environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
@@ -219,6 +228,31 @@ export function DraftHeroHeadline({
         machineLabel={environment?.label ?? null}
         serverVersion={environment?.serverConfig?.environment.serverVersion ?? null}
       />
+    );
+  }
+
+  if (cabinGod !== null) {
+    const god = GODS[cabinGod];
+    return (
+      <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-2 text-center">
+        <GodFace god={cabinGod} size={56} />
+        <h1 className="font-semibold text-2xl text-foreground tracking-tight">
+          <T>
+            New thread for <Var>{god.name}</Var>
+          </T>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          {sendsToGroup ? (
+            <T>It starts already claimed.</T>
+          ) : (
+            <T>Thread groups are off on this machine, so this thread will start unclaimed.</T>
+          )}
+        </p>
+        <div className="flex max-w-full items-center justify-center gap-2 text-sm">
+          {projectSelector}
+          {!shouldShowProjectMenu ? orStartWithoutProject : null}
+        </div>
+      </div>
     );
   }
 
