@@ -339,6 +339,7 @@ import {
 } from "../state/server";
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { environmentSummaries } from "../state/presentation";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
   captainRequestThreadsAtom,
@@ -359,12 +360,15 @@ import {
   usePrimaryEnvironment,
 } from "../state/environments";
 import {
+  readProjects,
+  readThreadShell,
   resolveThreadDetailRef,
   useEnvironmentSupportsServerBrowser,
   useProject,
   useThreadOutline,
   useThreadNodes,
   useThreadStructureValue,
+  useProjects,
   useQuietThreadVisibleTurnItemsValue,
   useThreadUpdatedAt,
   useThreadLastVisitedAt,
@@ -412,7 +416,8 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
-import { godOfChat } from "../fork/cabins/cabins";
+import { godOfChat, isGodChatThread } from "../fork/cabins/cabins";
+import { resolveHomeTarget } from "../fork/cabins/cabinsHome";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -2266,7 +2271,19 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  const godChatId = godOfChat(activeThreadShell?.group?.id ?? draftThread?.group?.id);
+  const allProjects = useProjects();
+  const connectedEnvironmentIds = useAtomValue(environmentSummaries.connectedEnvironmentIdsAtom);
+  const cabinHomeTarget = resolveHomeTarget({
+    environments: environments.map((env) => ({
+      environmentId: env.environmentId,
+      label: env.label,
+    })),
+    connectedEnvironmentIds: new Set(connectedEnvironmentIds),
+    projects: allProjects.length > 0 ? allProjects : readProjects(),
+  });
+  const godChatId = activeThreadShell
+    ? isGodChatThread(activeThreadShell, cabinHomeTarget)
+    : godOfChat(draftThread?.group?.id);
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
