@@ -13,6 +13,8 @@ import {
   hiddenAsGodChat,
   isGodChatThread,
   isReservedGodChatGroup,
+  modelName,
+  providerDisplayName,
   stripBriefOrLeadingFragment,
   withBrief,
   withoutBrief,
@@ -111,7 +113,25 @@ describe("cabin ownership", () => {
     const truncated = `…${full.slice(12)}`;
     expect(stripBriefOrLeadingFragment(truncated)).toBe("Run the test suite");
 
+    // Collapsed single-space excerpts shaped like ThreadSearch.ts buildSnippet() output.
+    const collapsed = full.replace(/\s+/g, " ").trim();
+    expect(stripBriefOrLeadingFragment(collapsed)).toBe("Run the test suite");
+    expect(stripBriefOrLeadingFragment(`…${collapsed.slice(18)}`)).toBe("Run the test suite");
+    const midBriefOnly = `…${cabinBrief("aphrodite").slice(10, 48)}…`;
+    expect(stripBriefOrLeadingFragment(midBriefOnly)).toBe("");
+
     const userText = "…a normal excerpt]\n\nSecond paragraph.";
     expect(stripBriefOrLeadingFragment(userText)).toBe(userText);
+  });
+
+  it("formats short model names and provider display names", () => {
+    expect(modelName("claude-opus-5-6")).toBe("Opus 5.6");
+    expect(modelName("gpt-6.3-astra")).toBe("GPT-6.3 Astra");
+    expect(modelName("gemini-helium")).toBe("Gemini Helium");
+    expect(modelName("gemini-4-neon")).toBe("Gemini 4 Neon");
+    expect(modelName("opencode-go/deepseek-v4.1-flash")).toBe("DeepSeek V4.1 Flash");
+    expect(modelName("custom/unknown-model")).toBe("custom/unknown-model");
+    expect(providerDisplayName("opencode")).toBe("OpenCode");
+    expect(providerDisplayName("claudeAgent")).toBe("Claude");
   });
 });

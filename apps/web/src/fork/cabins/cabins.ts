@@ -12,6 +12,30 @@ const NEON = model("antigravity", "gemini-4-neon", "thought_level", "medium");
 const DEEPSEEK = model("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "high");
 const DEEPSEEK_FAST = model("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "low");
 
+const MODEL_NAMES: Readonly<Record<string, string>> = {
+  "claude-opus-5-6": "Opus 5.6",
+  "gpt-6.3-astra": "GPT-6.3 Astra",
+  "gemini-helium": "Gemini Helium",
+  "gemini-4-neon": "Gemini 4 Neon",
+  "opencode-go/deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
+};
+
+const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  claudeAgent: "Claude",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  opencode: "OpenCode",
+};
+
+export function modelName(selection: Pick<ModelSelection, "model"> | string): string {
+  const id = typeof selection === "string" ? selection : selection.model;
+  return MODEL_NAMES[id] ?? id;
+}
+
+export function providerDisplayName(instanceId: string): string {
+  return PROVIDER_DISPLAY_NAMES[instanceId] ?? instanceId;
+}
+
 export interface God {
   readonly name: string;
   readonly job: string;
@@ -162,7 +186,11 @@ const ALL_EXACT_BRIEF_PREFIXES: readonly string[] = [
   ...EXACT_CABIN_BRIEF_PREFIXES.map((entry) => entry.prefix),
   ...EXACT_GOD_CHAT_BRIEF_PREFIXES,
 ];
+const COLLAPSED_BRIEFS: readonly string[] = ALL_EXACT_BRIEF_PREFIXES.map((prefix) =>
+  prefix.replace(/\s+/g, " ").trim(),
+);
 const MIN_BRIEF_FRAGMENT_LENGTH = 16;
+const MIN_BRIEF_SUBSTRING_LENGTH = 24;
 
 /** Returns the cabin god if `text` starts with one of our exact generated cabin briefs. */
 export function cabinBriefGodOfText(text: string): GodId | null {
@@ -189,8 +217,8 @@ export function withoutBrief(text: string): string {
 }
 
 /**
- * Strips an exact leading brief, or a leading fragment left when the server truncates a search
- * excerpt mid-brief. Leaves ordinary user text untouched.
+ * Strips an exact leading brief, or a fragment left when the server truncates or collapses
+ * whitespace in a search excerpt. Leaves ordinary user text untouched.
  */
 export function stripBriefOrLeadingFragment(text: string): string {
   const stripped = withoutBrief(text);
@@ -202,6 +230,33 @@ export function stripBriefOrLeadingFragment(text: string): string {
     const candidate = trimmed.slice(0, boundary + 2);
     if (candidate.length >= MIN_BRIEF_FRAGMENT_LENGTH && prefix.endsWith(candidate)) {
       return trimmed.slice(boundary + 2);
+    }
+  }
+  // ThreadSearch.ts collapses all whitespace (including blank lines) to single spaces.
+  const collapsedInput = trimmed.replace(/\s+/g, " ");
+  const hasLeadingEllipsis = trimmed !== text;
+  const withoutTrailingEllipsis = collapsedInput.replace(/\s*(?:…|\.\.\.)$/, "");
+  for (const collapsed of COLLAPSED_BRIEFS) {
+    if (collapsedInput === collapsed || withoutTrailingEllipsis === collapsed) {
+      return "";
+    }
+    if (collapsedInput.startsWith(`${collapsed} `)) {
+      return collapsedInput.slice(collapsed.length + 1);
+    }
+    const closeIndex = collapsedInput.indexOf("]");
+    if (hasLeadingEllipsis && closeIndex !== -1) {
+      const candidate = collapsedInput.slice(0, closeIndex + 1);
+      if (candidate.length >= MIN_BRIEF_FRAGMENT_LENGTH && collapsed.endsWith(candidate)) {
+        const rest = collapsedInput.slice(closeIndex + 1);
+        if (rest === "" || rest === "…" || rest === "...") return "";
+        if (rest.startsWith(" ")) return rest.slice(1);
+      }
+    }
+    if (
+      withoutTrailingEllipsis.length >= MIN_BRIEF_SUBSTRING_LENGTH &&
+      collapsed.includes(withoutTrailingEllipsis)
+    ) {
+      return "";
     }
   }
   return text;
