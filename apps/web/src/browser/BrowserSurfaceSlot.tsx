@@ -7,7 +7,6 @@ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../components/ui/e
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { useReturnToMainWindow } from "../threadPopoutActions";
 
-import { connectBrowserSurfaceFocus } from "./browserSurfaceFocus";
 import {
   acquireBrowserSurface,
   browserSurfaceElementId,
@@ -123,17 +122,57 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     // Inline shells animate without resizing the slot, so observe the shell too.
     const panel = element.closest('[data-preview-panel-mode="inline"]');
     if (panel) observed.push(panel);
-    // Sidebar width changes move the slot without changing its size or column offset.
-    observed.push(...document.querySelectorAll('[data-slot="sidebar-gap"]'));
+    // Sidebar width and docked-rail padding-right changes move the slot without resizing it.
+    observed.push(
+      ...document.querySelectorAll('[data-slot="sidebar-gap"], [data-slot="sidebar-inset"]'),
+    );
     const stopObserving = observeResize(observed, update);
+    // Track inline panel transform slides (open/close) on each frame until they settle.
+    let transitionFrame = 0;
+    const hasRunningTransform = () =>
+      panel
+        ?.getAnimations()
+        .some(
+          (animation) =>
+            animation.playState === "running" &&
+            animation instanceof CSSTransition &&
+            animation.transitionProperty === "transform",
+        ) ?? false;
+    const tickTransform = () => {
+      transitionFrame = 0;
+      update();
+      if (hasRunningTransform()) {
+        transitionFrame = window.requestAnimationFrame(tickTransform);
+      }
+    };
+    const startTransformTracking = () => {
+      if (transitionFrame === 0) {
+        transitionFrame = window.requestAnimationFrame(tickTransform);
+      }
+    };
+    const stopTransformTracking = () => {
+      if (transitionFrame !== 0) {
+        window.cancelAnimationFrame(transitionFrame);
+        transitionFrame = 0;
+      }
+      update();
+    };
+    if (panel) {
+      panel.addEventListener("transitionrun", startTransformTracking);
+      panel.addEventListener("transitionend", stopTransformTracking);
+      panel.addEventListener("transitioncancel", stopTransformTracking);
+      if (hasRunningTransform()) startTransformTracking();
+    }
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     // A sheet slides in with a transform, which moves the slot without resizing anything.
     sheet?.addEventListener("transitionend", update);
-    const disconnectFocus = connectBrowserSurfaceFocus(element, tabId);
     return () => {
       stopObserving();
-      disconnectFocus();
+      if (transitionFrame !== 0) window.cancelAnimationFrame(transitionFrame);
+      panel?.removeEventListener("transitionrun", startTransformTracking);
+      panel?.removeEventListener("transitionend", stopTransformTracking);
+      panel?.removeEventListener("transitioncancel", stopTransformTracking);
       sheet?.removeEventListener("transitionend", update);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
@@ -160,7 +199,6 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
         ref={attachSurface}
         className={className}
         data-browser-surface-slot={tabId}
-        data-browser-surface-visible={visible ? "" : undefined}
         // A modal sheet aria-hides the webview's fixed layer, so the slot adopts it in the
         // accessibility tree; the webview cannot move into the sheet without losing its guest.
         aria-owns={lifted !== null && visible ? browserSurfaceElementId(tabId) : undefined}
