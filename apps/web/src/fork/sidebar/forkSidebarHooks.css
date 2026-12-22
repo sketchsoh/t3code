@@ -169,6 +169,36 @@
   inline-size: 18px;
 }
 
+[data-cabin-member]::after,
+[data-cabin-nested="true"] > [data-group-rail] {
+  transition: inline-size 140ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* A filled row is the thread's edge, so its hook meets the fill instead of crossing it. */
+[data-cabin-member]:has(
+    > [data-sidebar-row]:is(
+      :hover,
+      .bg-sidebar-row-active,
+      .bg-sidebar-row-selected,
+      .bg-sidebar-row-hover
+    )
+  )::after,
+[data-cabin-group-id][data-cabin-member]:has(> .group\/hook-heading:hover)::after {
+  inline-size: 10px;
+}
+
+[data-cabin-nested="true"]:has(
+    > [data-sidebar-row]:is(
+      :hover,
+      .bg-sidebar-row-active,
+      .bg-sidebar-row-selected,
+      .bg-sidebar-row-hover
+    )
+  )
+  > [data-group-rail] {
+  inline-size: calc(var(--spacing) * 7.5 - 9.5px - var(--sidebar-row-content-inset));
+}
+
 [data-cabin-member][data-cabin-last="true"]::before {
   display: none;
 }
@@ -219,7 +249,9 @@
   [data-cabin-heading],
   [data-cabin-heading-inner] [data-god-face],
   [data-cabin-end] > *,
-  [data-cabin-fold] svg {
+  [data-cabin-fold] svg,
+  [data-cabin-member]::after,
+  [data-group-rail] {
     transition-duration: 0ms;
     animation-duration: 0ms;
   }

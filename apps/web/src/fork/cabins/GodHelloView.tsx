@@ -10,6 +10,7 @@ import { Button } from "../../components/ui/button";
 import { SidebarInset } from "../../components/ui/sidebar";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { type DraftId, useComposerDraftStore } from "../../composerDraftStore";
+import { isElectron } from "../../env";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useProjects } from "../../state/entities";
 import {
@@ -209,7 +210,7 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
 
   return (
     <SidebarInset className="flex h-dvh min-h-0 flex-col overflow-hidden">
-      <WorkspacePageHeader>
+      <WorkspacePageHeader electron={isElectron}>
         <GodFace god={god} size={20} />
         <h1 className="truncate font-semibold text-sm text-foreground">{GODS[god].name}</h1>
       </WorkspacePageHeader>
