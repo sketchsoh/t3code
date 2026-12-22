@@ -23,6 +23,7 @@ import {
   agoLabel,
   missionStateTone,
   missionStateIcon,
+  missionStateLabel,
   isMissionThreadOk,
   resetAtLabel,
   groupMissionFamilies,
@@ -66,6 +67,11 @@ import {
 } from "../ui";
 import { useMissionTestResult } from "../testResults";
 import { createFlipController, type FlipController, type FlipMode } from "../flip";
+import { GODS, type GodId } from "../../cabins/cabins";
+import { GodFace } from "../../cabins/GodFace";
+import { useNewCabinThread, useOpenGod } from "../../cabins/navigation";
+import { isMistActive, maskMistText, orderRaceRuns, raceRunLetter, raceRunName } from "../mist";
+import { machineLabelWithPlace, placeOfMachine } from "../places";
 import { missionSwap } from "../zoom";
 import { useKeptHarnesses, usePresence, usePresenceValue, useSwapExit } from "./presence";
 import "./overview.css";
@@ -181,6 +187,14 @@ function harnessLimitLine(harness: MissionHarness, now: number): string {
 
 function machineLabelFor(thread: MissionThread | undefined): string {
   return thread?.environmentLabel ?? "Not reported";
+}
+
+function BlindMark({ index, label }: { readonly index: number; readonly label?: string }) {
+  return (
+    <span className="mission-blind-mark" aria-label={label ?? raceRunName(index)}>
+      {raceRunLetter(index)}
+    </span>
+  );
 }
 
 function CardArtifact({
@@ -488,6 +502,7 @@ function OverviewCard({
   const focused = useMissionStore(
     (state) => (state.overview.cursorKey ?? state.activeThreadKey) === family.lead,
   );
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
   const setCursorKey = useMissionStore((state) => state.setCursorKey);
   const lead = threads.get(family.lead);
   const front = threads.get(family.front) ?? lead;
@@ -533,8 +548,18 @@ function OverviewCard({
     if (replyOpen) replyInputRef.current?.focus({ preventScroll: true });
   }, [replyOpen]);
   const state = front?.state ?? null;
+  const rawRuns = family.members.flatMap((key) => threads.get(key) ?? []);
   const isRace =
     lead !== undefined && family.kind === "race" && family.raceId !== null && !lead.won;
+  const runs = isRace ? orderRaceRuns(rawRuns, family.raceId) : rawRuns;
+  const mistActive = isRace && isMistActive(family.raceId, runs, blindByRace);
+  const kids = lead === undefined ? [] : runs.filter((run) => run.key !== lead.key);
+  const displayTitle =
+    lead === undefined
+      ? ""
+      : mistActive
+        ? maskMistText(family.title || lead.title, runs, harnesses)
+        : family.title || lead.title;
   const showPreview =
     lead !== undefined &&
     !isRace &&
@@ -587,8 +612,6 @@ function OverviewCard({
           multiSelect: false,
           allowCustomAnswer: false,
         });
-  const runs = family.members.flatMap((key) => threads.get(key) ?? []);
-  const kids = lead === undefined ? [] : runs.filter((run) => run.key !== lead.key);
   const open = () => {
     if (isRace && family.raceId !== null) void actions.openRace(family.raceId);
     else void actions.open(family.lead);
@@ -648,7 +671,9 @@ function OverviewCard({
             <button
               type="button"
               key={run.key}
-              aria-label={`Compare ${run.model ?? run.title}`}
+              aria-label={
+                mistActive ? `Compare ${raceRunName(index)}` : `Compare ${run.model ?? run.title}`
+              }
               className="mission-race-strip-run"
               onClick={(event) => {
                 event.stopPropagation();
@@ -665,7 +690,11 @@ function OverviewCard({
                 <CardArtifact threadKey={run.key} width={234} height={9999} detailed={detailed} />
               </span>
               <span className="mission-run-mark">
-                <ProviderMark driverKind={run.driverKind} label={run.title} size={14} />
+                {mistActive ? (
+                  <BlindMark index={index} />
+                ) : (
+                  <ProviderMark driverKind={run.driverKind} label={run.title} size={14} />
+                )}
               </span>
             </button>
           ))}
@@ -1115,7 +1144,7 @@ function OverviewCard({
         ref={cardRef}
         className={`mission-card ${selected ? "mission-card-selected" : ""} ${focused ? "mission-card-focus" : ""}`}
         tabIndex={0}
-        aria-label={lead.title}
+        aria-label={displayTitle}
         aria-description={selected ? "Selected" : undefined}
         data-family={family.lead}
         data-summary-only={summaryOnly || undefined}
@@ -1170,14 +1199,20 @@ function OverviewCard({
         <div className="mission-card-top">
           {isRace ? (
             <span className="mission-card-marks">
-              {runs.slice(0, 4).map((run) => (
-                <ProviderMark
-                  key={run.key}
-                  driverKind={run.driverKind}
-                  label={run.title}
-                  size={15}
-                />
-              ))}
+              {runs
+                .slice(0, 4)
+                .map((run, index) =>
+                  mistActive ? (
+                    <BlindMark key={run.key} index={index} />
+                  ) : (
+                    <ProviderMark
+                      key={run.key}
+                      driverKind={run.driverKind}
+                      label={run.title}
+                      size={15}
+                    />
+                  ),
+                )}
             </span>
           ) : (
             <ProviderMark driverKind={lead.driverKind} label={lead.model ?? lead.title} size={15} />
@@ -1215,7 +1250,7 @@ function OverviewCard({
         <h3>
           {unread ? <u className="mission-dotn" aria-label="Not opened yet" /> : null}
           {lead.pinned ? <MissionIcon name="pin" className="mission-icon-small" /> : null}
-          <span>{family.title || lead.title}</span>
+          <span>{displayTitle}</span>
         </h3>
         {isRace ? (
           <RaceLine runs={runs} detailed={detailed} />
@@ -1335,12 +1370,16 @@ function OverviewCard({
         onClose={() => setMemberAnchor(null)}
         width={330}
         items={[
-          { key: "head", header: isRace ? family.title : `Agents for ${lead.title}` },
-          ...(isRace ? runs : kids).map((run) => ({
+          { key: "head", header: isRace ? displayTitle : `Agents for ${lead.title}` },
+          ...(isRace ? runs : kids).map((run, index) => ({
             key: run.key,
-            label: run.title,
-            description: run.line ?? "",
-            logo: <ProviderMark driverKind={run.driverKind} label={run.title} size={16} />,
+            label: mistActive ? raceRunName(index) : run.title,
+            description: mistActive ? missionStateLabel(run.state) : (run.line ?? ""),
+            logo: mistActive ? (
+              <BlindMark index={index} />
+            ) : (
+              <ProviderMark driverKind={run.driverKind} label={run.title} size={16} />
+            ),
             onSelect: () => void actions.open(run.key),
           })),
         ]}
@@ -1524,6 +1563,8 @@ export function MissionOverview() {
   const mode = useMissionMode();
   const source = useMissionSource();
   const navigate = useNavigate();
+  const openGod = useOpenGod();
+  const newCabinThread = useNewCabinThread();
   const families = useMissionFamilies();
   const threads = useMissionThreads();
   const instances = useMissionHarnesses();
@@ -1613,9 +1654,13 @@ export function MissionOverview() {
     ),
   ];
   const environmentIcons = new Map<string, string>();
+  const environmentOs = new Map<string, string | null>();
   for (const thread of threadList) {
     if (thread.environmentLabel !== null && thread.environmentIcon !== null) {
       environmentIcons.set(thread.environmentLabel, thread.environmentIcon);
+    }
+    if (thread.environmentLabel !== null && thread.environmentOs !== undefined) {
+      environmentOs.set(thread.environmentLabel, thread.environmentOs);
     }
   }
   const projectOrder = [
@@ -1784,25 +1829,31 @@ export function MissionOverview() {
         setEnvironmentFilter(null);
       },
     },
-    ...environmentOrder.map((label) => ({
-      key: label,
-      label,
-      icon: environmentIcons.get(label) ?? "server",
-      checked: filters.environment === label,
-      onSelect: () => {
-        markFlip();
-        setEnvironmentFilter(label);
-      },
-    })),
+    ...environmentOrder.map((label) => {
+      const place = placeOfMachine(label, { os: environmentOs.get(label) });
+      return {
+        key: label,
+        label: place ?? label,
+        description: place ? label : null,
+        icon: environmentIcons.get(label) ?? "server",
+        checked: filters.environment === label,
+        onSelect: () => {
+          markFlip();
+          setEnvironmentFilter(label);
+        },
+      };
+    }),
   ];
   const groupItems: readonly MissionMenuItem[] = [
     { key: "head", header: "Group by" },
     ...(
       [
+        ["cabin", "Cabin", "landmark"],
         ["project", "Project", "folder"],
         ["status", "Status", "circle-help"],
         ["harness", "Harness", "zap"],
         ["machine", "Machine", "monitor"],
+        ["age", "Age", "clock"],
       ] as const
     ).map(([value, label, icon]) => ({
       key: value,
@@ -2203,7 +2254,13 @@ export function MissionOverview() {
                 : (environmentIcons.get(filters.environment) ?? "monitor")
             }
           />
-          <span>{filters.environment ?? "Any machine"}</span>
+          <span>
+            {filters.environment === null
+              ? "Any machine"
+              : machineLabelWithPlace(filters.environment, {
+                  os: environmentOs.get(filters.environment),
+                })}
+          </span>
         </button>
         <button
           type="button"
@@ -2216,15 +2273,17 @@ export function MissionOverview() {
         >
           <MissionIcon name="rows-3" />
           <span>
-            {filters.groupBy === "project"
-              ? "Project"
-              : filters.groupBy === "status"
-                ? "Status"
-                : filters.groupBy === "harness"
-                  ? "Harness"
-                  : filters.groupBy === "machine"
-                    ? "Machine"
-                    : "Age"}
+            {filters.groupBy === "cabin"
+              ? "Cabin"
+              : filters.groupBy === "project"
+                ? "Project"
+                : filters.groupBy === "status"
+                  ? "Status"
+                  : filters.groupBy === "harness"
+                    ? "Harness"
+                    : filters.groupBy === "machine"
+                      ? "Machine"
+                      : "Age"}
           </span>
         </button>
       </div>
@@ -2289,7 +2348,15 @@ export function MissionOverview() {
             </div>
           ) : null}
           {groups.map((group) => {
+            const byCabin = filters.groupBy === "cabin";
+            const god = byCabin ? (group.id as GodId) : null;
             const groupLead = threads.get(group.families[0]?.lead ?? "");
+            const machinePlace =
+              filters.groupBy === "machine"
+                ? placeOfMachine(group.id, {
+                    os: environmentOs.get(group.id) ?? groupLead?.environmentOs,
+                  })
+                : null;
             const needCount = group.families.filter((family) => family.bucket === "you").length;
             const allSelected =
               group.families.length > 0 &&
@@ -2300,42 +2367,69 @@ export function MissionOverview() {
               <section
                 key={group.id}
                 className="mission-overview-group"
-                aria-label={group.label}
+                aria-label={machinePlace ? `${machinePlace} (${group.label})` : group.label}
                 data-span={span}
               >
-                <button
-                  type="button"
-                  className="mission-group-heading"
-                  data-flip-key={`group:${group.id}`}
-                  data-flip-kind="group"
-                  aria-pressed={allSelected}
-                  aria-label={`Select ${group.label}`}
-                  onClick={() => {
-                    const keys = group.families.map((family) => family.lead);
-                    setSelectedKeys(
-                      allSelected
-                        ? selectedKeys.filter((key) => !keys.includes(key))
-                        : [...new Set([...selectedKeys, ...keys])],
-                    );
-                  }}
-                >
-                  {filters.groupBy === "project" ? (
-                    <MissionProjectMark
-                      project={groupLead?.project ?? null}
-                      environmentId={groupLead?.environmentId ?? ""}
-                      size={18}
-                    />
-                  ) : group.icon !== null ? (
-                    <MissionIcon name={group.icon} />
+                <div className="mission-cabin-heading">
+                  <button
+                    type="button"
+                    className="mission-group-heading"
+                    data-flip-key={`group:${group.id}`}
+                    data-flip-kind="group"
+                    aria-pressed={allSelected}
+                    aria-label={`Select ${group.label}`}
+                    onClick={() => {
+                      const keys = group.families.map((family) => family.lead);
+                      setSelectedKeys(
+                        allSelected
+                          ? selectedKeys.filter((key) => !keys.includes(key))
+                          : [...new Set([...selectedKeys, ...keys])],
+                      );
+                    }}
+                  >
+                    {god !== null ? (
+                      <GodFace god={god} size={24} />
+                    ) : filters.groupBy === "project" ? (
+                      <MissionProjectMark
+                        project={groupLead?.project ?? null}
+                        environmentId={groupLead?.environmentId ?? ""}
+                        size={18}
+                      />
+                    ) : group.icon !== null ? (
+                      <MissionIcon name={group.icon} />
+                    ) : null}
+                    <b>{god !== null ? GODS[god].name : (machinePlace ?? group.label)}</b>
+                    {god !== null ? (
+                      <span className="mission-group-job">{GODS[god].job}</span>
+                    ) : machinePlace !== null ? (
+                      <span className="mission-group-job">{group.label}</span>
+                    ) : null}
+                    <span>{group.families.length}</span>
+                    {needCount > 0 ? (
+                      <em>
+                        {needCount} need{needCount === 1 ? "s" : ""} you
+                      </em>
+                    ) : null}
+                  </button>
+                  {god !== null ? (
+                    <div className="mission-cabin-actions">
+                      <button
+                        type="button"
+                        className="mission-cabin-action"
+                        onClick={() => openGod(god)}
+                      >
+                        Talk
+                      </button>
+                      <button
+                        type="button"
+                        className="mission-cabin-action"
+                        onClick={() => newCabinThread(god)}
+                      >
+                        New thread
+                      </button>
+                    </div>
                   ) : null}
-                  <b>{group.label}</b>
-                  <span>{group.families.length}</span>
-                  {needCount > 0 ? (
-                    <em>
-                      {needCount} need{needCount === 1 ? "s" : ""} you
-                    </em>
-                  ) : null}
-                </button>
+                </div>
                 <div className="mission-card-grid">
                   {group.families.map((family) => (
                     <VisibleCard

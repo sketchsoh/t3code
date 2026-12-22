@@ -330,6 +330,18 @@
 }
 .sb-group-collapse-inner,
 .sb-kids-collapse-inner,
+.mission-kids-blind {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+  background: #3b4350;
+  color: #eef0f4;
+  font-size: 9px;
+  font-weight: 700;
+}
 .mission-kids-more-inner {
   overflow: hidden;
   min-height: 0;
