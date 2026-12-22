@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { GODS, GOD_IDS, godOfThread, type GodId } from "../cabins/cabins";
 
 export type MissionState =
   | "ask"
@@ -24,7 +25,7 @@ export type MissionTone = "warn" | "bad" | "good" | "info" | "mut";
 export type MissionGroupKind = "mission" | "race" | "bug" | "milestone";
 export type MissionFamilyKind = "single" | "agents" | "race";
 export type MissionStatusFilter = "all" | MissionBucket;
-export type MissionGroupBy = "project" | "status" | "harness" | "machine" | "age";
+export type MissionGroupBy = "cabin" | "project" | "status" | "harness" | "machine" | "age";
 export type MissionAgeFilter = "any" | "today" | "week" | "older";
 
 export interface MissionStateMeta {
@@ -144,6 +145,7 @@ export interface MissionThread {
   readonly project: MissionProject | null;
   readonly environmentLabel: string | null;
   readonly environmentIcon: string | null;
+  readonly environmentOs?: string | null;
   readonly providerInstanceId: string;
   readonly driverKind: string;
   readonly model: string | null;
@@ -240,7 +242,7 @@ export const EMPTY_MISSION_FILTERS: MissionFilters = {
   harnessIds: [],
   environment: null,
   query: "",
-  groupBy: "project",
+  groupBy: "cabin",
   age: "any",
 };
 
@@ -773,10 +775,32 @@ export function groupMissionFamilies(
   groupBy: MissionGroupBy,
   context: MissionGroupContext & MissionFilterContext,
 ): readonly MissionGroups[] {
+  const orderedFamilies = sortMissionFamilies(families);
+  if (groupBy === "cabin") {
+    const buckets = new Map<GodId, MissionFamily[]>();
+    for (const family of orderedFamilies) {
+      const god = godOfThread(family.groupId);
+      const list = buckets.get(god);
+      if (list) list.push(family);
+      else buckets.set(god, [family]);
+    }
+    const groups: MissionGroups[] = [];
+    for (const id of GOD_IDS) {
+      const matched = buckets.get(id);
+      if (matched === undefined || matched.length === 0) continue;
+      groups.push({
+        id,
+        label: GODS[id].name,
+        icon: null,
+        families: matched,
+      });
+    }
+    return groups;
+  }
   if (groupBy === "status") {
     const order: readonly MissionBucket[] = ["you", "res", "run", "wait", "snooze", "set"];
     const buckets = new Map<MissionBucket, MissionFamily[]>();
-    for (const family of families) {
+    for (const family of orderedFamilies) {
       const list = buckets.get(family.bucket);
       if (list) list.push(family);
       else buckets.set(family.bucket, [family]);
@@ -798,7 +822,7 @@ export function groupMissionFamilies(
     const harnessOrder = context.harnessOrder ?? [];
     const buckets = new Map<string, MissionFamily[]>();
     const racing: MissionFamily[] = [];
-    for (const family of families) {
+    for (const family of orderedFamilies) {
       if (family.kind === "race") {
         racing.push(family);
         continue;
@@ -843,7 +867,7 @@ export function groupMissionFamilies(
   if (groupBy === "machine") {
     const order = context.environmentOrder ?? [];
     const buckets = new Map<string, MissionFamily[]>();
-    for (const family of families) {
+    for (const family of orderedFamilies) {
       const lead = threads.get(family.lead);
       const label = lead?.environmentLabel ?? NOT_REPORTED_LABEL;
       const list = buckets.get(label);
@@ -880,7 +904,7 @@ export function groupMissionFamilies(
       older: "Older",
     };
     const buckets = new Map<string, MissionFamily[]>();
-    for (const family of families) {
+    for (const family of orderedFamilies) {
       const id = ageBucketId(family.since, context.now).id;
       const list = buckets.get(id);
       if (list) list.push(family);
@@ -900,7 +924,7 @@ export function groupMissionFamilies(
     return groups;
   }
   const projects = new Map<string, { id: string; name: string; families: MissionFamily[] }>();
-  for (const family of families) {
+  for (const family of orderedFamilies) {
     const lead = threads.get(family.lead);
     const project = lead?.project ?? null;
     const id = project?.id ?? "__none__";
