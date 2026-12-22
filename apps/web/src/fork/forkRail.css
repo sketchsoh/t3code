@@ -13,6 +13,15 @@
 }
 
 @layer components {
+  /* How far a docked rail pulls the workspace's right edge in from the window's. */
+  :root:is(
+      [data-fork-rail-active="true"]:not([data-fork-rail-closing="true"]),
+      [data-mission-rail="artifacts"]
+    )
+    [data-slot="sidebar-inset"] {
+    --fork-rail-shift: var(--mission-rail-width, 268px);
+  }
+
   :root[data-fork-rail-active="true"] [data-slot="sidebar-inset"] {
     padding-right: var(--fork-rail-width, 268px);
   }
