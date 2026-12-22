@@ -9,6 +9,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/in
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { act, render } from "../../test/render";
 import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
+import { PanelLayoutControls, WorkspaceTitlebarControls } from "./chat/PanelLayoutControls";
 import { subscribePreviewAction } from "./preview/previewActionBus";
 
 const navigateHistory = vi.hoisted(() => vi.fn());
@@ -122,6 +123,50 @@ function releaseThumbButton(
 }
 
 const STAYS_PUT = { focusMoved: false, routerMoved: false };
+
+describe("workspace titlebar controls width", () => {
+  it("publishes the live controls width so drag-region cutouts cover the maximize button", async () => {
+    const onToggle = vi.fn();
+    await using screen = await render(
+      <WorkspaceTitlebarControls
+        showMaximizeControl
+        rightPanelOpen
+        animationsActive={false}
+        maximized={false}
+        onToggleMaximized={onToggle}
+        maximizeShortcutLabel={null}
+      >
+        <PanelLayoutControls
+          terminalAvailable
+          terminalOpen={false}
+          terminalShortcutLabel={null}
+          threadPanelOpen={false}
+          threadPanelPresentation="inline"
+          threadPanelShortcutLabel={null}
+          rightPanelAvailable
+          rightPanelOpen
+          rightPanelShortcutLabel={null}
+          onToggleTerminal={vi.fn()}
+          onToggleThreadPanel={vi.fn()}
+          onToggleRightPanel={vi.fn()}
+        />
+      </WorkspaceTitlebarControls>,
+    );
+
+    const controls = screen.container.querySelector<HTMLElement>(
+      "[data-workspace-titlebar-controls]",
+    )!;
+    const expectedWidth = Math.ceil(controls.getBoundingClientRect().width);
+    expect(expectedWidth).toBeGreaterThan(112);
+
+    await vi.waitFor(() => {
+      const published = getComputedStyle(document.documentElement).getPropertyValue(
+        "--workspace-titlebar-controls-width",
+      );
+      expect(Number.parseFloat(published)).toBeGreaterThanOrEqual(expectedWidth);
+    });
+  });
+});
 
 describe("right panel thumb buttons", () => {
   it("go back and forward in the active browser tab instead of the app router", async () => {
