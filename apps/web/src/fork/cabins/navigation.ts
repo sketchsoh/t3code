@@ -1,6 +1,10 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork cabins feature copy */
+import {
+  deriveLogicalProjectKeyFromSettings,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { type AnyRouter, useNavigate, useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 
 import { toastManager } from "../../components/ui/toast";
@@ -10,6 +14,7 @@ import {
   resolveDefaultProjectRef,
   useNewThreadHandler,
 } from "../../hooks/useHandleNewThread";
+import { getClientSettings } from "../../hooks/useSettings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   readEnvironmentThreadGroupsEnabled,
@@ -19,10 +24,11 @@ import {
 import { readEnvironment } from "../../state/environments";
 import { environmentPresentations, environmentSummaries } from "../../state/presentation";
 import { environmentProjects } from "../../state/projects";
-import { buildThreadRouteParams } from "../../threadRoutes";
+import { buildThreadRouteParams, resolveThreadRouteTarget } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
-import { cabinGroup, GODS, type GodId } from "./cabins";
+import { cabinGroup, godChatGroup, GODS, type GodId } from "./cabins";
 import {
+  findGodChatDraft,
   findGodChatThread,
   godChatCreateGuard,
   resolveHomeTarget,
@@ -54,9 +60,37 @@ export const homeTargetAtom = Atom.make((get): HomeTarget | null => {
 
 export const readHomeTarget = () => appAtomRegistry.get(homeTargetAtom);
 
+function readGodChatDraft(router: AnyRouter, god: GodId, home: HomeTarget | null) {
+  const { getDraftSession, getDraftSessionByLogicalProjectKey } = useComposerDraftStore.getState();
+  const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+  const openSession = route?.kind === "draft" ? getDraftSession(route.draftId) : null;
+  const project = readProjects().find(
+    (candidate) =>
+      candidate.id === home?.projectId && candidate.environmentId === home.environmentId,
+  );
+  return findGodChatDraft(
+    god,
+    {
+      open:
+        route?.kind === "draft" && openSession ? { ...openSession, draftId: route.draftId } : null,
+      stored: project
+        ? getDraftSessionByLogicalProjectKey(
+            deriveLogicalProjectKeyFromSettings(
+              project,
+              selectProjectGroupingSettings(getClientSettings()),
+            ),
+            godChatGroup(god).id,
+          )
+        : null,
+    },
+    home,
+  );
+}
+
 /** Opens a god's own chat, whether or not it has messages yet. */
 export function useOpenGod(): (god: GodId) => void {
   const navigate = useNavigate();
+  const router = useRouter();
   return (god: GodId) => {
     const connectedIds = new Set<EnvironmentId>(
       appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom),
@@ -80,6 +114,11 @@ export function useOpenGod(): (god: GodId) => void {
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(pending),
       });
+      return;
+    }
+    const draftId = readGodChatDraft(router, god, home);
+    if (draftId) {
+      void navigate({ to: "/draft/$draftId", params: { draftId } });
       return;
     }
     void navigate({

@@ -13,6 +13,7 @@ import type {
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 
+import type { DraftId } from "../../composerDraftStore";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { isThreadWorking, resolveThreadAttention } from "../sidebar/sidebarFork";
@@ -100,6 +101,28 @@ export function findGodChatThread(
   );
   if (matches.length === 0) return null;
   return matches.toSorted(compareNewestFirst)[0] ?? null;
+}
+
+interface GodDraftSession {
+  readonly draftId: DraftId;
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly group?: { readonly id: string } | null | undefined;
+}
+
+/**
+ * The god's unsent chat to open instead of the god route, which would unmount the open chat and
+ * start a blank draft over one that has text. The draft on screen wins, even while it is being
+ * sent or its server is offline.
+ */
+export function findGodChatDraft(
+  god: GodId,
+  drafts: { readonly open: GodDraftSession | null; readonly stored: GodDraftSession | null },
+  home: HomeTarget | null,
+): DraftId | null {
+  const { open, stored } = drafts;
+  if (open && godOfChat(open.group?.id) === god && hiddenAsGodChat(open, home)) return open.draftId;
+  return stored && isGodChatThread(stored, home) === god ? stored.draftId : null;
 }
 
 export interface CabinThreadItem {
