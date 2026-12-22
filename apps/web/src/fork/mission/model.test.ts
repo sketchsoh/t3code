@@ -9,6 +9,7 @@ import {
   buildMissionFamilies,
   buildMissionFamily,
   changeTotal,
+  cleanSummaryText,
   clockLabel,
   EMPTY_MISSION_FILTERS,
   familyTitle,
@@ -579,6 +580,10 @@ describe("null data stays null", () => {
     expect(formatChangeDelta(undefined, "del")).toBeNull();
     expect(reportedCount(null)).toBe("Not reported");
     expect(reportedCount(0)).toBe("0");
+    expect(cleanSummaryText("Summary\n| Step | Tool |\n| --- | --- |\n| 1 | edit |\nDone.")).toBe(
+      "Summary Done.",
+    );
+    expect(cleanSummaryText("| A | B |\n| --- | --- |")).toBeNull();
     expect(families).toHaveLength(1);
     expect(families[0]?.bucket).toBe("res");
   });

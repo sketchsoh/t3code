@@ -1108,6 +1108,24 @@ export function pluralize(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? "" : "s"}`;
 }
 
+/** Strips Markdown table rows and separator rules so card summaries stay readable. */
+export function cleanSummaryText(text: string | null | undefined): string | null {
+  if (text === null || text === undefined) return null;
+  const kept = text
+    .split(/\r?\n/)
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) return false;
+      if (/^\|.*\|$/.test(trimmed)) return false;
+      if (/^\|?[\s:-]+\|[\s|:-]*$/.test(trimmed)) return false;
+      return true;
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return kept.length > 0 ? kept : null;
+}
+
 export function reportedCount(value: number | null | undefined): string {
   return value === null || value === undefined ? NOT_REPORTED_LABEL : String(value);
 }

@@ -13,7 +13,14 @@ import {
 
 import { useMissionTestResult } from "../testResults";
 import { agoLabel, pluralize, resetAtLabel, type MissionThread } from "../model";
-import { isMistActive, maskMistText, orderRaceRuns, raceRunLetter, raceRunName } from "../mist";
+import {
+  isMistActive,
+  canonicalRaceId,
+  maskMistText,
+  orderRaceRuns,
+  raceRunLetter,
+  raceRunName,
+} from "../mist";
 import { missionSwap } from "../zoom";
 import {
   useMissionActions,
@@ -245,24 +252,65 @@ function RaceDiff({ artifact }: { readonly artifact: MissionArtifact }) {
   ) : null;
 }
 
-function RaceRunFiles({ runKey }: { readonly runKey: string }) {
+function RaceRunFiles({
+  runKey,
+  label,
+  onOpen,
+}: {
+  readonly runKey: string;
+  readonly label: string;
+  readonly onOpen: () => void;
+}) {
   const artifacts = useMissionArtifacts(runKey, true);
   const sample = useMissionSource().fixtureDiff?.(runKey);
   if (sample) return <DiffBlock {...sample} />;
-  return artifacts
-    .filter((a) => a.kind === "diff")
-    .map((a) => <RaceDiff key={a.id} artifact={a} />);
+  const diffs = artifacts.filter((a) => a.kind === "diff");
+  if (diffs.length === 0) {
+    return (
+      <div className="mission-arena-empty">
+        <p>No changed files reported for {label}.</p>
+        <GhostButton icon="arrow-up-right" onClick={onOpen}>
+          Open {label}
+        </GhostButton>
+      </div>
+    );
+  }
+  return diffs.map((a) => <RaceDiff key={a.id} artifact={a} />);
 }
 
 function RaceChecks({
   runKey,
   summary = false,
+  runLabelText,
+  onOpen,
 }: {
   readonly runKey: string;
   readonly summary?: boolean;
+  readonly runLabelText?: string;
+  readonly onOpen?: () => void;
 }) {
   const result = useMissionTestResult(runKey, true);
   const fixture = useMissionMode() === "fixture";
+  const hasDetails =
+    fixture && result.total !== null
+      ? true
+      : Boolean(result.command) ||
+        result.total !== null ||
+        result.state === "passed" ||
+        result.state === "failed";
+  if (!summary && !hasDetails) {
+    const shownLabel = runLabelText ?? "this run";
+    return (
+      <div className="mission-arena-empty">
+        <p>No checks reported for {shownLabel}.</p>
+        {onOpen ? (
+          <GhostButton icon="arrow-up-right" onClick={onOpen}>
+            Open {shownLabel}
+          </GhostButton>
+        ) : null}
+      </div>
+    );
+  }
   const label =
     result.total !== null && result.passed !== null
       ? `${result.passed} of ${result.total}`
@@ -448,12 +496,18 @@ export function MissionRace() {
   const [columnScroll] = useState(() => new Map<string, { top: number; left: number }>());
   const syncingScrollRef = useRef(false);
   const leaveTimersRef = useRef(new Map<string, number>());
+  const requestedCanonical = race.raceId ? canonicalRaceId(race.raceId) : null;
   const raceFamily =
-    families.find((family) => family.kind === "race" && family.raceId === race.raceId) ??
-    families.find((family) => family.kind === "race");
-  const activeRaceId = race.raceId ?? raceFamily?.raceId ?? null;
+    (requestedCanonical
+      ? families.find(
+          (family) =>
+            family.kind === "race" && canonicalRaceId(family.raceId) === requestedCanonical,
+        )
+      : undefined) ?? families.find((family) => family.kind === "race");
+  const activeRaceId = raceFamily?.raceId ?? race.raceId ?? null;
+  const activeCanonical = activeRaceId ? canonicalRaceId(activeRaceId) : null;
   const rawRuns = [...threads.values()].filter(
-    (thread) => activeRaceId !== null && thread.raceId === activeRaceId,
+    (thread) => activeCanonical !== null && canonicalRaceId(thread.raceId) === activeCanonical,
   );
   const runs = orderRaceRuns(rawRuns, activeRaceId);
   const mist = isMistActive(activeRaceId, runs, race.blindByRace);
@@ -1156,6 +1210,8 @@ export function MissionRace() {
             <div className="mission-arena-two">
               {[leftRun, rightRun].map((run, side) => {
                 if (run === undefined) return null;
+                const runIndex = side === 0 ? leftIndex : rightIndex;
+                const label = runLabel(run, runIndex, mist, harnesses);
                 const scrollKey = `files:${run.key}:${side}`;
                 return (
                   <RaceScrollColumn
@@ -1165,7 +1221,11 @@ export function MissionRace() {
                     syncingRef={syncingScrollRef}
                     className="mission-arena-file-col"
                   >
-                    <RaceRunFiles runKey={run.key} />
+                    <RaceRunFiles
+                      runKey={run.key}
+                      label={label}
+                      onOpen={() => void actions.open(run.key)}
+                    />
                     {fixture ? (
                       <div className="mission-race-file-list">
                         {run.files.length === 0 ? (
@@ -1190,6 +1250,8 @@ export function MissionRace() {
             <div className="mission-arena-two">
               {[leftRun, rightRun].map((run, side) => {
                 if (run === undefined) return null;
+                const runIndex = side === 0 ? leftIndex : rightIndex;
+                const label = runLabel(run, runIndex, mist, harnesses);
                 const scrollKey = `checks:${run.key}:${side}`;
                 return (
                   <RaceScrollColumn
@@ -1199,7 +1261,11 @@ export function MissionRace() {
                     syncingRef={syncingScrollRef}
                     className="mission-arena-checks"
                   >
-                    <RaceChecks runKey={run.key} />
+                    <RaceChecks
+                      runKey={run.key}
+                      runLabelText={label}
+                      onOpen={() => void actions.open(run.key)}
+                    />
                   </RaceScrollColumn>
                 );
               })}

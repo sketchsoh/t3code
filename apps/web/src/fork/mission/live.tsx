@@ -116,6 +116,7 @@ import {
 } from "./liveCore";
 import { missionHarnessKey, type MissionFamily, type MissionThread } from "./model";
 import { canonicalRaceId } from "./mist";
+import { cabinBrief, cabinGroup, godOfThread, withBrief } from "../cabins/cabins";
 import {
   missionActionFailure,
   missionActionSuccess,
@@ -1996,6 +1997,7 @@ const announcedResults = new WeakSet<MissionActionResult>();
 
 const RACE_WINNERS_KEY = "t3code:mission-race-winners:v1";
 let raceWinners: ReadonlyMap<string, string> | null = null;
+const messagedRaceWinners = new Map<string, string>();
 
 function readRaceWinners(): ReadonlyMap<string, string> {
   if (raceWinners !== null) return raceWinners;
@@ -2108,12 +2110,16 @@ function useLiveMissionActions(): MissionActions {
     ref: ScopedThreadRef,
     shell: { readonly group?: { readonly id: string } | null | undefined },
     text: string,
+    skipHistoryLoad = false,
   ): Promise<string> => {
     if (briefForCabinMessage(shell, null, text) === text) return text;
     const texts = () =>
       projectionOf(ref)?.messages.flatMap((message) =>
         message.role === "user" ? [message.text] : [],
       ) ?? null;
+    if (skipHistoryLoad) {
+      return briefForCabinMessage(shell, texts(), text);
+    }
     const history = await withDetail(ref, async () => texts()).catch(texts);
     return briefForCabinMessage(shell, history, text);
   };
@@ -2125,6 +2131,7 @@ function useLiveMissionActions(): MissionActions {
       readonly modelSelection?: ModelSelection;
       readonly interactionMode?: "default" | "plan";
       readonly sourceProposedPlan?: { readonly threadId: ThreadId; readonly planId: PlanId };
+      readonly skipHistoryLoad?: boolean;
     } = {},
   ): Promise<MissionActionResult> => {
     const ref = refOf(key);
@@ -2136,7 +2143,9 @@ function useLiveMissionActions(): MissionActions {
     }
     const modelSelection = resolveLiveModelSelection(shell.modelSelection, options.modelSelection);
     const messageId = newMessageId();
-    const wireText = options.sourceProposedPlan ? text : await withCabinBrief(ref, shell, text);
+    const wireText = options.sourceProposedPlan
+      ? text
+      : await withCabinBrief(ref, shell, text, options.skipHistoryLoad === true);
     const result = await startTurn({
       environmentId: ref.environmentId,
       input: {
@@ -2320,7 +2329,11 @@ function useLiveMissionActions(): MissionActions {
     );
   };
 
-  const launchRace = async (input: MissionLaunchRaceInput, standalone = false) => {
+  const launchRace = async (
+    input: MissionLaunchRaceInput,
+    standalone = false,
+    raceGroupId?: string | null,
+  ) => {
     const projectRef = parseScopedProjectKey(input.projectKey);
     if (projectRef === null) return missionActionFailure("Choose a project for the race.");
     const project = appAtomRegistry
@@ -2352,6 +2365,58 @@ function useLiveMissionActions(): MissionActions {
       standalone,
     });
     if (!plan.ok) return plan.result;
+    if (standalone) {
+      const owner = godOfThread(raceGroupId);
+      const modelSelection = plan.selections[0];
+      if (!modelSelection) return missionActionFailure("Could not start the thread.");
+      const threadId = newThreadId();
+      const createdAt = new Date().toISOString();
+      const group = owner === "hermes" ? undefined : cabinGroup(owner);
+      const text = owner === "hermes" ? input.prompt : withBrief(cabinBrief(owner), input.prompt);
+      const result = await startTurn({
+        environmentId: projectRef.environmentId,
+        input: {
+          threadId,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text,
+            attachments: [],
+          },
+          runtimeMode: plan.runtimeMode,
+          interactionMode: "default",
+          bootstrap: {
+            createThread: {
+              projectId: projectRef.projectId,
+              title: `${plan.name} (${modelSelection.model})`,
+              modelSelection,
+              runtimeMode: plan.runtimeMode,
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              createdAt,
+              ...(group ? { group } : {}),
+            },
+            prepareWorktree: {
+              projectCwd: project.workspaceRoot,
+              baseBranch: input.baseBranch,
+              requireWorktree: true,
+            },
+            runSetupScript: true,
+          },
+          createdAt,
+        },
+      });
+      if ((result as { readonly _tag: string })._tag !== "Success") {
+        return missionActionFailure("Could not start the race follow-up.");
+      }
+      const ref = scopeThreadRef(projectRef.environmentId, threadId);
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(ref),
+      });
+      return missionActionSuccess();
+    }
     const startTurnForRace = async (
       target: Parameters<typeof startTurn>[0],
     ): Promise<{ readonly _tag: string }> => {
@@ -2373,14 +2438,6 @@ function useLiveMissionActions(): MissionActions {
     });
     if (launched.firstCreatedThreadId === null) {
       return missionActionFailure("Could not start the race.");
-    }
-    if (standalone) {
-      const ref = scopeThreadRef(projectRef.environmentId, launched.firstCreatedThreadId);
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(ref),
-      });
-      return missionActionSuccess();
     }
     void navigate({ to: "/mission" });
     const failures = launched.failedModels.length;
@@ -2441,6 +2498,7 @@ function useLiveMissionActions(): MissionActions {
         baseBranch: left.branch,
       },
       true,
+      left.groupId,
     );
   };
 
@@ -2579,7 +2637,7 @@ function useLiveMissionActions(): MissionActions {
       );
       if (list.length === 0) return missionActionFailure("No active threads to message.");
       const { succeeded, failures, failedKeys } = await batch(list, (key) =>
-        startTurnMessage(key, text),
+        startTurnMessage(key, text, { skipHistoryLoad: true }),
       );
       if (failures.length > 0) {
         const reason = failures[0] ?? "The message could not be sent.";
@@ -2828,6 +2886,11 @@ function useLiveMissionActions(): MissionActions {
           recordWinner: (raceId, winner) => {
             saveRaceWinner(raceId, winner);
             engine.refresh();
+          },
+          hasMessagedWinner: (raceId, candidateKey) =>
+            messagedRaceWinners.get(canonicalRaceId(raceId)) === candidateKey,
+          markWinnerMessaged: (raceId, candidateKey) => {
+            messagedRaceWinners.set(canonicalRaceId(raceId), candidateKey);
           },
           getFamilyForThread: (candidateKey) => engine.getFamilyForThread(candidateKey),
           getThread: (candidateKey) => engine.getThread(candidateKey),

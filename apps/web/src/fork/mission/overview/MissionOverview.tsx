@@ -18,6 +18,7 @@ import { observeResize } from "../../../lib/observeResize";
 import { createPortal } from "react-dom";
 
 import {
+  cleanSummaryText,
   enabledMissionHarnesses,
   groupMissionHarnesses,
   agoLabel,
@@ -397,12 +398,19 @@ function ComparisonColumn({ thread }: { readonly thread: MissionThread }) {
           {label}
         </button>
       </header>
-      {mode === "live" && ref ? (
+      {mist ? (
+        <div className="mission-compare-blind">
+          <p className={`mission-tone-${missionStateTone(thread.state)}`}>
+            {missionStateLabel(thread.state)}
+          </p>
+          <p>Model controls are hidden until a winner is picked.</p>
+        </div>
+      ) : mode === "live" && ref ? (
         <Suspense fallback={null}>
           <ThreadPane viaEnvironmentId={ref.environmentId} threadRef={ref} />
         </Suspense>
       ) : (
-        <p>{mist ? "" : thread.line}</p>
+        <p>{cleanSummaryText(thread.line) ?? ""}</p>
       )}
     </section>
   );
@@ -526,6 +534,7 @@ function OverviewCard({
   );
   const blindByRace = useMissionStore((state) => state.race.blindByRace);
   const setCursorKey = useMissionStore((state) => state.setCursorKey);
+  const now = useMissionNow();
   const lead = threads.get(family.lead);
   const front = threads.get(family.front) ?? lead;
   const artifacts = useMissionArtifacts(front?.key ?? null, detailed);
@@ -582,6 +591,13 @@ function OverviewCard({
       : mistActive
         ? maskMistText(family.title || lead.title, runs, harnesses)
         : family.title || lead.title;
+  const runArt0 = useMissionArtifacts(isRace ? (runs[0]?.key ?? null) : null, detailed && isRace);
+  const runArt1 = useMissionArtifacts(isRace ? (runs[1]?.key ?? null) : null, detailed && isRace);
+  const runArt2 = useMissionArtifacts(isRace ? (runs[2]?.key ?? null) : null, detailed && isRace);
+  const runArt3 = useMissionArtifacts(isRace ? (runs[3]?.key ?? null) : null, detailed && isRace);
+  const hasRacePreview =
+    isRace &&
+    (runArt0.length > 0 || runArt1.length > 0 || runArt2.length > 0 || runArt3.length > 0);
   const showPreview =
     lead !== undefined &&
     !isRace &&
@@ -687,7 +703,7 @@ function OverviewCard({
   if (lead !== undefined && front !== undefined && state !== null) {
     if (isRace) {
       const count = Math.min(4, runs.length);
-      body = (
+      body = hasRacePreview ? (
         <div className="mission-race-strip">
           {runs.slice(0, 4).map((run, index) => (
             <button
@@ -718,6 +734,34 @@ function OverviewCard({
                   <ProviderMark driverKind={run.driverKind} label={run.title} size={14} />
                 )}
               </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="mission-race-rows">
+          {runs.slice(0, 4).map((run, index) => (
+            <button
+              type="button"
+              key={run.key}
+              aria-label={
+                mistActive ? `Compare ${raceRunName(index)}` : `Compare ${run.model ?? run.title}`
+              }
+              className="mission-race-row-item"
+              onClick={(event) => {
+                event.stopPropagation();
+                open();
+              }}
+            >
+              {mistActive ? (
+                <BlindMark index={index} />
+              ) : (
+                <ProviderMark driverKind={run.driverKind} label={run.title} size={14} />
+              )}
+              <b>{mistActive ? raceRunName(index) : (run.model ?? run.title)}</b>
+              <span className={`mission-tone-${missionStateTone(run.state)}`}>
+                {missionStateLabel(run.state)}
+              </span>
+              {!mistActive ? <em>{run.workedFor ?? agoLabel(run.since, now)}</em> : null}
             </button>
           ))}
         </div>
@@ -1282,7 +1326,7 @@ function OverviewCard({
               ? statusLine(lead, front)
               : state === "dep" && working
                 ? `${working} agent${working === 1 ? "" : "s"} working${waiting ? ", " + waiting + " waiting" : ""}`
-                : (question?.question ?? front.line ?? reply)}
+                : (question?.question ?? cleanSummaryText(front.line) ?? cleanSummaryText(reply))}
           </p>
         )}
         {agents ? (

@@ -734,11 +734,18 @@ export function resolveRaceFollowUpRuns(input: {
 }
 
 export function canSettleReviewThread(
-  thread: Pick<MissionThread, "state"> | null,
+  thread:
+    | (Pick<MissionThread, "state"> & {
+        readonly pullRequest?: Pick<MissionPullRequest, "state"> | null;
+      })
+    | null,
   browse: boolean,
 ): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
   if (browse || thread === null) {
     return { ok: false, reason: "Nothing to settle here." };
+  }
+  if (thread.pullRequest?.state === "open") {
+    return { ok: false, reason: "Merge or close the PR instead of settling." };
   }
   switch (thread.state) {
     case "done":
@@ -1344,6 +1351,8 @@ export async function livePickRaceWithPorts(
     readonly captureUndo?: (key: string) => (() => Promise<void>) | null;
     readonly recordedWinner?: (raceId: string) => string | null;
     readonly recordWinner?: (raceId: string, winner: string | null) => void;
+    readonly hasMessagedWinner?: (raceId: string, key: string) => boolean;
+    readonly markWinnerMessaged?: (raceId: string, key: string) => void;
   },
   key: string,
 ): Promise<MissionActionResult> {
@@ -1361,13 +1370,14 @@ export async function livePickRaceWithPorts(
   }
   const raceId = thread.raceId;
   const earlier = ports.recordedWinner?.(raceId) ?? null;
-  if (earlier !== key) {
+  const alreadyMessaged = earlier === key || ports.hasMessagedWinner?.(raceId, key) === true;
+  if (!alreadyMessaged) {
     const messageResult = await ports.message(
       key,
       "This one wins. Keep the work on this branch. Do not merge, delete branches, or modify other checkouts.",
     );
     if (!messageResult.ok) return messageResult;
-    ports.recordWinner?.(raceId, key);
+    ports.markWinnerMessaged?.(raceId, key);
   }
   const losers = family.members.filter((member) => {
     if (member === key) return false;
@@ -1392,12 +1402,16 @@ export async function livePickRaceWithPorts(
       failed.push(outcome.error ?? loser);
     }
   }
+  if (failed.length === 0) {
+    ports.recordWinner?.(raceId, key);
+  }
   const undo: MissionUndo | null =
-    settled.length > 0 || (ports.recordWinner !== undefined && earlier !== key)
+    settled.length > 0 ||
+    (failed.length === 0 && ports.recordWinner !== undefined && earlier !== key)
       ? {
           label: "Undo",
           run: async () => {
-            ports.recordWinner?.(raceId, earlier);
+            if (failed.length === 0) ports.recordWinner?.(raceId, earlier);
             for (const settledKey of settled) {
               const undoFn = undoByKey.get(settledKey);
               if (undoFn !== undefined) await undoFn();
