@@ -43,7 +43,8 @@ import type {
 } from "./source";
 import { missionActionFailure, missionActionSuccess, missionActionUnsupported } from "./source";
 import { classifyThreadGroupKind } from "../sidebar/sidebarMissionState";
-import { godOfChat, withoutBrief } from "../cabins/cabins";
+import type { HomeTarget } from "../cabins/cabinsHome";
+import { hiddenAsGodChat, withoutBrief } from "../cabins/cabins";
 import { canonicalRaceId, orderRaceRuns } from "./mist";
 
 export interface LivePresentationInfo {
@@ -62,6 +63,8 @@ export interface LiveSnapshotInput {
   readonly now: number;
   /** The picked run of each race, by race id. */
   readonly raceWinners?: ReadonlyMap<string, string>;
+  /** Where the gods' own chats live. */
+  readonly home?: HomeTarget | null;
 }
 
 export interface LiveSnapshot {
@@ -770,7 +773,7 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
   for (const shell of input.shells) {
     if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
     if (shell.lineage.workflowStep === true || shell.workflowRun !== null) continue;
-    if (godOfChat(shell.group?.id) !== null) continue;
+    if (hiddenAsGodChat(shell, input.home ?? null)) continue;
     if (
       shell.lineage.relationshipToParent === "subagent" &&
       shell.source.creationSource === "provider"

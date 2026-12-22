@@ -20,7 +20,27 @@ import { environmentPresentations, environmentSummaries } from "../../state/pres
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { cabinGroup, GODS, type GodId } from "./cabins";
-import { findGodChatThread, godChatCreateGuard, resolveHomeTarget } from "./cabinsHome";
+import {
+  findGodChatThread,
+  godChatCreateGuard,
+  resolveHomeTarget,
+  type HomeTarget,
+} from "./cabinsHome";
+
+/** The home project on the server, or null while either is out of reach. */
+export function readHomeTarget(): HomeTarget | null {
+  const presentations = appAtomRegistry.get(environmentPresentations.presentationsAtom);
+  return resolveHomeTarget({
+    environments: [...presentations.entries()].map(([environmentId, presentation]) => ({
+      environmentId,
+      label: presentation.entry.target.label,
+    })),
+    connectedEnvironmentIds: new Set<EnvironmentId>(
+      appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom),
+    ),
+    projects: readProjects(),
+  });
+}
 
 /** Opens a god's own chat, whether or not it has messages yet. */
 export function useOpenGod(): (god: GodId) => void {
@@ -29,16 +49,7 @@ export function useOpenGod(): (god: GodId) => void {
     const connectedIds = new Set<EnvironmentId>(
       appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom),
     );
-    const presentations = appAtomRegistry.get(environmentPresentations.presentationsAtom);
-    const environments = [...presentations.entries()].map(([environmentId, presentation]) => ({
-      environmentId,
-      label: presentation.entry.target.label,
-    }));
-    const home = resolveHomeTarget({
-      environments,
-      connectedEnvironmentIds: connectedIds,
-      projects: readProjects(),
-    });
+    const home = readHomeTarget();
     const threads = readThreadShells();
     const existing = findGodChatThread(god, threads, connectedIds, home);
     if (existing) {

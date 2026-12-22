@@ -10,6 +10,7 @@ import {
   godChatGroup,
   godOfChat,
   godOfThread,
+  hiddenAsGodChat,
   isGodChatThread,
   isReservedGodChatGroup,
   stripBriefOrLeadingFragment,
@@ -83,6 +84,26 @@ describe("cabin ownership", () => {
     const multiParagraph = "[You are testing this]\n\nParagraph 1.\n\nParagraph 2.";
     expect(withoutBrief(multiParagraph)).toBe(multiParagraph);
     expect(cabinBriefGodOfText(fakeCabin)).toBeNull();
+  });
+
+  it("still hides a chat brief written before a god's job or model changed", () => {
+    const old = godChatBrief("pluto")
+      .replace("Quota and spending", "Money")
+      .replaceAll("deepseek-v4.1-flash", "deepseek-v3");
+    expect(old).not.toBe(godChatBrief("pluto"));
+    expect(withoutBrief(withBrief(old, "Hi\n\nthere"))).toBe("Hi\n\nthere");
+  });
+
+  it("hides chats by group alone only while the home is unknown", () => {
+    const home = {
+      environmentId: EnvironmentId.make("home-env"),
+      projectId: ProjectId.make("home-proj"),
+    };
+    const stray = { ...home, projectId: ProjectId.make("other"), group: godChatGroup("pluto") };
+    expect(hiddenAsGodChat(stray, home)).toBe(false);
+    expect(hiddenAsGodChat(stray, null)).toBe(true);
+    expect(hiddenAsGodChat({ ...stray, ...home }, home)).toBe(true);
+    expect(hiddenAsGodChat({ ...home, group: cabinGroup("pluto") }, null)).toBe(false);
   });
 
   it("strips a server-truncated leading fragment of a known brief without touching user text", () => {

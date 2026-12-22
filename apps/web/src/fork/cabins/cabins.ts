@@ -66,6 +66,19 @@ export function isGodChatThread(
   return godOfChat(thread.group?.id);
 }
 
+/**
+ * Whether lists leave this thread out because it is a god's chat. While the home is unknown the
+ * reserved group alone decides, so chats don't surface as threads whenever the server is offline.
+ */
+export function hiddenAsGodChat(
+  thread: Parameters<typeof isGodChatThread>[0],
+  home: Parameters<typeof isGodChatThread>[1],
+): boolean {
+  return home === null
+    ? isReservedGodChatGroup(thread.group?.id)
+    : isGodChatThread(thread, home) !== null;
+}
+
 /** Threads without a cabin, including ones in ordinary groups, belong to Hermes. */
 export function godOfThread(groupId: string | null | undefined): GodId {
   if (groupId?.startsWith(CABIN)) {
@@ -136,6 +149,11 @@ const EXACT_CABIN_BRIEF_PREFIXES = GOD_IDS.map((god) => ({
   prefix: `${cabinBrief(god)}\n\n`,
 }));
 const EXACT_GOD_CHAT_BRIEF_PREFIXES = GOD_IDS.map((god) => `${godChatBrief(god)}\n\n`);
+/** The parts of a chat brief that must stay fixed, so chats started under older wording stay clean. */
+const GOD_CHAT_BRIEF_OPENINGS = GOD_IDS.map(
+  (god) => `[You are ${GODS[god].name}, keeper of Dern's "`,
+);
+const GOD_CHAT_BRIEF_END = "Link every thread you mention.]\n\n";
 const ALL_EXACT_BRIEF_PREFIXES: readonly string[] = [
   ...EXACT_CABIN_BRIEF_PREFIXES.map((entry) => entry.prefix),
   ...EXACT_GOD_CHAT_BRIEF_PREFIXES,
@@ -150,10 +168,14 @@ export function cabinBriefGodOfText(text: string): GodId | null {
   return null;
 }
 
-/** Hides the brief when a message is shown. Matches only exact generated briefs. */
+/** Hides the brief when a message is shown. Matches only generated briefs, never a user's brackets. */
 export function withoutBrief(text: string): string {
   for (const prefix of ALL_EXACT_BRIEF_PREFIXES) {
     if (text.startsWith(prefix)) return text.slice(prefix.length);
+  }
+  if (GOD_CHAT_BRIEF_OPENINGS.some((opening) => text.startsWith(opening))) {
+    const end = text.indexOf(GOD_CHAT_BRIEF_END);
+    if (end !== -1) return text.slice(end + GOD_CHAT_BRIEF_END.length);
   }
   return text;
 }

@@ -3,10 +3,9 @@ import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import { useState } from "react";
 
 import { appAtomRegistry } from "../../../rpc/atomRegistry";
-import { environmentPresentations } from "../../../state/presentation";
 import { environmentProjects, projectEnvironment } from "../../../state/projects";
-import { DERN_CODE_REPO_KEY, GODS, type GodId } from "../../cabins/cabins";
-import { isPreferredHomeServerLabel } from "../../cabins/cabinsHome";
+import { GODS, type GodId } from "../../cabins/cabins";
+import { readHomeTarget } from "../../cabins/navigation";
 import { useMissionMode } from "../source";
 import { MissionMenu, type MissionMenuItem } from "../ui";
 
@@ -25,42 +24,23 @@ export function parseCabinRuleLines(markdown: string): readonly string[] {
 }
 
 async function readCabinRules(god: GodId): Promise<RulesState> {
-  const presentations = appAtomRegistry.get(environmentPresentations.presentationsAtom);
-  const projects = appAtomRegistry.get(environmentProjects.projectsAtom);
-
-  const candidates = [...presentations.entries()].flatMap(([environmentId, environment]) => {
-    const project = projects.find(
+  const home = readHomeTarget();
+  const project = appAtomRegistry
+    .get(environmentProjects.projectsAtom)
+    .find(
       (candidate) =>
-        candidate.environmentId === environmentId &&
-        candidate.repositoryIdentity?.canonicalKey === DERN_CODE_REPO_KEY,
+        candidate.id === home?.projectId && candidate.environmentId === home.environmentId,
     );
-    return project
-      ? [{ environmentId, label: environment.entry.target.label, environment, project }]
-      : [];
-  });
-
-  if (candidates.length === 0) {
-    return { status: "offline", reason: "No dern-code project connected." };
-  }
-
-  const preferred =
-    candidates.find((candidate) => isPreferredHomeServerLabel(candidate.label)) ??
-    candidates.find((candidate) => candidate.environment.connection.phase === "connected") ??
-    candidates[0]!;
-
-  if (preferred.environment.connection.phase !== "connected") {
-    return {
-      status: "offline",
-      reason: `${preferred.label} is offline.`,
-    };
+  if (!project) {
+    return { status: "offline", reason: "Your server is offline, or it has no dern-code project." };
   }
 
   const result = await executeAtomQuery(
     appAtomRegistry,
     projectEnvironment.readFile({
-      environmentId: preferred.environmentId,
+      environmentId: project.environmentId,
       input: {
-        cwd: preferred.project.workspaceRoot,
+        cwd: project.workspaceRoot,
         relativePath: `cabins/${god}.md`,
         allowMissing: true,
       },
@@ -69,7 +49,7 @@ async function readCabinRules(god: GodId): Promise<RulesState> {
   );
 
   if (result._tag === "Failure") {
-    return { status: "offline", reason: `Could not reach ${preferred.label}.` };
+    return { status: "offline", reason: "Your server did not answer. Try again." };
   }
 
   if (result.value.exists === false) {
