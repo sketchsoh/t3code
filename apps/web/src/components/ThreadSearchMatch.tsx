@@ -58,6 +58,7 @@ export function ThreadSearchMatchExcerpt(props: {
 }) {
   const isUser = props.match.source === "user";
   const snippet = isUser ? stripBriefOrLeadingFragment(props.match.snippet) : props.match.snippet;
+  if (isUser && snippet.length === 0) return null;
   return (
     <span className="flex min-w-0 gap-1 text-xs text-muted-foreground/85">
       <span className={cn("shrink-0", isUser ? "text-info-foreground" : "text-success-foreground")}>
