@@ -14,6 +14,8 @@ import {
 } from "./browserSurfaceStore";
 import { observeResize } from "../lib/observeResize";
 
+const SLIDE_TRANSITION_PROPERTIES = new Set(["transform", "translate", "scale", "width"]);
+
 interface BrowserSurfaceSlotProps {
   readonly tabId: string;
   readonly visible: boolean;
@@ -127,41 +129,47 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
       ...document.querySelectorAll('[data-slot="sidebar-gap"], [data-slot="sidebar-inset"]'),
     );
     const stopObserving = observeResize(observed, update);
-    // Track inline panel transform slides (open/close) on each frame until they settle.
+    // Track inline panel slide transitions (transform/translate/scale/width) on each frame until they settle.
     let transitionFrame = 0;
-    const hasRunningTransform = () =>
+    const isPanelSlideEvent = (event: Event): event is TransitionEvent =>
+      event instanceof TransitionEvent &&
+      event.target === panel &&
+      SLIDE_TRANSITION_PROPERTIES.has(event.propertyName);
+    const hasRunningSlide = () =>
       panel
         ?.getAnimations()
         .some(
           (animation) =>
             animation.playState === "running" &&
             animation instanceof CSSTransition &&
-            animation.transitionProperty === "transform",
+            SLIDE_TRANSITION_PROPERTIES.has(animation.transitionProperty),
         ) ?? false;
-    const tickTransform = () => {
+    const tickSlide = () => {
       transitionFrame = 0;
       update();
-      if (hasRunningTransform()) {
-        transitionFrame = window.requestAnimationFrame(tickTransform);
+      if (hasRunningSlide()) {
+        transitionFrame = window.requestAnimationFrame(tickSlide);
       }
     };
-    const startTransformTracking = () => {
+    const startSlideTracking = (event?: Event) => {
+      if (event && !isPanelSlideEvent(event)) return;
       if (transitionFrame === 0) {
-        transitionFrame = window.requestAnimationFrame(tickTransform);
+        transitionFrame = window.requestAnimationFrame(tickSlide);
       }
     };
-    const stopTransformTracking = () => {
-      if (transitionFrame !== 0) {
+    const stopSlideTracking = (event: Event) => {
+      if (!isPanelSlideEvent(event)) return;
+      if (transitionFrame !== 0 && !hasRunningSlide()) {
         window.cancelAnimationFrame(transitionFrame);
         transitionFrame = 0;
       }
       update();
     };
     if (panel) {
-      panel.addEventListener("transitionrun", startTransformTracking);
-      panel.addEventListener("transitionend", stopTransformTracking);
-      panel.addEventListener("transitioncancel", stopTransformTracking);
-      if (hasRunningTransform()) startTransformTracking();
+      panel.addEventListener("transitionrun", startSlideTracking);
+      panel.addEventListener("transitionend", stopSlideTracking);
+      panel.addEventListener("transitioncancel", stopSlideTracking);
+      if (hasRunningSlide()) startSlideTracking();
     }
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
@@ -170,9 +178,9 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     return () => {
       stopObserving();
       if (transitionFrame !== 0) window.cancelAnimationFrame(transitionFrame);
-      panel?.removeEventListener("transitionrun", startTransformTracking);
-      panel?.removeEventListener("transitionend", stopTransformTracking);
-      panel?.removeEventListener("transitioncancel", stopTransformTracking);
+      panel?.removeEventListener("transitionrun", startSlideTracking);
+      panel?.removeEventListener("transitionend", stopSlideTracking);
+      panel?.removeEventListener("transitioncancel", stopSlideTracking);
       sheet?.removeEventListener("transitionend", update);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
