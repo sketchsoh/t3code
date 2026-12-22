@@ -3,17 +3,27 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ServerSettings } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  isProviderDriverKind,
+  ProviderDriverKind,
+  type EnvironmentId,
+  type ServerSettings,
+} from "@t3tools/contracts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
-import { ArrowUpIcon, PlusIcon, ServerIcon } from "lucide-react";
+import { ArrowUpIcon, MicIcon, PaperclipIcon, PlusIcon, ServerIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { ComposerSurface } from "../../components/chat/ComposerSurface";
+import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
 import { Button } from "../../components/ui/button";
+import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { SidebarInset } from "../../components/ui/sidebar";
+import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { readLastUsedProjectKey, resolveDefaultProjectRef } from "../../hooks/useHandleNewThread";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { newMessageId, newThreadId } from "../../lib/utils";
 import { useProjects } from "../../state/entities";
 import {
@@ -26,11 +36,15 @@ import { environmentThreadShells, threadEnvironment } from "../../state/threads"
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
+import { CabinRulesButton } from "../mission/overview/CabinRulesButton";
+import { placeOfMachine } from "../mission/places";
 import {
   DERN_CODE_REPO_KEY,
   GODS,
   godChatBrief,
   godChatGroup,
+  modelName,
+  providerDisplayName,
   withBrief,
   type GodId,
 } from "./cabins";
@@ -38,6 +52,7 @@ import "./cabins.css";
 import {
   buildGodSuggestions,
   findGodChatThread,
+  formatCabinNeedsYou,
   getCabinThreads,
   godChatCreateGuard,
   resolveHomeMachine,
@@ -93,10 +108,11 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
     projects,
   });
   const existingChat = findGodChatThread(god, quietShells, connectedSet, homeTarget);
-  const pendingRef = godChatCreateGuard.getPending(god, quietShells, connectedSet);
+  const pendingRef = godChatCreateGuard.getPending(god, quietShells, connectedSet, homeTarget);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- redirects when a god chat thread already exists or arrives from another client
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reconciles pending created chat state and redirects when a god chat thread already exists or arrives from sync
   useEffect(() => {
+    godChatCreateGuard.reconcilePending(quietShells, connectedSet, homeTarget);
     const target = existingChat
       ? scopeThreadRef(existingChat.environmentId, existingChat.id)
       : pendingRef;
@@ -106,7 +122,7 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
       params: buildThreadRouteParams(target),
       replace: true,
     });
-  }, [existingChat, pendingRef, navigate]);
+  }, [existingChat, pendingRef, quietShells, connectedSet, homeTarget, navigate]);
 
   const serverSettingsByEnvironment = new Map<
     EnvironmentId,
@@ -147,7 +163,16 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
 
   const cabinSummary = getCabinThreads(god, quietShells, homeTarget);
   const suggestions = buildGodSuggestions(god, cabinSummary);
-  const modelLabel = formatModelSlugName(info.chat.model);
+  const modelLabel = modelName(info.chat);
+  const driverKind: ProviderDriverKind = isProviderDriverKind(info.chat.instanceId)
+    ? info.chat.instanceId
+    : ProviderDriverKind.make("opencode");
+  const machineLabel =
+    home.environment?.label ??
+    (!home.ok && home.reason === "loading" ? "Connecting…" : "Dern’s Server offline");
+  const placeLabel = home.environment
+    ? (placeOfMachine(home.environment.label) ?? machineLabel)
+    : machineLabel;
 
   const send = async (raw: string) => {
     const text = raw.trim();
@@ -166,7 +191,13 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
 
         const threadId = newThreadId();
         const createdAt = new Date().toISOString();
-        const runtimeMode = "approval-required" as const;
+        const homeServerSettings =
+          serverConfigs.get(home.environment.environmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
+        const runtimeMode = resolveProjectSettings(
+          homeServerSettings,
+          home.project.id,
+          home.project,
+        ).settings.defaultRuntimeMode;
         const interactionMode = "default" as const;
         const result = await startTurn({
           environmentId: home.environment.environmentId,
@@ -215,9 +246,10 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
           replace: true,
         });
       }
+      submittingRef.current = false;
+      setSubmitting(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not start this chat. Try again.");
-    } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
@@ -249,35 +281,38 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
               }
             : {
                 title: `${modelLabel} is unavailable on ${home.environment?.label ?? "Dern’s Server"}.`,
-                detail: `Check the ${home.model.instanceId} provider in Providers settings, then come back.`,
+                detail: `Check the ${providerDisplayName(home.model.instanceId)} provider in Providers settings, then come back.`,
                 actionLabel: "Open Providers",
                 onAction: () => void navigate({ to: "/settings/providers" }),
               };
 
   return (
     <SidebarInset className="flex h-dvh min-h-0 flex-col overflow-hidden">
-      <header className="flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-3 px-4">
+      <WorkspacePageHeader className="justify-between">
         <div className="flex min-w-0 items-center gap-2.5">
           <GodFace god={god} size={20} />
           <h1 className="truncate font-semibold text-sm text-foreground">{info.name}</h1>
           <span className="truncate text-sm text-muted-foreground">{info.job}</span>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="shrink-0"
-          disabled={newThreadGroupsDisabled || defaultNewProjectRef === null}
-          title={
-            newThreadDisabledReason ??
-            (defaultNewProjectRef === null ? "Add a project first." : undefined)
-          }
-          onClick={() => newCabinThread(god)}
-        >
-          <PlusIcon className="size-4" />
-          New thread
-        </Button>
-      </header>
+        <div className="flex shrink-0 items-center gap-1">
+          <CabinRulesButton god={god} onTalk={() => undefined} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            disabled={newThreadGroupsDisabled || defaultNewProjectRef === null}
+            title={
+              newThreadDisabledReason ??
+              (defaultNewProjectRef === null ? "Add a project first." : undefined)
+            }
+            onClick={() => newCabinThread(god)}
+          >
+            <PlusIcon className="size-4" />
+            New thread
+          </Button>
+        </div>
+      </WorkspacePageHeader>
 
       <div className="scrollbar-gutter-both flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto px-6 pb-8">
         <div
@@ -287,9 +322,11 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
           <GodFace god={god} size={64} />
           <h2 className="mt-4 font-semibold text-2xl text-foreground">{info.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {god === "hermes"
-              ? `Unclaimed threads. ${countLabel(cabinSummary.threads.length, "thread")}${cabinSummary.needsYouCount > 0 ? `, ${cabinSummary.needsYouCount} need you` : ""}.`
-              : `${info.job}. ${countLabel(cabinSummary.threads.length, "thread")}${cabinSummary.needsYouCount > 0 ? `, ${cabinSummary.needsYouCount} need you` : ""}.`}
+            {god === "hermes" ? "Unclaimed threads." : `${info.job}.`}{" "}
+            {countLabel(cabinSummary.threads.length, "thread")}
+            {cabinSummary.needsYouCount > 0
+              ? `, ${formatCabinNeedsYou(cabinSummary.needsYouCount)}.`
+              : "."}
           </p>
 
           {suggestions.length > 0 ? (
@@ -337,48 +374,71 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) shrink-0 px-4 pb-5">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send(draft);
-          }}
-          className="flex items-center gap-2 rounded-2xl border border-border bg-card/90 px-3 py-2 shadow-sm"
-        >
-          <textarea
-            rows={1}
-            autoFocus
-            aria-label={`Message ${info.name}`}
-            placeholder={`Message ${info.name}`}
-            value={draft}
-            disabled={submitting || !home.ok}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      <div className="chat-composer-lane w-full shrink-0 px-4 pb-5">
+        <ComposerSurface.Shell>
+          <ComposerSurface.Host>
+            <form
+              onSubmit={(event) => {
                 event.preventDefault();
                 void send(draft);
-              }
-            }}
-            className="min-h-7 flex-1 resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
-          />
-          <Button
-            type="submit"
-            size="icon-sm"
-            disabled={!home.ok || !draft.trim() || submitting}
-            aria-label={`Send message to ${info.name}`}
+              }}
+              className="relative z-10 flex items-center gap-2 rounded-2xl px-3 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring/60"
+            >
+              <span className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground/70">
+                <PaperclipIcon className="size-4" aria-hidden />
+              </span>
+              <textarea
+                rows={1}
+                autoFocus
+                aria-label={`Message ${info.name}`}
+                placeholder={`Message ${info.name}`}
+                value={draft}
+                disabled={submitting || !home.ok}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void send(draft);
+                  }
+                }}
+                className="min-h-7 flex-1 resize-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
+              />
+              {draft.trim() ? (
+                <Button
+                  type="submit"
+                  size="icon-sm"
+                  disabled={!home.ok || submitting}
+                  aria-label={`Send message to ${info.name}`}
+                >
+                  <ArrowUpIcon className="size-4" />
+                </Button>
+              ) : (
+                <span
+                  aria-hidden
+                  className="inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground/70"
+                >
+                  <MicIcon className="size-4" />
+                </span>
+              )}
+            </form>
+          </ComposerSurface.Host>
+        </ComposerSurface.Shell>
+        <div className="mx-auto mt-2 flex w-full max-w-(--chat-content-max-width) items-center justify-between gap-3 px-2 text-xs text-muted-foreground">
+          <SharedTooltipTrigger
+            render={<span className="inline-flex min-w-0 items-center gap-1.5 truncate" />}
+            label={machineLabel}
           >
-            <ArrowUpIcon className="size-4" />
-          </Button>
-        </form>
-        <div className="mt-2 flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
+            <ServerIcon className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{placeLabel}</span>
+          </SharedTooltipTrigger>
           <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-            <ServerIcon className="size-3.5 shrink-0" />
-            <span className="truncate">
-              {home.environment?.label ??
-                (!home.ok && home.reason === "loading" ? "Connecting…" : "Dern’s Server offline")}
-            </span>
+            <ProviderInstanceIcon
+              driverKind={driverKind}
+              displayName={providerDisplayName(info.chat.instanceId)}
+              className="size-3.5 shrink-0"
+            />
+            <span className="truncate">{modelLabel}</span>
           </span>
-          <span className="truncate">{modelLabel}</span>
           <span className="shrink-0">
             Can reach {countLabel(cabinSummary.threads.length, "thread")}
           </span>

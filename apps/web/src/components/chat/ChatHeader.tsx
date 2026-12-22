@@ -58,6 +58,7 @@ import { missionThreadKey } from "../../fork/mission/model";
 import { GODS, type GodId } from "../../fork/cabins/cabins";
 import { GodFace } from "../../fork/cabins/GodFace";
 import { useNewCabinThread } from "../../fork/cabins/navigation";
+import { CabinRulesButton } from "../../fork/mission/overview/CabinRulesButton";
 import { PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
 
@@ -346,6 +347,7 @@ export const ChatHeader = memo(function ChatHeader({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+          <CabinRulesButton god={godChatId} onTalk={() => undefined} />
           <Button type="button" variant="ghost" size="sm" onClick={() => newCabinThread(godChatId)}>
             <PlusIcon className="size-4" />
             <T>New thread</T>

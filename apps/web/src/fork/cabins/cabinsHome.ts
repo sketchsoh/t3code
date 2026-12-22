@@ -188,16 +188,20 @@ function shortThreadTitle(thread: Pick<CabinThreadItem, "title" | "group">): str
   return `${cleaned.slice(0, 37).trimEnd()}…`;
 }
 
+export function formatCabinNeedsYou(count: number): string {
+  return count === 1 ? "1 needs you" : `${count} need you`;
+}
+
 export function buildGodSuggestions(god: GodId, summary: CabinThreadSummary): readonly string[] {
   const suggestions: string[] = [];
   if (god === "hermes") {
     suggestions.push("What's unclaimed?");
     const top = summary.needsYou[0] ?? summary.threads[0];
     if (top) {
-      suggestions.push(`Which cabin should ${shortThreadTitle(top)} go to?`);
+      suggestions.push(`Which cabin should “${shortThreadTitle(top)}” go to?`);
     }
     if (summary.threads[1]) {
-      suggestions.push(`Catch me up on ${shortThreadTitle(summary.threads[1])}`);
+      suggestions.push(`Catch me up on “${shortThreadTitle(summary.threads[1])}”`);
     }
     return suggestions;
   }
@@ -207,10 +211,10 @@ export function buildGodSuggestions(god: GodId, summary: CabinThreadSummary): re
   const active =
     summary.working[0] ?? summary.threads.find((thread) => thread.id !== attention?.id);
   if (attention) {
-    suggestions.push(`What is ${shortThreadTitle(attention)} waiting on?`);
+    suggestions.push(`What is “${shortThreadTitle(attention)}” waiting on?`);
   }
   if (active) {
-    suggestions.push(`Status on ${shortThreadTitle(active)}`);
+    suggestions.push(`Status on “${shortThreadTitle(active)}”`);
   }
   return suggestions;
 }
@@ -343,6 +347,8 @@ export function resolveHomeMachine(input: {
   };
 }
 
+export const PENDING_GOD_CHAT_TTL_MS = 30_000;
+
 export interface GodChatCreateGuard {
   run: (
     god: GodId,
@@ -350,25 +356,72 @@ export interface GodChatCreateGuard {
   ) => Promise<ScopedThreadRef | null>;
   getPending: (
     god: GodId,
-    threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "id">[],
+    threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "id">[],
     connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
+    home?: HomeTarget | null,
+    nowMs?: number,
   ) => ScopedThreadRef | null;
-  rememberCreated: (god: GodId, ref: ScopedThreadRef) => void;
+  reconcilePending: (
+    threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "id">[],
+    connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
+    home?: HomeTarget | null,
+    nowMs?: number,
+  ) => void;
+  rememberCreated: (god: GodId, ref: ScopedThreadRef, nowMs?: number) => void;
   clearCreated: (god: GodId) => void;
 }
 
-export function createGodChatGuard(): GodChatCreateGuard {
+export function createGodChatGuard(now: () => number = Date.now): GodChatCreateGuard {
   const inFlight = new Map<GodId, Promise<ScopedThreadRef | null>>();
-  const pendingCreated = new Map<GodId, ScopedThreadRef>();
+  const pendingCreated = new Map<GodId, { readonly ref: ScopedThreadRef; readonly at: number }>();
+
+  const dropIfResolved = (
+    god: GodId,
+    threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "id">[],
+    connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
+    home: HomeTarget | null | undefined,
+    nowMs: number,
+  ): ScopedThreadRef | null => {
+    const entry = pendingCreated.get(god);
+    if (!entry) return null;
+    if (nowMs - entry.at >= PENDING_GOD_CHAT_TTL_MS) {
+      pendingCreated.delete(god);
+      return null;
+    }
+    if (!connectedEnvironmentIds.has(entry.ref.environmentId)) {
+      pendingCreated.delete(god);
+      return null;
+    }
+    if (home !== undefined && (home === null || entry.ref.environmentId !== home.environmentId)) {
+      pendingCreated.delete(god);
+      return null;
+    }
+    if (
+      threads.some(
+        (thread) =>
+          thread.environmentId === entry.ref.environmentId &&
+          thread.id === entry.ref.threadId &&
+          (home === undefined || home === null || thread.projectId === home.projectId),
+      )
+    ) {
+      pendingCreated.delete(god);
+      return null;
+    }
+    return entry.ref;
+  };
+
   return {
     run(god, create) {
       const existing = pendingCreated.get(god);
-      if (existing) return Promise.resolve(existing);
+      if (existing && now() - existing.at < PENDING_GOD_CHAT_TTL_MS) {
+        return Promise.resolve(existing.ref);
+      }
+      if (existing) pendingCreated.delete(god);
       const pending = inFlight.get(god);
       if (pending) return pending;
       const promise = create()
         .then((ref) => {
-          if (ref) pendingCreated.set(god, ref);
+          if (ref) pendingCreated.set(god, { ref, at: now() });
           return ref;
         })
         .finally(() => {
@@ -377,26 +430,16 @@ export function createGodChatGuard(): GodChatCreateGuard {
       inFlight.set(god, promise);
       return promise;
     },
-    getPending(god, threads, connectedEnvironmentIds) {
-      const ref = pendingCreated.get(god);
-      if (!ref) return null;
-      if (!connectedEnvironmentIds.has(ref.environmentId)) {
-        pendingCreated.delete(god);
-        return null;
-      }
-      // Once sync delivers the shell (archived or live), drop the temporary pending entry.
-      if (
-        threads.some(
-          (thread) => thread.environmentId === ref.environmentId && thread.id === ref.threadId,
-        )
-      ) {
-        pendingCreated.delete(god);
-        return null;
-      }
-      return ref;
+    getPending(god, threads, connectedEnvironmentIds, home, nowMs = now()) {
+      return dropIfResolved(god, threads, connectedEnvironmentIds, home, nowMs);
     },
-    rememberCreated: (god, ref) => {
-      pendingCreated.set(god, ref);
+    reconcilePending(threads, connectedEnvironmentIds, home, nowMs = now()) {
+      for (const god of pendingCreated.keys()) {
+        dropIfResolved(god, threads, connectedEnvironmentIds, home, nowMs);
+      }
+    },
+    rememberCreated: (god, ref, nowMs = now()) => {
+      pendingCreated.set(god, { ref, at: nowMs });
     },
     clearCreated: (god) => {
       pendingCreated.delete(god);

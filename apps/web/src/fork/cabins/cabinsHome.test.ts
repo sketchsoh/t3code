@@ -9,8 +9,10 @@ import {
   createGodChatGuard,
   extractBriefPrefix,
   findGodChatThread,
+  formatCabinNeedsYou,
   isPreferredHomeServerLabel,
   normalizeMachineLabel,
+  PENDING_GOD_CHAT_TTL_MS,
   resolveCabinBriefForSend,
   resolveHomeTarget,
 } from "./cabinsHome";
@@ -95,7 +97,11 @@ describe("god chat duplicate-create guard and pending lifecycle", () => {
     expect(guard.getPending("aphrodite", [], new Set([env]))).toEqual(ref);
     // Sync delivered the shell -> drop pending immediately.
     expect(
-      guard.getPending("aphrodite", [{ environmentId: env, id: threadId }], new Set([env])),
+      guard.getPending(
+        "aphrodite",
+        [{ environmentId: env, projectId: ProjectId.make("dern-code"), id: threadId }],
+        new Set([env]),
+      ),
     ).toBeNull();
     // Subsequent lookup stays cleared.
     expect(guard.getPending("aphrodite", [], new Set([env]))).toBeNull();
@@ -103,6 +109,14 @@ describe("god chat duplicate-create guard and pending lifecycle", () => {
     // Disconnecting the environment drops pending too.
     guard.rememberCreated("anubis", ref);
     expect(guard.getPending("anubis", [], new Set())).toBeNull();
+
+    // Pending entry expires after PENDING_GOD_CHAT_TTL_MS.
+    let fakeNow = 1_000;
+    const timed = createGodChatGuard(() => fakeNow);
+    timed.rememberCreated("pluto", ref, fakeNow);
+    expect(timed.getPending("pluto", [], new Set([env]))).toEqual(ref);
+    fakeNow += PENDING_GOD_CHAT_TTL_MS;
+    expect(timed.getPending("pluto", [], new Set([env]))).toBeNull();
   });
 
   it("finds existing god chats only within the home environment and project", () => {
@@ -223,7 +237,9 @@ describe("cabin brief-once and handoff logic", () => {
     ).toBe(cabinBrief("anubis"));
   });
 
-  it("uses neutral labels for race runs in god suggestions", () => {
+  it("uses neutral labels for race runs and quotes titles in suggestions", () => {
+    expect(formatCabinNeedsYou(1)).toBe("1 needs you");
+    expect(formatCabinNeedsYou(2)).toBe("2 need you");
     const raceItem = {
       id: ThreadId.make("r1"),
       environmentId: EnvironmentId.make("e1"),
@@ -241,7 +257,7 @@ describe("cabin brief-once and handoff logic", () => {
       working: [],
       needsYouCount: 1,
     });
-    expect(suggestions.join(" ")).toContain("Night scene");
+    expect(suggestions.join(" ")).toContain("“Night scene”");
     expect(suggestions.join(" ")).not.toContain("claude-opus");
   });
 });
