@@ -459,12 +459,18 @@
     display: grid;
     grid-template-columns:
       minmax(210px, 1.2fr) minmax(160px, 1.6fr) minmax(160px, 1.6fr)
-      90px 80px 96px;
+      90px 96px;
     align-items: center;
     min-height: 46px;
     border-top: 1px solid color-mix(in srgb, var(--mission-foreground) 12%, transparent);
     font-variant-numeric: tabular-nums;
     gap: 10px;
+  }
+
+  .olympus-table[data-tokens] .olympus-row {
+    grid-template-columns:
+      minmax(210px, 1.2fr) minmax(160px, 1.6fr) minmax(160px, 1.6fr)
+      90px 80px 96px;
   }
 
   .olympus-stance {
