@@ -142,6 +142,21 @@ describe("olympus result parsing", () => {
     expect(updated.latestFinishedRunHasValidBlock).toBe(true);
     expect(updated.latestBlockInvalid).toBe(false);
 
+    // Intermediate (done: false) block in a finished turn must not count as final.
+    const intermediate = {
+      id: "m3",
+      runId: "run-3",
+      role: "assistant",
+      text: `Round 3\n\`\`\`olympus\n${JSON.stringify({ ...VALID_RESULT, round: 3, done: false })}\n\`\`\``,
+    };
+    const afterIntermediate = extractLatestOlympusResult(
+      [first, fixed, intermediate],
+      3,
+      cache,
+      "run-3",
+    );
+    expect(afterIntermediate.latestFinishedRunHasValidBlock).toBe(false);
+
     // Switching meetings clears the scoped cache.
     cache.reset("env-1:thread-2");
     expect(cache.byMessageId.size).toBe(0);

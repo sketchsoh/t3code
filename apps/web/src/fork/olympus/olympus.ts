@@ -283,7 +283,9 @@ interface ParsedBlockCacheEntry {
 
 interface MessageBlockCacheEntry {
   readonly expectedKey: string;
-  readonly closedCount: number;
+  readonly rawText: string;
+  readonly sawBlock: boolean;
+  readonly latestValid: OlympusResult | null;
   readonly closedEnd: number;
   readonly blocks: ParsedBlockCacheEntry[];
 }
@@ -308,6 +310,8 @@ export function createOlympusParserCache(): OlympusParserCache {
   return cache;
 }
 
+const OLYMPUS_SINGLE_FENCE_RE = /```olympus[ \t]*\r?\n([\s\S]*?)```/g;
+
 function parseMessageClosedBlocks(
   messageId: string,
   text: string,
@@ -315,38 +319,47 @@ function parseMessageClosedBlocks(
   expectedKey: string,
   cache?: OlympusParserCache,
 ): { readonly valid: OlympusResult | null; readonly sawBlock: boolean } {
-  const sawBlock = hasOlympusFence(text);
-  if (!sawBlock) return { valid: null, sawBlock: false };
-
-  const blocks = extractOlympusBlocksFromText(text);
   const existing = cache?.byMessageId.get(messageId);
-  const canReuse = existing !== undefined && existing.expectedKey === expectedKey;
-  const cachedBlocks: ParsedBlockCacheEntry[] = canReuse ? existing.blocks : [];
-
-  let latestValid: OlympusResult | null = null;
-  for (let i = 0; i < blocks.length; i += 1) {
-    const raw = blocks[i]!;
-    const prev = cachedBlocks[i];
-    if (prev && prev.raw === raw) {
-      if (prev.valid !== null) latestValid = prev.valid;
-      continue;
-    }
-    const valid = parseOlympusResultJson(raw, expected);
-    cachedBlocks[i] = { raw, valid };
-    if (valid !== null) latestValid = valid;
+  if (existing !== undefined && existing.expectedKey === expectedKey && existing.rawText === text) {
+    return { valid: existing.latestValid, sawBlock: existing.sawBlock };
   }
-  if (cachedBlocks.length > blocks.length) {
-    cachedBlocks.length = blocks.length;
+
+  const canIncremental =
+    existing !== undefined &&
+    existing.expectedKey === expectedKey &&
+    text.length >= existing.closedEnd &&
+    text.startsWith(existing.rawText.slice(0, existing.closedEnd));
+
+  const cachedBlocks: ParsedBlockCacheEntry[] = canIncremental ? existing.blocks : [];
+  let scanFrom = canIncremental ? existing.closedEnd : 0;
+  let latestValid: OlympusResult | null = canIncremental ? existing.latestValid : null;
+  let sawBlock = canIncremental ? existing.sawBlock : false;
+
+  if (!sawBlock && text.includes("```olympus", scanFrom)) {
+    sawBlock = true;
+  }
+
+  OLYMPUS_SINGLE_FENCE_RE.lastIndex = scanFrom;
+  let match: RegExpExecArray | null;
+  while ((match = OLYMPUS_SINGLE_FENCE_RE.exec(text)) !== null) {
+    sawBlock = true;
+    const raw = match[1] ?? "";
+    const valid = parseOlympusResultJson(raw, expected);
+    cachedBlocks.push({ raw, valid });
+    if (valid !== null) latestValid = valid;
+    scanFrom = OLYMPUS_SINGLE_FENCE_RE.lastIndex;
   }
 
   cache?.byMessageId.set(messageId, {
     expectedKey,
-    closedCount: blocks.length,
-    closedEnd: text.length,
+    rawText: text,
+    sawBlock,
+    latestValid,
+    closedEnd: scanFrom,
     blocks: cachedBlocks,
   });
 
-  return { valid: latestValid, sawBlock: true };
+  return { valid: latestValid, sawBlock };
 }
 
 export function extractLatestOlympusResult(
@@ -364,10 +377,11 @@ export function extractLatestOlympusResult(
 
   for (const message of messages) {
     if (message.role !== "assistant") continue;
-    if (!hasOlympusFence(message.text)) continue;
-    hasAnyBlock = true;
 
     const parsed = parseMessageClosedBlocks(message.id, message.text, expected, expectedKey, cache);
+    if (!parsed.sawBlock) continue;
+    hasAnyBlock = true;
+
     if (parsed.valid !== null) {
       latestValid = parsed.valid;
       resultRunId = message.runId ?? null;
@@ -375,11 +389,12 @@ export function extractLatestOlympusResult(
       if (
         latestFinishedRunId !== undefined &&
         latestFinishedRunId !== null &&
-        message.runId === latestFinishedRunId
+        message.runId === latestFinishedRunId &&
+        parsed.valid.done
       ) {
         latestFinishedRunHasValidBlock = true;
       }
-    } else if (parsed.sawBlock) {
+    } else {
       latestBlockInvalid = true;
     }
   }

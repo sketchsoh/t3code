@@ -218,6 +218,7 @@ import {
   godOfChat,
   godOfThread,
   hiddenAsGodChat,
+  isOlympusGroup,
   type GodId,
 } from "../fork/cabins/cabins";
 import {
@@ -4906,28 +4907,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             }
                           }}
                           newThreadDestinations={() =>
-                            threadGroupDestinations({
-                              members: threads.filter(
-                                (t) => t.group?.id === outline.group.id && t.archivedAt === null,
-                              ),
-                              projectLabel: (projectRef) => {
-                                const key =
-                                  `${projectRef.environmentId}:${projectRef.projectId}` as const;
-                                const project = projectByKey.get(key);
-                                return project &&
-                                  project.archivedAt == null &&
-                                  connectedEnvironmentIds.includes(projectRef.environmentId) &&
-                                  readEnvironmentThreadGroupsEnabled(projectRef.environmentId) &&
-                                  readEnvironmentScope(
-                                    projectRef.environmentId,
-                                    AuthOrchestrationOperateScope,
-                                  )
-                                  ? (projectDisplayNameByKey.get(key) ?? project.title)
-                                  : null;
-                              },
-                              environmentLabel: (environmentId) =>
-                                environmentLabelById.get(environmentId) ?? null,
-                            })
+                            isOlympusGroup(outline.group.id)
+                              ? []
+                              : threadGroupDestinations({
+                                  members: threads.filter(
+                                    (t) =>
+                                      t.group?.id === outline.group.id && t.archivedAt === null,
+                                  ),
+                                  projectLabel: (projectRef) => {
+                                    const key =
+                                      `${projectRef.environmentId}:${projectRef.projectId}` as const;
+                                    const project = projectByKey.get(key);
+                                    return project &&
+                                      project.archivedAt == null &&
+                                      connectedEnvironmentIds.includes(projectRef.environmentId) &&
+                                      readEnvironmentThreadGroupsEnabled(
+                                        projectRef.environmentId,
+                                      ) &&
+                                      readEnvironmentScope(
+                                        projectRef.environmentId,
+                                        AuthOrchestrationOperateScope,
+                                      )
+                                      ? (projectDisplayNameByKey.get(key) ?? project.title)
+                                      : null;
+                                  },
+                                  environmentLabel: (environmentId) =>
+                                    environmentLabelById.get(environmentId) ?? null,
+                                })
                           }
                           onNewThread={(projectRef) => {
                             if (isMobile) setOpenMobile(false);

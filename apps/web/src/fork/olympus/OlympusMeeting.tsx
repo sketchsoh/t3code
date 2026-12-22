@@ -7,6 +7,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/state/thread-execution";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { EnvironmentId, ProjectId, RuntimeMode, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
@@ -44,7 +45,6 @@ import {
   formatOlympusDuration,
   formatOlympusTokens,
   maskOlympusText,
-  OLYMPUS_MIN_SEATS,
   OLYMPUS_RETRY_RESULT_PROMPT,
   olympusDraftText,
   olympusFollowUpPrompt,
@@ -239,13 +239,15 @@ export function OlympusMeeting({
   const pendingRequests = projection?.runtimeRequests ?? [];
 
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(projection, threadShell);
-  const activeRuns = runs.filter((run) => isRunActive(run.status));
+  const activeRuns = runs.filter((run) => isRunActive(run.status) && !run.queueHeld);
   const activeSubagents = subagents.filter((subagent) => isSubagentActive(subagent.status));
   const latestRun = runs.at(-1) ?? null;
   const firstRun = runs[0] ?? null;
   const latestFinishedRun = runs.findLast((run) => !isRunActive(run.status)) ?? null;
   const running =
-    activeRuns.length > 0 || activeSubagents.length > 0 || pendingBackgroundTasks.length > 0;
+    activeRuns.length > 0 ||
+    activeSubagents.length > 0 ||
+    backgroundWorkHoldsCompletion(pendingBackgroundTasks);
   const hasApproval = pendingRequests.some((req) => req.status === "pending");
   const failed = !running && latestRun?.status === "failed";
   const stopped =
@@ -255,14 +257,23 @@ export function OlympusMeeting({
   const requestedSeats = firstUserMessage
     ? parseOlympusSeatsFromPrompt(firstUserMessage.text)
     : null;
-  const expectedSeats = requestedSeats ?? OLYMPUS_MIN_SEATS;
+  const missingPromptSeats = requestedSeats === null;
   olympusParserCache.reset(`${environmentId}:${threadId}`);
-  const extracted = extractLatestOlympusResult(
-    messages,
-    expectedSeats,
-    olympusParserCache,
-    latestFinishedRun?.id ?? null,
-  );
+  const extracted =
+    requestedSeats !== null
+      ? extractLatestOlympusResult(
+          messages,
+          requestedSeats,
+          olympusParserCache,
+          latestFinishedRun?.id ?? null,
+        )
+      : {
+          result: null,
+          resultRunId: null,
+          hasAnyBlock: false,
+          latestBlockInvalid: false,
+          latestFinishedRunHasValidBlock: false,
+        };
   const result = extracted.result;
 
   const isStaleResult =
@@ -271,7 +282,10 @@ export function OlympusMeeting({
     latestFinishedRun !== null &&
     !extracted.latestFinishedRunHasValidBlock;
   const needsRetryResult =
-    !running && (thread !== null || extracted.hasAnyBlock) && (result === null || isStaleResult);
+    !running &&
+    !missingPromptSeats &&
+    (thread !== null || extracted.hasAnyBlock) &&
+    (result === null || isStaleResult);
 
   const firstStartMs =
     toMs(firstRun?.startedAt) ?? toMs(firstRun?.requestedAt) ?? toMs(thread?.createdAt);
@@ -364,24 +378,9 @@ export function OlympusMeeting({
 
   const handleStop = () => {
     if (!running || stopping || !online) return;
-    const targets: StopTarget[] = [];
-    const seen = new Set<string>();
-    const addTarget = (envId: EnvironmentId, id: ThreadId) => {
-      const key = `${envId}:${id}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      targets.push({ environmentId: envId, threadId: id });
-    };
-    addTarget(environmentId, threadId);
-    for (const subagent of activeSubagents) {
-      if (subagent.remoteChild) {
-        addTarget(subagent.remoteChild.environmentId, subagent.remoteChild.threadId);
-      } else if (subagent.childThreadId) {
-        addTarget(environmentId, subagent.childThreadId);
-      }
-    }
+    // Stopping the chair cancels its delegated tasks on the server without hitting unrelated child runs.
     void runInterruptCouncil({
-      targets,
+      targets: [{ environmentId, threadId }],
       interruptTurn,
       setStopping,
       setActionError,
@@ -583,6 +582,19 @@ export function OlympusMeeting({
               <b>The meeting was stopped</b>
               <p>You can send a follow-up to continue or inspect the thread.</p>
             </div>
+          </div>
+        ) : null}
+
+        {missingPromptSeats && thread !== null && !running ? (
+          <div className="olympus-banner" data-tone="warn">
+            <MissionIcon name="triangle-alert" />
+            <div>
+              <b>Could not read the seated gods</b>
+              <p>The original meeting prompt is missing or could not be parsed.</p>
+            </div>
+            <MissionButton variant="secondary" onClick={openChairThread}>
+              Open thread
+            </MissionButton>
           </div>
         ) : null}
 
