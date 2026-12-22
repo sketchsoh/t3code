@@ -63,6 +63,8 @@ import { Route as ChatMissionArtifactsRouteImport } from './routes/_chat.mission
 import { Route as ChatGodGodRouteImport } from './routes/_chat.god.$god'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
+import { Route as ChatMissionOlympusIndexRouteImport } from './routes/_chat.mission.olympus.index'
+import { Route as ChatMissionOlympusEnvironmentIdThreadIdRouteImport } from './routes/_chat.mission.olympus.$environmentId.$threadId'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
 
 const WrappedRoute = WrappedRouteImport.update({
@@ -340,6 +342,17 @@ const ChatEnvironmentIdThreadIdRoute =
     path: '/$environmentId/$threadId',
     getParentRoute: () => ChatRoute,
   } as any)
+const ChatMissionOlympusIndexRoute = ChatMissionOlympusIndexRouteImport.update({
+  id: '/olympus/',
+  path: '/olympus/',
+  getParentRoute: () => ChatMissionRoute,
+} as any)
+const ChatMissionOlympusEnvironmentIdThreadIdRoute =
+  ChatMissionOlympusEnvironmentIdThreadIdRouteImport.update({
+    id: '/olympus/$environmentId/$threadId',
+    path: '/olympus/$environmentId/$threadId',
+    getParentRoute: () => ChatMissionRoute,
+  } as any)
 const ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute =
   ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport.update(
     {
@@ -403,7 +416,9 @@ export interface FileRoutesByFullPath {
   '/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/mission/': typeof ChatMissionIndexRoute
+  '/mission/olympus/': typeof ChatMissionOlympusIndexRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
+  '/mission/olympus/$environmentId/$threadId': typeof ChatMissionOlympusEnvironmentIdThreadIdRoute
 }
 export interface FileRoutesByTo {
   '/approve-agent': typeof ApproveAgentRoute
@@ -458,7 +473,9 @@ export interface FileRoutesByTo {
   '/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/mission': typeof ChatMissionIndexRoute
+  '/mission/olympus': typeof ChatMissionOlympusIndexRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
+  '/mission/olympus/$environmentId/$threadId': typeof ChatMissionOlympusEnvironmentIdThreadIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -516,7 +533,9 @@ export interface FileRoutesById {
   '/_chat/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/_chat/mission/': typeof ChatMissionIndexRoute
+  '/_chat/mission/olympus/': typeof ChatMissionOlympusIndexRoute
   '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
+  '/_chat/mission/olympus/$environmentId/$threadId': typeof ChatMissionOlympusEnvironmentIdThreadIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -574,7 +593,9 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/threads/$environmentId/$threadId'
     | '/mission/'
+    | '/mission/olympus/'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
+    | '/mission/olympus/$environmentId/$threadId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/approve-agent'
@@ -629,7 +650,9 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/threads/$environmentId/$threadId'
     | '/mission'
+    | '/mission/olympus'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
+    | '/mission/olympus/$environmentId/$threadId'
   id:
     | '__root__'
     | '/_chat'
@@ -686,7 +709,9 @@ export interface FileRouteTypes {
     | '/_chat/settings/worktrees'
     | '/threads/$environmentId/$threadId'
     | '/_chat/mission/'
+    | '/_chat/mission/olympus/'
     | '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
+    | '/_chat/mission/olympus/$environmentId/$threadId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1082,6 +1107,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatEnvironmentIdThreadIdRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/mission/olympus/': {
+      id: '/_chat/mission/olympus/'
+      path: '/olympus'
+      fullPath: '/mission/olympus/'
+      preLoaderRoute: typeof ChatMissionOlympusIndexRouteImport
+      parentRoute: typeof ChatMissionRoute
+    }
+    '/_chat/mission/olympus/$environmentId/$threadId': {
+      id: '/_chat/mission/olympus/$environmentId/$threadId'
+      path: '/olympus/$environmentId/$threadId'
+      fullPath: '/mission/olympus/$environmentId/$threadId'
+      preLoaderRoute: typeof ChatMissionOlympusEnvironmentIdThreadIdRouteImport
+      parentRoute: typeof ChatMissionRoute
+    }
     '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': {
       id: '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
       path: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
@@ -1098,6 +1137,8 @@ interface ChatMissionRouteChildren {
   ChatMissionRaceRoute: typeof ChatMissionRaceRoute
   ChatMissionReviewRoute: typeof ChatMissionReviewRoute
   ChatMissionIndexRoute: typeof ChatMissionIndexRoute
+  ChatMissionOlympusIndexRoute: typeof ChatMissionOlympusIndexRoute
+  ChatMissionOlympusEnvironmentIdThreadIdRoute: typeof ChatMissionOlympusEnvironmentIdThreadIdRoute
 }
 
 const ChatMissionRouteChildren: ChatMissionRouteChildren = {
@@ -1106,6 +1147,9 @@ const ChatMissionRouteChildren: ChatMissionRouteChildren = {
   ChatMissionRaceRoute: ChatMissionRaceRoute,
   ChatMissionReviewRoute: ChatMissionReviewRoute,
   ChatMissionIndexRoute: ChatMissionIndexRoute,
+  ChatMissionOlympusIndexRoute: ChatMissionOlympusIndexRoute,
+  ChatMissionOlympusEnvironmentIdThreadIdRoute:
+    ChatMissionOlympusEnvironmentIdThreadIdRoute,
 }
 
 const ChatMissionRouteWithChildren = ChatMissionRoute._addFileChildren(

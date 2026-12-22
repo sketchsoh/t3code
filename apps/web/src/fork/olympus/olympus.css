@@ -1,0 +1,548 @@
+@layer components {
+  .olympus-page {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .olympus-setup-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    width: min(760px, 100%);
+    margin: 0 auto;
+    padding: 24px 22px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .olympus-question-input {
+    width: 100%;
+    resize: none;
+    border-radius: 14px;
+    border: 1px solid var(--mission-gline);
+    background: var(--mission-gcard);
+    padding: 13px 16px;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--mission-foreground);
+    outline: 0;
+    font-family: inherit;
+    transition: border-color 0.14s ease;
+  }
+
+  .olympus-question-input:focus {
+    border-color: var(--mission-primary, #61afef);
+  }
+
+  .olympus-question-input::placeholder {
+    color: var(--mission-muted);
+    opacity: 1;
+  }
+
+  .olympus-section {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .olympus-section h3 {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--mission-warn, #e5c07b);
+    margin: 0 0 6px;
+  }
+
+  .olympus-setup-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 46px;
+    border-top: 1px solid color-mix(in srgb, var(--mission-foreground) 12%, transparent);
+    font-size: 0.875rem;
+    color: var(--mission-foreground);
+  }
+
+  .olympus-setup-row b {
+    font-weight: 500;
+  }
+
+  .olympus-setup-row-model {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--mission-muted);
+    font-size: 0.8125rem;
+  }
+
+  .olympus-setup-row-meta {
+    color: var(--mission-muted);
+    font-size: 0.8125rem;
+  }
+
+  .olympus-spacer {
+    flex: 1;
+  }
+
+  .olympus-setup-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .olympus-start-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .olympus-start-note {
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+  }
+
+  .olympus-error-text {
+    font-size: 0.8125rem;
+    color: var(--mission-bad, #f28b94);
+    margin: 0;
+  }
+
+  .olympus-past-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .olympus-past-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--mission-foreground) 12%, transparent);
+    background: transparent;
+    color: var(--mission-foreground);
+    text-align: left;
+    font-size: 0.875rem;
+    border-radius: 10px;
+    transition: background-color 0.14s ease;
+    cursor: pointer;
+  }
+
+  .olympus-past-row:hover {
+    background: color-mix(in srgb, var(--mission-foreground) 5%, transparent);
+  }
+
+  .olympus-past-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  .olympus-past-meta {
+    flex: none;
+    color: var(--mission-muted);
+    font-size: 0.8125rem;
+  }
+
+  .olympus-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 22px;
+    flex: none;
+    flex-wrap: wrap;
+  }
+
+  .olympus-progress {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+  }
+
+  .olympus-progress i {
+    width: 34px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--mission-foreground) 22%, transparent);
+    transition: background-color 0.24s ease;
+  }
+
+  .olympus-progress i[data-on] {
+    background: var(--mission-info, #61afef);
+  }
+
+  .olympus-progress span {
+    margin-left: 8px;
+    white-space: nowrap;
+  }
+
+  .olympus-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px 22px 22px;
+  }
+
+  .olympus-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--mission-gcard) 92%, transparent);
+    box-shadow: inset 0 0 0 1px var(--mission-gline);
+    font-size: 0.875rem;
+  }
+
+  .olympus-banner[data-tone="warn"] {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--mission-warn, #e5c07b) 12%, transparent),
+      rgb(30 35 43 / 0.82) 55%
+    );
+  }
+
+  .olympus-banner[data-tone="bad"] {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--mission-bad, #f28b94) 12%, transparent),
+      rgb(30 35 43 / 0.82) 55%
+    );
+  }
+
+  .olympus-banner > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .olympus-banner b {
+    font-weight: 600;
+  }
+
+  .olympus-banner p {
+    margin: 2px 0 0;
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+  }
+
+  .olympus-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  .olympus-stage {
+    display: grid;
+    grid-template-columns: repeat(var(--olympus-seat-cols, 3), minmax(0, 1fr));
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  @media (max-width: 960px) {
+    .olympus-stage {
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    }
+  }
+
+  .olympus-seat {
+    display: flex;
+    flex-direction: column;
+    min-height: 180px;
+    padding: 16px;
+    border-radius: 14px;
+    background: rgb(30 35 43 / 0.82);
+    box-shadow: inset 0 0 0 1px var(--mission-gline);
+    overflow: auto;
+  }
+
+  .olympus-who {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font-size: 0.875rem;
+  }
+
+  .olympus-who b {
+    display: block;
+    font-weight: 600;
+  }
+
+  .olympus-who small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--mission-muted);
+    font-size: 0.8125rem;
+  }
+
+  .olympus-who em {
+    margin-left: auto;
+    font-style: normal;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .olympus-letter {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    border-radius: 8px;
+    background: #3b4350;
+    color: #eef0f4;
+    font-weight: 700;
+  }
+
+  .olympus-seat h3 {
+    margin: 14px 0 6px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+
+  .olympus-seat p {
+    margin: 0 0 8px;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: color-mix(in srgb, var(--mission-foreground) 86%, transparent);
+    text-wrap: pretty;
+  }
+
+  .olympus-seat h4,
+  .olympus-debate h4 {
+    margin: 12px 0 4px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--mission-muted);
+  }
+
+  .olympus-ref {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    font-size: 0.8125rem;
+  }
+
+  .olympus-ref code {
+    font-family: var(--font-mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .olympus-ref span {
+    margin-left: auto;
+    color: var(--mission-muted);
+    text-align: right;
+  }
+
+  .olympus-qa b {
+    font-weight: 600;
+  }
+
+  .olympus-wait {
+    margin: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--mission-muted);
+    font-size: 0.875rem;
+    padding: 20px 0;
+  }
+
+  .olympus-debate {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    width: min(860px, 100%);
+    margin: 0 auto;
+  }
+
+  .olympus-say {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    gap: 0 12px;
+    padding: 9px 0;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
+
+  .olympus-say > div > span {
+    font-size: 0.8125rem;
+    color: var(--mission-muted);
+  }
+
+  .olympus-say b {
+    font-weight: 600;
+  }
+
+  .olympus-say p {
+    margin: 2px 0 0;
+  }
+
+  .olympus-verdict {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: none;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--mission-good, #98c379) 14%, transparent),
+      rgb(30 35 43 / 0.82) 60%
+    );
+    box-shadow: inset 0 0 0 1px var(--mission-gline);
+    flex-wrap: wrap;
+  }
+
+  .olympus-verdict > div {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .olympus-verdict b {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .olympus-verdict p {
+    margin: 2px 0 0;
+    font-size: 0.875rem;
+    color: color-mix(in srgb, var(--mission-foreground) 82%, transparent);
+  }
+
+  .olympus-table {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.8125rem;
+    flex: none;
+  }
+
+  .olympus-table .olympus-row {
+    display: grid;
+    grid-template-columns: minmax(210px, 1.5fr) minmax(180px, 1.6fr) minmax(
+        140px,
+        1.2fr
+      ) 90px 80px 96px;
+    align-items: center;
+    min-height: 46px;
+    border-top: 1px solid color-mix(in srgb, var(--mission-foreground) 12%, transparent);
+    font-variant-numeric: tabular-nums;
+    gap: 10px;
+  }
+
+  .olympus-table .olympus-row-head {
+    min-height: 32px;
+    border-top: 0;
+    color: var(--mission-muted);
+  }
+
+  .olympus-row-who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .olympus-row-who b {
+    font-weight: 600;
+  }
+
+  .olympus-row-who i {
+    font-style: normal;
+    color: var(--mission-muted);
+  }
+
+  .olympus-row-end {
+    text-align: right;
+    justify-self: end;
+  }
+
+  .olympus-split {
+    flex: 1;
+    font-size: 0.875rem;
+    overflow: auto;
+  }
+
+  .olympus-split .olympus-split-row {
+    display: grid;
+    grid-template-columns: minmax(240px, 1.6fr) repeat(
+        var(--olympus-seat-cols, 3),
+        minmax(100px, 1fr)
+      ) 100px;
+    align-items: center;
+    min-height: 52px;
+    border-top: 1px solid color-mix(in srgb, var(--mission-foreground) 12%, transparent);
+    gap: 10px;
+  }
+
+  .olympus-split .olympus-row-head {
+    min-height: 36px;
+    border-top: 0;
+    color: var(--mission-muted);
+  }
+
+  .olympus-split-cell {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .olympus-composer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    flex: none;
+  }
+
+  .olympus-in {
+    animation: olympus-in 0.24s cubic-bezier(0.25, 1, 0.5, 1) both;
+  }
+
+  @keyframes olympus-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .olympus-in {
+      animation: none;
+    }
+    .olympus-progress i {
+      transition: none;
+    }
+  }
+
+  html[data-panel-animations="false"] .olympus-in {
+    animation: none;
+  }
+}

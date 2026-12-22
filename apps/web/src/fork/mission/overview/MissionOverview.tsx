@@ -2141,6 +2141,12 @@ export function MissionOverview() {
           <h2>Mission Control</h2>
         </nav>
         <div className="mission-hd-actions">
+          <MissionButton
+            variant="secondary"
+            onClick={() => void navigate({ to: "/mission/olympus" })}
+          >
+            Olympus
+          </MissionButton>
           {decisions.length ? (
             <MissionButton variant="secondary" onClick={nextDecision}>
               Next decision
