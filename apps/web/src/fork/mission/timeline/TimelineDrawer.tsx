@@ -6,13 +6,17 @@ import type { MessagesTimelineRow } from "../../../components/chat/MessagesTimel
 import { useState, type RefObject } from "react";
 
 import { elapsedClockLabel } from "../model";
+import { isMistActive, maskMistText } from "../mist";
 import {
   useMissionActions,
   useMissionEvents,
+  useMissionHarnesses,
   useMissionMode,
   useMissionThread,
+  useMissionThreads,
   type MissionEvent,
 } from "../source";
+import { useMissionStore } from "../stores";
 import { observeResize } from "~/lib/observeResize";
 import { useProjects } from "../../../state/entities";
 import { GhostButton, MissionButton, MissionIcon, MissionMenu, type MissionMenuItem } from "../ui";
@@ -183,6 +187,19 @@ function Drawer({
 }: Props & { threadKey: string; exiting: boolean | undefined }) {
   const actions = useMissionActions();
   const fixture = useMissionMode() === "fixture";
+  const thread = useMissionThread(threadKey);
+  const threads = useMissionThreads();
+  const harnesses = useMissionHarnesses();
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
+  const raceRuns =
+    thread?.raceId !== null && thread?.raceId !== undefined
+      ? [...threads.values()].filter((candidate) => candidate.raceId === thread.raceId)
+      : [];
+  const mist =
+    thread?.raceId !== null &&
+    thread?.raceId !== undefined &&
+    isMistActive(thread.raceId, raceRuns, blindByRace);
+  const mask = (text: string) => (mist ? maskMistText(text, raceRuns, harnesses, "Run") : text);
   const all = useMissionEvents(threadKey, true);
   const [limit, setLimit] = useState(TURN_PAGE);
   const allTurns = groupTurns(all, fixture);
@@ -283,7 +300,7 @@ function Drawer({
         <div className="mission-dh">
           <h3>Timeline</h3>
           <span className="n" role="status">
-            {notice ?? (fixture ? active?.detail : null)}
+            {notice ?? (fixture && active ? mask(active.detail) : null)}
           </span>
           {scratch ? null : (
             <GhostButton
@@ -415,7 +432,7 @@ function Drawer({
                   aria-valuemin={1}
                   aria-valuemax={Math.max(1, turns.length)}
                   aria-valuenow={activeIndex + 1}
-                  aria-valuetext={activeTurn?.title ?? ""}
+                  aria-valuetext={activeTurn ? mask(activeTurn.title) : ""}
                   onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                     event.preventDefault();
@@ -444,7 +461,7 @@ function Drawer({
                           ? eventTimeLabel(turn.head, start)
                           : turnTime(turn.head.at, todayStr)}
                       </i>
-                      <b>{turn.title}</b>
+                      <b>{mask(turn.title)}</b>
                     </button>
                   ))}
                 </div>
@@ -468,7 +485,7 @@ function Drawer({
                       onClick={() => select(item.event)}
                     >
                       <MissionIcon name={item.event.icon} className="mission-icon-small" />
-                      <span>{item.text}</span>
+                      <span>{mask(item.text)}</span>
                       {item.count > 1 ? <small>{item.count}</small> : null}
                     </button>
                   ))

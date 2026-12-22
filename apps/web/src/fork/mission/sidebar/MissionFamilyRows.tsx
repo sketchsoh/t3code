@@ -10,7 +10,9 @@ import {
   type MissionThread,
   type MissionFamily,
 } from "../model";
+import { isMistActive, orderRaceRuns, raceRunLetter, raceRunName } from "../mist";
 import { useMissionActions, useMissionHarnesses, useMissionThreads } from "../source";
+import { useMissionStore } from "../stores";
 import { MissionIcon, ProviderMark } from "../ui";
 import "./sidebar.css";
 
@@ -37,13 +39,18 @@ export function MissionMembers({
   const threads = useMissionThreads();
   const actions = useMissionActions();
   const harnesses = useMissionHarnesses();
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
   const ref = resolveThreadRouteRef(useParams({ strict: false }));
   const current = activeKey === undefined && ref ? scopedThreadKey(ref) : activeKey;
   const [expanded, setExpanded] = useState(false);
   const race = family.kind === "race";
-  const kids = membersOf(family, threads).sort(
-    (a, b) => Number(isMissionThreadComplete(a)) - Number(isMissionThreadComplete(b)),
-  );
+  const rawKids = membersOf(family, threads);
+  const mist = race && isMistActive(family.raceId, rawKids, blindByRace);
+  const kids = mist
+    ? orderRaceRuns(rawKids, family.raceId)
+    : rawKids.toSorted(
+        (a, b) => Number(isMissionThreadComplete(a)) - Number(isMissionThreadComplete(b)),
+      );
   const active = kids.find((t) => t.key === current);
   const head = kids.slice(0, 5);
   if (!expanded && active !== undefined && !head.includes(active)) head[4] = active;
@@ -53,6 +60,7 @@ export function MissionMembers({
       (h) => h.environmentId === t.environmentId && h.providerInstanceId === t.providerInstanceId,
     );
     const done = isMissionThreadComplete(t);
+    const runIndex = kids.indexOf(t);
     return (
       <button
         key={t.key}
@@ -60,8 +68,20 @@ export function MissionMembers({
         aria-current={current === t.key ? "true" : undefined}
         onClick={() => void actions.open(t.key)}
       >
-        <ProviderMark driverKind={t.driverKind} label={harness?.label ?? t.driverKind} size={14} />
-        <span>{race ? (harness?.label ?? t.model ?? t.title) : t.title}</span>
+        {mist ? (
+          <span className="mission-kids-blind" aria-hidden="true">
+            {raceRunLetter(runIndex)}
+          </span>
+        ) : (
+          <ProviderMark
+            driverKind={t.driverKind}
+            label={harness?.label ?? t.driverKind}
+            size={14}
+          />
+        )}
+        <span>
+          {race ? (mist ? raceRunName(runIndex) : (harness?.label ?? t.model ?? t.title)) : t.title}
+        </span>
         {race && t.tests ? (
           <em>{t.tests}</em>
         ) : (

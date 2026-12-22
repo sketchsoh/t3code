@@ -305,17 +305,15 @@
   }
   .mission-race-row > span:first-child b {
     font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .mission-race-row > span:first-child i {
     font-style: normal;
     color: var(--mission-muted);
     font-size: inherit;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .mission-race-row > span:nth-child(n + 6) {
     display: flex;
