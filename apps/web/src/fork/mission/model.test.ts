@@ -512,6 +512,31 @@ describe("grouping", () => {
     const ageGroups = groupMissionFamilies(threads, families, "age", { now });
     expect(ageGroups.map((group) => group.id)).toEqual(["today", "week"]);
   });
+
+  it("defaults to cabin grouping in GOD_IDS order and hides empty cabins", () => {
+    expect(EMPTY_MISSION_FILTERS.groupBy).toBe("cabin");
+    const ui = makeThread("ui", { groupId: "cabin-aphrodite", state: "done" });
+    const unclaimed = makeThread("unclaimed", { groupId: null, state: "done" });
+    const plain = makeThread("plain", { groupId: "sprint-1", state: "done" });
+    const cabinRace = makeThread("cabin-race", {
+      groupId: "race-cabin_anubis-r2",
+      raceId: "race-cabin_anubis-r2",
+      state: "race",
+    });
+    const map = makeMap([ui, unclaimed, plain, cabinRace]);
+    const groups = groupMissionFamilies(map, buildMissionFamilies(map, { now }), "cabin", { now });
+    expect(groups.map((group) => group.id)).toEqual(["aphrodite", "anubis", "hermes"]);
+    expect(groups[0]?.label).toBe("Aphrodite");
+    expect(groups[2]?.families.map((family) => family.lead)).toEqual([unclaimed.key, plain.key]);
+  });
+
+  it("puts pinned threads first inside each cabin group", () => {
+    const first = makeThread("first", { groupId: "cabin-anubis", pinned: false });
+    const pinned = makeThread("pinned", { groupId: "cabin-anubis", pinned: true });
+    const map = makeMap([first, pinned]);
+    const groups = groupMissionFamilies(map, buildMissionFamilies(map, { now }), "cabin", { now });
+    expect(groups[0]?.families.map((family) => family.lead)).toEqual([pinned.key, first.key]);
+  });
 });
 
 describe("null data stays null", () => {

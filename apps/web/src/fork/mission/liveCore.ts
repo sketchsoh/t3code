@@ -43,11 +43,13 @@ import type {
 } from "./source";
 import { missionActionFailure, missionActionSuccess, missionActionUnsupported } from "./source";
 import { classifyThreadGroupKind } from "../sidebar/sidebarMissionState";
+import { godOfChat } from "../cabins/cabins";
 
 export interface LivePresentationInfo {
   readonly label: string;
   readonly connectionPhase: string;
   readonly machineIcon: string | null;
+  readonly environmentOs?: string | null;
 }
 
 export interface LiveSnapshotInput {
@@ -372,6 +374,7 @@ function buildLiveThread(
       input.projectName === null ? null : { id: String(shell.projectId), name: input.projectName },
     environmentLabel: input.presentation?.label ?? environmentId,
     environmentIcon: input.presentation?.machineIcon ?? null,
+    environmentOs: input.presentation?.environmentOs ?? null,
     providerInstanceId: String(shell.providerInstanceId),
     driverKind: input.driverKind,
     model: shell.modelSelection.model || null,
@@ -439,6 +442,7 @@ function sameThread(left: MissionThread, right: MissionThread): boolean {
     left.project?.id === right.project?.id &&
     left.project?.name === right.project?.name &&
     left.environmentLabel === right.environmentLabel &&
+    left.environmentOs === right.environmentOs &&
     left.providerInstanceId === right.providerInstanceId &&
     left.driverKind === right.driverKind &&
     left.model === right.model &&
@@ -675,6 +679,7 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
   for (const shell of input.shells) {
     if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
     if (shell.lineage.workflowStep === true || shell.workflowRun !== null) continue;
+    if (godOfChat(shell.group?.id) !== null) continue;
     if (
       shell.lineage.relationshipToParent === "subagent" &&
       shell.source.creationSource === "provider"
