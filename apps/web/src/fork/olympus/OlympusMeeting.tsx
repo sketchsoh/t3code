@@ -1,6 +1,12 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- fork Olympus UI avoids upstream locale catalogs; mission and olympus classes live in local stylesheets */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "@t3tools/client-runtime/state/runtime";
+import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, ProjectId, RuntimeMode, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
@@ -10,7 +16,11 @@ import { useState } from "react";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { newMessageId } from "../../lib/utils";
-import { readEnvironmentThreadGroupsEnabled, useProjects } from "../../state/entities";
+import {
+  readEnvironmentThreadGroupsEnabled,
+  useProjects,
+  useQuietThreadShell,
+} from "../../state/entities";
 import { readEnvironment } from "../../state/environments";
 import { environmentSummaries } from "../../state/presentation";
 import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
@@ -29,6 +39,7 @@ import {
 } from "../mission/ui";
 import { missionSwap } from "../mission/zoom";
 import {
+  createOlympusParserCache,
   extractLatestOlympusResult,
   formatOlympusDuration,
   formatOlympusTokens,
@@ -54,19 +65,19 @@ const ROUND_LABELS = [
 
 function isRunActive(status: string | undefined): boolean {
   return (
-    status === "preparing" || status === "queued" || status === "starting" || status === "running"
+    status === "preparing" ||
+    status === "queued" ||
+    status === "starting" ||
+    status === "running" ||
+    status === "waiting"
   );
 }
 
-const olympusParseCache = new Map<
-  string,
-  {
-    readonly text: string;
-    readonly minSeats: number;
-    readonly valid: OlympusResult | null;
-    readonly sawBlock: boolean;
-  }
->();
+function isSubagentActive(status: string | undefined): boolean {
+  return status === "pending" || status === "running" || status === "waiting";
+}
+
+const olympusParserCache = createOlympusParserCache();
 
 function toMs(value: unknown): number | null {
   if (value === null || value === undefined) return null;
@@ -88,20 +99,37 @@ function modelLabel(god: GodId): string {
   return modelName(GODS[god].chat);
 }
 
-async function runInterruptChair(input: {
+interface StopTarget {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+}
+
+async function runInterruptCouncil(input: {
+  readonly targets: readonly StopTarget[];
   readonly interruptTurn: (
     args: Parameters<typeof threadEnvironment.interruptTurn.run>[1],
-  ) => Promise<unknown>;
+  ) => Promise<AtomCommandResult<unknown, unknown>>;
   readonly setStopping: (value: boolean) => void;
+  readonly setActionError: (value: string | null) => void;
 }) {
   input.setStopping(true);
+  input.setActionError(null);
   try {
-    await input.interruptTurn({
-      environmentId: input.environmentId,
-      input: { threadId: input.threadId },
-    });
+    const results = await Promise.all(
+      input.targets.map((target) =>
+        input.interruptTurn({
+          environmentId: target.environmentId,
+          input: { threadId: target.threadId },
+        }),
+      ),
+    );
+    const failed = results.find((result) => result._tag === "Failure");
+    if (failed) {
+      const msg =
+        thrownErrorMessage(squashAtomCommandFailure(failed)) ??
+        "Could not stop the meeting. Check the connection and try again.";
+      input.setActionError(msg);
+    }
   } finally {
     input.setStopping(false);
   }
@@ -114,12 +142,15 @@ async function runSendChairMessage(input: {
   readonly text: string;
   readonly startTurn: (
     args: Parameters<typeof threadEnvironment.startTurn.run>[1],
-  ) => Promise<unknown>;
+  ) => Promise<AtomCommandResult<unknown, unknown>>;
   readonly setSending: (value: boolean) => void;
+  readonly setActionError: (value: string | null) => void;
+  readonly onSuccess?: () => void;
 }) {
   input.setSending(true);
+  input.setActionError(null);
   try {
-    await input.startTurn({
+    const result = await input.startTurn({
       environmentId: input.environmentId,
       input: {
         threadId: input.threadId,
@@ -134,6 +165,14 @@ async function runSendChairMessage(input: {
         createdAt: new Date().toISOString(),
       },
     });
+    if (result._tag === "Failure") {
+      const msg =
+        thrownErrorMessage(squashAtomCommandFailure(result)) ??
+        "Could not send message to the chair. Check the connection and try again.";
+      input.setActionError(msg);
+      return;
+    }
+    input.onSuccess?.();
   } finally {
     input.setSending(false);
   }
@@ -176,6 +215,7 @@ export function OlympusMeeting({
   const projects = useProjects();
   const connectedIds = useAtomValue(environmentSummaries.connectedEnvironmentIdsAtom);
   const threadState = useEnvironmentThread(environmentId, threadId);
+  const threadShell = useQuietThreadShell({ environmentId, threadId });
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
@@ -186,6 +226,7 @@ export function OlympusMeeting({
   const [followUp, setFollowUp] = useState("");
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
@@ -197,20 +238,40 @@ export function OlympusMeeting({
   const subagents = projection?.subagents ?? [];
   const pendingRequests = projection?.runtimeRequests ?? [];
 
+  const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(projection, threadShell);
+  const activeRuns = runs.filter((run) => isRunActive(run.status));
+  const activeSubagents = subagents.filter((subagent) => isSubagentActive(subagent.status));
+  const latestRun = runs.at(-1) ?? null;
+  const firstRun = runs[0] ?? null;
+  const latestFinishedRun = runs.findLast((run) => !isRunActive(run.status)) ?? null;
+  const running =
+    activeRuns.length > 0 || activeSubagents.length > 0 || pendingBackgroundTasks.length > 0;
+  const hasApproval = pendingRequests.some((req) => req.status === "pending");
+  const failed = !running && latestRun?.status === "failed";
+  const stopped =
+    !running && (latestRun?.status === "interrupted" || latestRun?.status === "cancelled");
+
   const firstUserMessage = messages.find((message) => message.role === "user") ?? null;
   const requestedSeats = firstUserMessage
     ? parseOlympusSeatsFromPrompt(firstUserMessage.text)
     : null;
-  const expectedMinSeats = requestedSeats?.length ?? OLYMPUS_MIN_SEATS;
-  const extracted = extractLatestOlympusResult(messages, expectedMinSeats, olympusParseCache);
+  const expectedSeats = requestedSeats ?? OLYMPUS_MIN_SEATS;
+  olympusParserCache.reset(`${environmentId}:${threadId}`);
+  const extracted = extractLatestOlympusResult(
+    messages,
+    expectedSeats,
+    olympusParserCache,
+    latestFinishedRun?.id ?? null,
+  );
   const result = extracted.result;
 
-  const latestRun = runs.at(-1) ?? null;
-  const firstRun = runs[0] ?? null;
-  const running = isRunActive(latestRun?.status);
-  const hasApproval = pendingRequests.some((req) => req.status === "pending");
-  const failed = latestRun?.status === "failed";
-  const stopped = latestRun?.status === "interrupted" || latestRun?.status === "cancelled";
+  const isStaleResult =
+    !running &&
+    result !== null &&
+    latestFinishedRun !== null &&
+    !extracted.latestFinishedRunHasValidBlock;
+  const needsRetryResult =
+    !running && (thread !== null || extracted.hasAnyBlock) && (result === null || isStaleResult);
 
   const firstStartMs =
     toMs(firstRun?.startedAt) ?? toMs(firstRun?.requestedAt) ?? toMs(thread?.createdAt);
@@ -225,9 +286,10 @@ export function OlympusMeeting({
   const displayQuestion = rawQuestion || thread?.title || "Olympus meeting";
 
   const seats: readonly OlympusSeat[] = result?.seats ?? [];
+  const maskedQuestion = maskOlympusText(displayQuestion, seats, hidden);
   const seatCount = seats.length || requestedSeats?.length || 3;
   const round = result?.round ?? 0;
-  const done = Boolean(result?.done && !running);
+  const done = Boolean(result?.done && !running && !isStaleResult);
   const progressStep = done ? 4 : running ? Math.min(4, Math.max(0, round)) : Math.min(4, round);
 
   const progressText = !online
@@ -242,13 +304,15 @@ export function OlympusMeeting({
           ? "Failed"
           : stopped
             ? "Stopped"
-            : done
-              ? elapsedMs !== null
-                ? `Finished in ${formatOlympusDuration(elapsedMs)}`
-                : "Finished"
-              : extracted.hasAnyBlock && !result
-                ? "Result could not be read"
-                : "Waiting";
+            : isStaleResult
+              ? "Previous round shown"
+              : done
+                ? elapsedMs !== null
+                  ? `Finished in ${formatOlympusDuration(elapsedMs)}`
+                  : "Finished"
+                : extracted.hasAnyBlock && !result
+                  ? "Result could not be read"
+                  : "Waiting";
 
   const nameFor = (god: GodId): string => {
     const index = seats.findIndex((seat) => seat.god === god);
@@ -299,18 +363,34 @@ export function OlympusMeeting({
   };
 
   const handleStop = () => {
-    if (!running || stopping) return;
-    void runInterruptChair({
-      environmentId,
-      threadId,
+    if (!running || stopping || !online) return;
+    const targets: StopTarget[] = [];
+    const seen = new Set<string>();
+    const addTarget = (envId: EnvironmentId, id: ThreadId) => {
+      const key = `${envId}:${id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      targets.push({ environmentId: envId, threadId: id });
+    };
+    addTarget(environmentId, threadId);
+    for (const subagent of activeSubagents) {
+      if (subagent.remoteChild) {
+        addTarget(subagent.remoteChild.environmentId, subagent.remoteChild.threadId);
+      } else if (subagent.childThreadId) {
+        addTarget(environmentId, subagent.childThreadId);
+      }
+    }
+    void runInterruptCouncil({
+      targets,
       interruptTurn,
       setStopping,
+      setActionError,
     });
   };
 
-  const sendChairMessage = (text: string) => {
+  const sendChairMessage = (text: string, onSuccess?: () => void) => {
     const trimmed = text.trim();
-    if (!trimmed || !online || sending || !thread) return;
+    if (!trimmed || !online || sending || !thread || running) return;
     void runSendChairMessage({
       environmentId,
       threadId,
@@ -318,16 +398,19 @@ export function OlympusMeeting({
       text: trimmed,
       startTurn,
       setSending,
+      setActionError,
+      ...(onSuccess ? { onSuccess } : {}),
     });
   };
 
   const handleFollowUp = () => {
     const trimmed = followUp.trim();
-    if (!trimmed || !online || sending || !thread) return;
+    if (!trimmed || !online || sending || !thread || running) return;
     const targetSeats = seats.length > 0 ? seats.map((seat) => seat.god) : (requestedSeats ?? []);
-    setFollowUp("");
-    setView("debate");
-    sendChairMessage(olympusFollowUpPrompt(trimmed, targetSeats));
+    sendChairMessage(olympusFollowUpPrompt(trimmed, targetSeats), () => {
+      setFollowUp("");
+      setView("debate");
+    });
   };
 
   const openDraftWithAnswer = async (god: GodId | null) => {
@@ -402,7 +485,7 @@ export function OlympusMeeting({
         <nav aria-label="Breadcrumb">
           <span>Olympus</span>
           <i>/</i>
-          <h2>{displayQuestion}</h2>
+          <h2>{maskedQuestion}</h2>
         </nav>
         <div className="mission-hd-actions">
           {running ? (
@@ -459,6 +542,16 @@ export function OlympusMeeting({
           </div>
         ) : null}
 
+        {actionError ? (
+          <div className="olympus-banner" data-tone="bad" role="alert">
+            <MissionIcon name="triangle-alert" />
+            <div>
+              <b>Action failed</b>
+              <p>{actionError}</p>
+            </div>
+          </div>
+        ) : null}
+
         {hasApproval ? (
           <div className="olympus-banner" data-tone="warn">
             <MissionIcon name="triangle-alert" />
@@ -493,15 +586,21 @@ export function OlympusMeeting({
           </div>
         ) : null}
 
-        {!running && !result && (thread !== null || extracted.hasAnyBlock) ? (
+        {needsRetryResult ? (
           <div className="olympus-banner" data-tone="warn">
             <MissionIcon name="triangle-alert" />
             <div>
-              <b>No valid Olympus result yet</b>
+              <b>
+                {isStaleResult
+                  ? "Latest round did not post a valid Olympus result"
+                  : "No valid Olympus result yet"}
+              </b>
               <p>
-                {extracted.hasAnyBlock
-                  ? "The chair's latest result block could not be parsed."
-                  : "The chair finished without posting an Olympus result block."}
+                {isStaleResult
+                  ? "Showing the result from the previous round."
+                  : extracted.hasAnyBlock
+                    ? "The chair's latest result block could not be parsed."
+                    : "The chair finished without posting an Olympus result block."}
               </p>
             </div>
             <MissionButton
@@ -560,7 +659,7 @@ export function OlympusMeeting({
                         {seat.files.map((file) => (
                           <div key={`${file.path}:${file.note}`} className="olympus-ref">
                             <MissionIcon name="file-text" className="mission-icon-small" />
-                            <code>{file.path}</code>
+                            <code>{maskOlympusText(file.path, seats, hidden)}</code>
                             <span>{maskOlympusText(file.note, seats, hidden)}</span>
                           </div>
                         ))}
@@ -665,6 +764,9 @@ export function OlympusMeeting({
         {result?.answer ? (
           <div className="olympus-verdict olympus-in">
             <div>
+              {isStaleResult ? (
+                <small className="olympus-setup-row-meta">From previous round</small>
+              ) : null}
               <b>{maskOlympusText(result.answer.title, seats, hidden)}</b>
               <p>{maskOlympusText(result.answer.detail, seats, hidden)}</p>
             </div>
@@ -749,7 +851,7 @@ export function OlympusMeeting({
             disabled={!online || sending}
             onChange={(event) => setFollowUp(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
+              if (event.key === "Enter" && !running) {
                 handleFollowUp();
               }
             }}
@@ -758,12 +860,17 @@ export function OlympusMeeting({
             type="button"
             className="mission-send"
             aria-label="Send"
-            disabled={!followUp.trim() || !online || sending}
+            disabled={!followUp.trim() || !online || sending || running}
             onClick={handleFollowUp}
           >
             <MissionIcon name="arrow-up" />
           </button>
         </div>
+        {running ? (
+          <p className="olympus-start-note">
+            Wait for the current round to finish before sending a follow-up.
+          </p>
+        ) : null}
       </div>
 
       <MissionMenu
