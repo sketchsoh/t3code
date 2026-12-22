@@ -1750,10 +1750,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         className={cn(
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
           props.mode === "inline" && !props.layoutControls
-            ? "pr-(--workspace-titlebar-controls-inset)"
+            ? "pr-[max(0.75rem,calc(var(--workspace-titlebar-controls-inset)-var(--fork-rail-shift,0px)))]"
             : "pr-3",
           ownsDesktopTitleBar && "drag-region",
-          ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
+          ownsDesktopTitleBar &&
+            props.layoutControls &&
+            "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
         data-right-panel-tabbar
@@ -1978,9 +1980,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
         ) : null}
         {ownsDesktopTitleBar ? (
+          // The panel's paint containment anchors this to the panel, whose right edge stops at a docked rail.
           <span
             aria-hidden
-            className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-[var(--workspace-titlebar-controls-width,7rem)] [-webkit-app-region:no-drag]"
+            data-titlebar-cutout=""
+            className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[calc(var(--workspace-controls-right)-var(--fork-rail-shift,0px))] h-[var(--workspace-topbar-height)] w-[var(--workspace-titlebar-controls-width,7rem)] [-webkit-app-region:no-drag]"
           />
         ) : null}
       </div>
