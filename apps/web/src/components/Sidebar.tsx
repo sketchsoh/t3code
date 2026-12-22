@@ -223,13 +223,16 @@ import {
 import {
   buildCabinClaimChanges,
   checkCabinClaimAvailability,
+  CLAIM_OVERRIDE_TTL_MS,
   expandRaceMembers,
   FOLDED_CABINS_KEY,
   foldedCabinsSchema,
   isCabinGroupId,
   playClaimAnimation,
   playClaimCancelAnimation,
+  releaseMatchedClaims,
   runCabinClaim,
+  type PendingClaimEntry,
 } from "../fork/cabins/claim";
 import { homeTargetAtom, useNewCabinThread, useOpenGod } from "../fork/cabins/navigation";
 import { childIndexAtom } from "../fork/sidebar/forkChildThreads";
@@ -1030,32 +1033,6 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
-interface PendingClaimEntry {
-  readonly fromGroupId: string | null;
-  readonly to: ThreadGroup | null;
-  readonly settled: boolean;
-}
-
-function releaseMatchedClaims(
-  pendingClaims: ReadonlyMap<string, PendingClaimEntry>,
-  threads: readonly EnvironmentThreadShell[],
-): ReadonlyMap<string, PendingClaimEntry> {
-  if (pendingClaims.size === 0) return pendingClaims;
-  let next: Map<string, PendingClaimEntry> | null = null;
-  for (const thread of threads) {
-    const key = threadShellKey(thread);
-    const entry = pendingClaims.get(key);
-    if (!entry || !entry.settled) continue;
-    const currentId = thread.group?.id ?? null;
-    const targetId = entry.to?.id ?? null;
-    if (currentId === targetId || currentId !== entry.fromGroupId) {
-      if (next === null) next = new Map(pendingClaims);
-      next.delete(key);
-    }
-  }
-  return next ?? pendingClaims;
-}
-
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
   const messages = useMessages();
@@ -1331,6 +1308,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   if (releasedClaims !== pendingClaims) {
     setPendingClaims(releasedClaims);
   }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears settled optimistic cabin overrides after TTL when a remote round-trip returns to the original group
+  useEffect(() => {
+    let soonestMs: number | null = null;
+    for (const entry of pendingClaims.values()) {
+      if (entry.settledAtMs === null) continue;
+      const remaining = Math.max(0, entry.settledAtMs + CLAIM_OVERRIDE_TTL_MS - Date.now());
+      if (soonestMs === null || remaining < soonestMs) soonestMs = remaining;
+    }
+    if (soonestMs === null) return;
+    const timer = window.setTimeout(() => {
+      setPendingClaims((current) => {
+        let next: Map<string, PendingClaimEntry> | null = null;
+        const now = Date.now();
+        for (const [key, entry] of current) {
+          if (entry.settledAtMs !== null && now - entry.settledAtMs >= CLAIM_OVERRIDE_TTL_MS) {
+            if (next === null) next = new Map(current);
+            next.delete(key);
+          }
+        }
+        return next ?? current;
+      });
+    }, soonestMs);
+    return () => window.clearTimeout(timer);
+  }, [pendingClaims]);
   // God chats never show as rows in any view, shelf, search result, or count.
   const threads = allThreads
     .filter(
@@ -2319,7 +2320,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 next.set(threadShellKey(change.thread), {
                   fromGroupId: change.thread.group?.id ?? null,
                   to: change.group,
-                  settled: false,
+                  settledAtMs: null,
+                  settledUpdatedAt: null,
                 });
               }
               return next;
@@ -2350,14 +2352,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return false;
       }
       lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[god].name }}'s cabin.`;
+      const settledAtMs = Date.now();
       setPendingClaims((current) => {
         let next: Map<string, PendingClaimEntry> | null = null;
         for (const change of outcome.changes) {
           const key = threadShellKey(change.thread);
           const entry = current.get(key);
-          if (!entry || entry.settled) continue;
+          if (!entry || entry.settledAtMs !== null) continue;
           if (next === null) next = new Map(current);
-          next.set(key, { ...entry, settled: true });
+          next.set(key, {
+            ...entry,
+            settledAtMs,
+            settledUpdatedAt: change.thread.updatedAt,
+          });
         }
         return next ?? current;
       });
@@ -4491,6 +4498,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 }}
               >
                 <SidebarThreadSearchResults
+                  blindRunByThreadKey={blindRunByThreadKey}
                   listRef={searchResultsListRef}
                   results={threadSearchResults}
                   resultKeys={searchResultKeys}
@@ -4590,19 +4598,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
               collisionDetection={dndCollisionDetection}
               modifiers={dndModifiers}
-              accessibility={{
-                announcements: {
-                  onDragStart: () => "",
-                  onDragOver: () => "",
-                  onDragEnd: () => "",
-                  onDragCancel: () => {
-                    const announcement = lastClaimAnnouncementRef.current;
-                    lastClaimAnnouncementRef.current = null;
-                    if (announcement) return announcement;
-                    return gt`Dragging was cancelled.`;
-                  },
-                },
-              }}
+              {...(view === "cabins"
+                ? {
+                    accessibility: {
+                      announcements: {
+                        onDragStart: () => "",
+                        onDragOver: () => "",
+                        onDragEnd: () => "",
+                        onDragCancel: () => {
+                          const announcement = lastClaimAnnouncementRef.current;
+                          lastClaimAnnouncementRef.current = null;
+                          if (announcement) return announcement;
+                          return gt`Dragging was cancelled.`;
+                        },
+                      },
+                    },
+                  }
+                : {})}
               onDragStart={handleThreadDragStart}
               onDragOver={handleThreadDragOver}
               onDragEnd={handleThreadDragEnd}

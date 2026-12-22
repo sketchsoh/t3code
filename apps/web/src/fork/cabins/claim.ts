@@ -342,6 +342,39 @@ export function playClaimCancelAnimation(
   );
 }
 
+export const CLAIM_OVERRIDE_TTL_MS = 4000;
+
+export interface PendingClaimEntry {
+  readonly fromGroupId: string | null;
+  readonly to: ThreadGroup | null;
+  readonly settledAtMs: number | null;
+  readonly settledUpdatedAt: string | null;
+}
+
+export function releaseMatchedClaims(
+  pendingClaims: ReadonlyMap<string, PendingClaimEntry>,
+  threads: readonly EnvironmentThreadShell[],
+  nowMs = Date.now(),
+): ReadonlyMap<string, PendingClaimEntry> {
+  if (pendingClaims.size === 0) return pendingClaims;
+  let next: Map<string, PendingClaimEntry> | null = null;
+  for (const thread of threads) {
+    const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+    const entry = pendingClaims.get(key);
+    if (!entry || entry.settledAtMs === null) continue;
+    const currentId = thread.group?.id ?? null;
+    const targetId = entry.to?.id ?? null;
+    const syncedPast =
+      entry.settledUpdatedAt !== null && thread.updatedAt !== entry.settledUpdatedAt;
+    const expired = nowMs - entry.settledAtMs >= CLAIM_OVERRIDE_TTL_MS;
+    if (currentId === targetId || currentId !== entry.fromGroupId || syncedPast || expired) {
+      if (next === null) next = new Map(pendingClaims);
+      next.delete(key);
+    }
+  }
+  return next ?? pendingClaims;
+}
+
 export function cabinName(god: GodId): string {
   return GODS[god].name;
 }

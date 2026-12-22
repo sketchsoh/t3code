@@ -4,11 +4,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { cabinGroup, GOD_IDS } from "../cabins/cabins";
 import {
   buildCabinClaimChanges,
+  CLAIM_OVERRIDE_TTL_MS,
   expandRaceMembers,
   isCabinGroupId,
+  releaseMatchedClaims,
   runCabinClaim,
   undoCabinClaim,
   type CabinGroupUpdateInput,
+  type PendingClaimEntry,
 } from "../cabins/claim";
 import { cabinThreads, parseMeridianView } from "./MeridianSidebar";
 
@@ -325,5 +328,25 @@ describe("cabins sidebar logic", () => {
     expect(aphrodite.needYouCount).toBe(1);
     expect(aphrodite.waiting).toHaveLength(1);
     expect(data.waiting).toHaveLength(1);
+  });
+
+  it("releases settled claim overrides when synced past or after TTL even if group reverted", () => {
+    const t0 = "2026-01-01T00:00:00.000Z";
+    const t1 = "2026-01-01T00:00:02.000Z";
+    const thread = makeThread("c1", { group: cabinGroup("hermes"), updatedAt: t0 });
+    const entry: PendingClaimEntry = {
+      fromGroupId: "cabin-hermes",
+      to: cabinGroup("aphrodite"),
+      settledAtMs: 1000,
+      settledUpdatedAt: t0,
+    };
+    const pending = new Map<string, PendingClaimEntry>([["env-local:c1", entry]]);
+
+    expect(releaseMatchedClaims(pending, [thread], 1500)).toBe(pending);
+
+    const movedBackNewer = makeThread("c1", { group: cabinGroup("hermes"), updatedAt: t1 });
+    expect(releaseMatchedClaims(pending, [movedBackNewer], 1500).size).toBe(0);
+
+    expect(releaseMatchedClaims(pending, [thread], 1000 + CLAIM_OVERRIDE_TTL_MS).size).toBe(0);
   });
 });
