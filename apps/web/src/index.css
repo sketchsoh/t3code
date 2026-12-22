@@ -3084,27 +3084,15 @@ code {
 }
 
 /* fork: minimal hook sidebar rows */
-@property --fork-shelf-cut {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 0%;
-}
-
-/* The shelf has no fill over glass, so each row is cut where the stuck shelf begins. */
+/* The shelf has no fill over glass, so each row is cut where the stuck shelf begins. Animating a
+   custom property inside the gradient left stale masks in Chromium; mask-size does not. */
 @keyframes fork-shelf-cut {
   from {
-    --fork-shelf-cut: 100%;
-    mask-image: linear-gradient(
-      #000 calc(100% - var(--fork-shelf-cut) - 0.75rem),
-      transparent calc(100% - var(--fork-shelf-cut))
-    );
+    mask: linear-gradient(#000 calc(100% - 0.75rem), transparent) top / 100% 0% no-repeat;
   }
   to {
-    --fork-shelf-cut: 0%;
-    mask-image: linear-gradient(
-      #000 calc(100% - var(--fork-shelf-cut) - 0.75rem),
-      transparent calc(100% - var(--fork-shelf-cut))
-    );
+    mask: linear-gradient(#000 calc(100% - 0.75rem), transparent) top / 100% calc(100% + 0.75rem)
+      no-repeat;
   }
 }
 
