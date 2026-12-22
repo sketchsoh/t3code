@@ -5,6 +5,7 @@ import type {
 import type {
   EnvironmentId,
   ModelSelection,
+  ProjectId,
   ScopedThreadRef,
   ServerProvider,
   ServerSettings,
@@ -17,16 +18,23 @@ import type { EnvironmentPresentation } from "../../state/environments";
 import { isThreadWorking, resolveThreadAttention } from "../sidebar/sidebarFork";
 import {
   cabinBrief,
+  cabinBriefGodOfText,
   DERN_CODE_REPO_KEY,
   GODS,
   godOfChat,
   godOfThread,
+  isGodChatThread,
   withBrief,
   withoutBrief,
   type GodId,
 } from "./cabins";
 
 const PREFERRED_SERVER_LABEL = "dern's server";
+
+export interface HomeTarget {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}
 
 export function normalizeMachineLabel(label: string): string {
   return label
@@ -40,7 +48,32 @@ export function isPreferredHomeServerLabel(label: string): boolean {
   return normalizeMachineLabel(label) === PREFERRED_SERVER_LABEL;
 }
 
-const compareNewestFirst = (left: EnvironmentThreadShell, right: EnvironmentThreadShell) => {
+export function resolveHomeTarget(input: {
+  readonly environments: readonly Pick<EnvironmentPresentation, "environmentId" | "label">[];
+  readonly connectedEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly projects: readonly Pick<
+    EnvironmentProject,
+    "environmentId" | "id" | "repositoryIdentity"
+  >[];
+}): HomeTarget | null {
+  const server = input.environments.find(
+    (env) =>
+      input.connectedEnvironmentIds.has(env.environmentId) && isPreferredHomeServerLabel(env.label),
+  );
+  if (!server) return null;
+  const project = input.projects.find(
+    (candidate) =>
+      candidate.environmentId === server.environmentId &&
+      candidate.repositoryIdentity?.canonicalKey === DERN_CODE_REPO_KEY,
+  );
+  if (!project) return null;
+  return { environmentId: server.environmentId, projectId: project.id };
+}
+
+const compareNewestFirst = (
+  left: Pick<EnvironmentThreadShell, "id" | "createdAt" | "updatedAt">,
+  right: Pick<EnvironmentThreadShell, "id" | "createdAt" | "updatedAt">,
+) => {
   const updatedDiff = Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
   if (Number.isFinite(updatedDiff) && updatedDiff !== 0) return updatedDiff;
   const createdDiff = Date.parse(right.createdAt) - Date.parse(left.createdAt);
@@ -50,43 +83,91 @@ const compareNewestFirst = (left: EnvironmentThreadShell, right: EnvironmentThre
 
 export function findGodChatThread(
   god: GodId,
-  threads: readonly EnvironmentThreadShell[],
+  threads: readonly Pick<
+    EnvironmentThreadShell,
+    "id" | "environmentId" | "projectId" | "group" | "archivedAt" | "createdAt" | "updatedAt"
+  >[],
   connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
-): EnvironmentThreadShell | null {
+  home: HomeTarget | null,
+): Pick<
+  EnvironmentThreadShell,
+  "id" | "environmentId" | "projectId" | "group" | "archivedAt" | "createdAt" | "updatedAt"
+> | null {
+  if (!home || !connectedEnvironmentIds.has(home.environmentId)) return null;
   const matches = threads.filter(
-    (thread) =>
-      godOfChat(thread.group?.id) === god &&
-      thread.archivedAt === null &&
-      connectedEnvironmentIds.has(thread.environmentId),
+    (thread) => thread.archivedAt === null && isGodChatThread(thread, home) === god,
   );
   if (matches.length === 0) return null;
   return matches.toSorted(compareNewestFirst)[0] ?? null;
 }
 
+export interface CabinThreadItem {
+  readonly id: EnvironmentThreadShell["id"];
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly title: string;
+  readonly group: EnvironmentThreadShell["group"];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly needsYou: boolean;
+  readonly working: boolean;
+}
+
 export interface CabinThreadSummary {
-  readonly threads: readonly EnvironmentThreadShell[];
-  readonly needsYou: readonly EnvironmentThreadShell[];
-  readonly working: readonly EnvironmentThreadShell[];
+  readonly threads: readonly CabinThreadItem[];
+  readonly needsYou: readonly CabinThreadItem[];
+  readonly working: readonly CabinThreadItem[];
   readonly needsYouCount: number;
 }
 
 export function getCabinThreads(
   god: GodId,
-  threads: readonly EnvironmentThreadShell[],
+  threads: readonly Pick<
+    EnvironmentThreadShell,
+    | "id"
+    | "environmentId"
+    | "projectId"
+    | "title"
+    | "group"
+    | "archivedAt"
+    | "settledOverride"
+    | "createdAt"
+    | "updatedAt"
+    | "hasPendingApprovals"
+    | "hasPendingUserInput"
+    | "pendingSubagentRequest"
+    | "hasActionableProposedPlan"
+    | "remoteWorking"
+    | "runtime"
+    | "latestRun"
+  >[],
+  home: HomeTarget | null = null,
 ): CabinThreadSummary {
-  const own = threads
+  const own: CabinThreadItem[] = threads
     .filter(
       (thread) =>
         thread.archivedAt === null &&
         thread.settledOverride !== "settled" &&
-        godOfChat(thread.group?.id) === null &&
+        isGodChatThread(thread, home) === null &&
         godOfThread(thread.group?.id) === god,
     )
-    .toSorted(compareNewestFirst);
-  const needsYou = own.filter((thread) => resolveThreadAttention(thread) !== null);
-  const working = own.filter(
-    (thread) => resolveThreadAttention(thread) === null && isThreadWorking(thread),
-  );
+    .toSorted(compareNewestFirst)
+    .map((thread) => {
+      const needsYou = resolveThreadAttention(thread as EnvironmentThreadShell) !== null;
+      return {
+        id: thread.id,
+        environmentId: thread.environmentId,
+        projectId: thread.projectId,
+        title: thread.title,
+        group: thread.group,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+        needsYou,
+        working: !needsYou && isThreadWorking(thread as EnvironmentThreadShell),
+      };
+    });
+  const needsYou = own.filter((thread) => thread.needsYou);
+  const working = own.filter((thread) => thread.working);
   return {
     threads: own,
     needsYou,
@@ -95,8 +176,13 @@ export function getCabinThreads(
   };
 }
 
-function shortThreadTitle(title: string): string {
-  const cleaned = title.replace(/\s+/g, " ").trim();
+function shortThreadTitle(thread: Pick<CabinThreadItem, "title" | "group">): string {
+  if (thread.group?.id.startsWith("race-")) {
+    const groupName = thread.group.name.replace(/\s+/g, " ").trim();
+    const label = groupName.length > 0 ? groupName : "that race";
+    return label.length <= 40 ? label : `${label.slice(0, 37).trimEnd()}…`;
+  }
+  const cleaned = thread.title.replace(/\s+/g, " ").trim();
   if (cleaned.length <= 40) return cleaned;
   return `${cleaned.slice(0, 37).trimEnd()}…`;
 }
@@ -107,10 +193,10 @@ export function buildGodSuggestions(god: GodId, summary: CabinThreadSummary): re
     suggestions.push("What's unclaimed?");
     const top = summary.needsYou[0] ?? summary.threads[0];
     if (top) {
-      suggestions.push(`Which cabin should ${shortThreadTitle(top.title)} go to?`);
+      suggestions.push(`Which cabin should ${shortThreadTitle(top)} go to?`);
     }
     if (summary.threads[1]) {
-      suggestions.push(`Catch me up on ${shortThreadTitle(summary.threads[1].title)}`);
+      suggestions.push(`Catch me up on ${shortThreadTitle(summary.threads[1])}`);
     }
     return suggestions;
   }
@@ -120,10 +206,10 @@ export function buildGodSuggestions(god: GodId, summary: CabinThreadSummary): re
   const active =
     summary.working[0] ?? summary.threads.find((thread) => thread.id !== attention?.id);
   if (attention) {
-    suggestions.push(`What is ${shortThreadTitle(attention.title)} waiting on?`);
+    suggestions.push(`What is ${shortThreadTitle(attention)} waiting on?`);
   }
   if (active) {
-    suggestions.push(`Status on ${shortThreadTitle(active.title)}`);
+    suggestions.push(`Status on ${shortThreadTitle(active)}`);
   }
   return suggestions;
 }
@@ -137,7 +223,12 @@ export type HomeMachineResolution =
     }
   | {
       readonly ok: false;
-      readonly reason: "loading" | "no-project" | "groups-disabled" | "provider-unavailable";
+      readonly reason:
+        | "loading"
+        | "server-offline"
+        | "no-project"
+        | "groups-disabled"
+        | "provider-unavailable";
       readonly environment: EnvironmentPresentation | null;
       readonly project: EnvironmentProject | null;
       readonly model: ModelSelection;
@@ -147,7 +238,6 @@ export function resolveHomeMachine(input: {
   readonly god: GodId;
   readonly environments: readonly EnvironmentPresentation[];
   readonly connectedEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly primaryEnvironmentId: EnvironmentId | null;
   readonly projects: readonly EnvironmentProject[];
   readonly providersByEnvironment: ReadonlyMap<EnvironmentId, readonly ServerProvider[]>;
   readonly serverSettingsByEnvironment: ReadonlyMap<
@@ -156,46 +246,45 @@ export function resolveHomeMachine(input: {
   >;
 }): HomeMachineResolution {
   const model = GODS[input.god].chat;
-  const connectedEnvironments = input.environments.filter((env) =>
-    input.connectedEnvironmentIds.has(env.environmentId),
+  const server = input.environments.find(
+    (env) =>
+      input.connectedEnvironmentIds.has(env.environmentId) && isPreferredHomeServerLabel(env.label),
   );
-  const candidates = connectedEnvironments.flatMap((environment) => {
-    const project = input.projects.find(
-      (candidate) =>
-        candidate.environmentId === environment.environmentId &&
-        candidate.repositoryIdentity?.canonicalKey === DERN_CODE_REPO_KEY,
-    );
-    return project ? [{ environment, project }] : [];
-  });
-
-  if (candidates.length === 0) {
+  if (!server) {
     return {
       ok: false,
-      reason: "no-project",
+      reason: "server-offline",
       environment: null,
       project: null,
       model,
     };
   }
 
-  const preferred =
-    candidates.find((candidate) => isPreferredHomeServerLabel(candidate.environment.label)) ??
-    candidates.find(
-      (candidate) => candidate.environment.environmentId === input.primaryEnvironmentId,
-    ) ??
-    candidates[0]!;
+  const project = input.projects.find(
+    (candidate) =>
+      candidate.environmentId === server.environmentId &&
+      candidate.repositoryIdentity?.canonicalKey === DERN_CODE_REPO_KEY,
+  );
+  if (!project) {
+    return {
+      ok: false,
+      reason: "no-project",
+      environment: server,
+      project: null,
+      model,
+    };
+  }
 
-  const serverSettings = input.serverSettingsByEnvironment.get(preferred.environment.environmentId);
+  const serverSettings = input.serverSettingsByEnvironment.get(server.environmentId);
   const threadGroupsEnabled =
-    serverSettings?.threadGroupsEnabled ??
-    preferred.environment.serverConfig?.settings.threadGroupsEnabled;
+    serverSettings?.threadGroupsEnabled ?? server.serverConfig?.settings.threadGroupsEnabled;
 
   if (threadGroupsEnabled === undefined) {
     return {
       ok: false,
       reason: "loading",
-      environment: preferred.environment,
-      project: preferred.project,
+      environment: server,
+      project,
       model,
     };
   }
@@ -204,19 +293,19 @@ export function resolveHomeMachine(input: {
     return {
       ok: false,
       reason: "groups-disabled",
-      environment: preferred.environment,
-      project: preferred.project,
+      environment: server,
+      project,
       model,
     };
   }
 
-  const providers = input.providersByEnvironment.get(preferred.environment.environmentId);
+  const providers = input.providersByEnvironment.get(server.environmentId);
   if (!providers || providers.length === 0) {
     return {
       ok: false,
       reason: "loading",
-      environment: preferred.environment,
-      project: preferred.project,
+      environment: server,
+      project,
       model,
     };
   }
@@ -227,7 +316,7 @@ export function resolveHomeMachine(input: {
       providerInstances: serverSettings?.providerInstances ?? {},
       projectSettingsOverrides: serverSettings?.projectSettingsOverrides ?? {},
     },
-    preferred.project.id,
+    project.id,
   );
   const providerEntry = entries.find((entry) => entry.instanceId === model.instanceId);
   if (
@@ -239,16 +328,16 @@ export function resolveHomeMachine(input: {
     return {
       ok: false,
       reason: "provider-unavailable",
-      environment: preferred.environment,
-      project: preferred.project,
+      environment: server,
+      project,
       model,
     };
   }
 
   return {
     ok: true,
-    environment: preferred.environment,
-    project: preferred.project,
+    environment: server,
+    project,
     model,
   };
 }
@@ -258,23 +347,27 @@ export interface GodChatCreateGuard {
     god: GodId,
     create: () => Promise<ScopedThreadRef | null>,
   ) => Promise<ScopedThreadRef | null>;
-  getCreated: (god: GodId) => ScopedThreadRef | null;
+  getPending: (
+    god: GodId,
+    threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "id">[],
+    connectedEnvironmentIds: ReadonlySet<EnvironmentId>,
+  ) => ScopedThreadRef | null;
   rememberCreated: (god: GodId, ref: ScopedThreadRef) => void;
   clearCreated: (god: GodId) => void;
 }
 
 export function createGodChatGuard(): GodChatCreateGuard {
   const inFlight = new Map<GodId, Promise<ScopedThreadRef | null>>();
-  const created = new Map<GodId, ScopedThreadRef>();
+  const pendingCreated = new Map<GodId, ScopedThreadRef>();
   return {
     run(god, create) {
-      const existing = created.get(god);
+      const existing = pendingCreated.get(god);
       if (existing) return Promise.resolve(existing);
       const pending = inFlight.get(god);
       if (pending) return pending;
       const promise = create()
         .then((ref) => {
-          if (ref) created.set(god, ref);
+          if (ref) pendingCreated.set(god, ref);
           return ref;
         })
         .finally(() => {
@@ -283,49 +376,98 @@ export function createGodChatGuard(): GodChatCreateGuard {
       inFlight.set(god, promise);
       return promise;
     },
-    getCreated: (god) => created.get(god) ?? null,
+    getPending(god, threads, connectedEnvironmentIds) {
+      const ref = pendingCreated.get(god);
+      if (!ref) return null;
+      if (!connectedEnvironmentIds.has(ref.environmentId)) {
+        pendingCreated.delete(god);
+        return null;
+      }
+      // Once sync delivers the shell (archived or live), drop the temporary pending entry.
+      if (
+        threads.some(
+          (thread) => thread.environmentId === ref.environmentId && thread.id === ref.threadId,
+        )
+      ) {
+        pendingCreated.delete(god);
+        return null;
+      }
+      return ref;
+    },
     rememberCreated: (god, ref) => {
-      created.set(god, ref);
+      pendingCreated.set(god, ref);
     },
     clearCreated: (god) => {
-      created.delete(god);
+      pendingCreated.delete(god);
     },
   };
 }
 
 export const godChatCreateGuard = createGodChatGuard();
 
-export function resolveCabinBriefForSend(input: {
-  readonly threadGroupId: string | null | undefined;
-  readonly messageText: string;
-  readonly hasAttachments: boolean;
-  readonly existingUserMessageTexts: readonly string[];
-}): string | null {
-  const groupId = input.threadGroupId;
+export function needsCabinBrief(
+  thread: { readonly group?: { readonly id: string } | null | undefined },
+  userMessageTexts: readonly string[] | null,
+  outgoingText: string,
+  hasAttachments = false,
+): string | null {
+  const groupId = thread.group?.id;
   if (!groupId || godOfChat(groupId) !== null) return null;
   const god = godOfThread(groupId);
   if (god === "hermes") return null;
 
-  const trimmed = input.messageText.trim();
+  const trimmed = outgoingText.trim();
   if (!trimmed || isAttachmentOnlyBootstrapPrompt(trimmed)) return null;
-  if (
-    isSlashCommand({ text: input.messageText, attachments: input.hasAttachments ? [true] : [] })
-  ) {
+  if (isSlashCommand({ text: outgoingText, attachments: hasAttachments ? [true] : [] })) {
     return null;
   }
 
-  const brief = cabinBrief(god);
-  if (input.existingUserMessageTexts.some((text) => text.startsWith(brief))) {
-    return null;
+  if (userMessageTexts === null) return cabinBrief(god);
+
+  for (let index = userMessageTexts.length - 1; index >= 0; index -= 1) {
+    const text = userMessageTexts[index];
+    if (text === undefined) continue;
+    const briefGod = cabinBriefGodOfText(text);
+    if (briefGod !== null) {
+      return briefGod === god ? null : cabinBrief(god);
+    }
   }
-  return brief;
+  return cabinBrief(god);
+}
+
+/**
+ * Prefixes `outgoingText` with the current cabin's brief when the most recent brief in
+ * `userMessageTexts` is missing or belongs to a different cabin. Pass `null` when history is not
+ * loaded yet so the brief is still sent.
+ */
+export function briefForCabinMessage(
+  thread: { readonly group?: { readonly id: string } | null | undefined },
+  userMessageTexts: readonly string[] | null,
+  outgoingText: string,
+): string {
+  const brief = needsCabinBrief(thread, userMessageTexts, outgoingText, false);
+  return brief === null ? outgoingText : withBrief(brief, outgoingText);
+}
+
+export function resolveCabinBriefForSend(input: {
+  readonly threadGroupId: string | null | undefined;
+  readonly messageText: string;
+  readonly hasAttachments: boolean;
+  readonly existingUserMessageTexts: readonly string[] | null;
+}): string | null {
+  return needsCabinBrief(
+    { group: input.threadGroupId ? { id: input.threadGroupId } : null },
+    input.existingUserMessageTexts,
+    input.messageText,
+    input.hasAttachments,
+  );
 }
 
 export function applyCabinBriefForSend(input: {
   readonly threadGroupId: string | null | undefined;
   readonly messageText: string;
   readonly hasAttachments: boolean;
-  readonly existingUserMessageTexts: readonly string[];
+  readonly existingUserMessageTexts: readonly string[] | null;
 }): string {
   const brief = resolveCabinBriefForSend(input);
   return brief === null ? input.messageText : withBrief(brief, input.messageText);
