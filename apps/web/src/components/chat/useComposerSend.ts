@@ -1733,18 +1733,17 @@ export function useComposerSend(input: ComposerSendInput) {
         baseBranchForWorktree === undefined && !sendQueuesBehindSetup && isCurrentRouteThread()
           ? beginWorktreeSetup({ environmentId, threadId: threadIdForSend }, true)
           : undefined;
-      const liveThreadGroupId =
-        sendGroup?.id ??
-        draftThread?.group?.id ??
-        readThreadShell({ environmentId, threadId: threadIdForSend })?.group?.id ??
-        null;
+      const liveThreadGroupId = isLocalDraftThread
+        ? (sendGroup?.id ?? null)
+        : (readThreadShell({ environmentId, threadId: threadIdForSend })?.group?.id ?? null);
       const liveProjection = appAtomRegistry.get(
         environmentThreadDetails.quietThreadAtom({ environmentId, threadId: threadIdForSend }),
       )?.projection;
-      const existingUserMessageTexts =
-        liveProjection?.messages.flatMap((message) =>
-          message.role === "user" ? [message.text] : [],
-        ) ?? [];
+      const existingUserMessageTexts = liveProjection
+        ? liveProjection.messages.flatMap((message) =>
+            message.role === "user" ? [message.text] : [],
+          )
+        : null;
       const cabinWireMessageText = applyCabinBriefForSend({
         threadGroupId: liveThreadGroupId,
         messageText: outgoingMessageText,

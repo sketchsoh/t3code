@@ -1,14 +1,18 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { cabinBrief, cabinGroup, godChatGroup, withBrief } from "./cabins";
+import { cabinBrief, cabinGroup, DERN_CODE_REPO_KEY, godChatGroup, withBrief } from "./cabins";
 import {
   applyCabinBriefForSend,
+  briefForCabinMessage,
+  buildGodSuggestions,
   createGodChatGuard,
   extractBriefPrefix,
+  findGodChatThread,
   isPreferredHomeServerLabel,
   normalizeMachineLabel,
   resolveCabinBriefForSend,
+  resolveHomeTarget,
 } from "./cabinsHome";
 
 describe("home server label matching", () => {
@@ -19,10 +23,56 @@ describe("home server label matching", () => {
     expect(isPreferredHomeServerLabel("dern's  server")).toBe(true);
     expect(isPreferredHomeServerLabel("Laptop")).toBe(false);
   });
+
+  it("resolves home strictly to Dern’s Server with dern-code and never falls back", () => {
+    const laptopEnv = EnvironmentId.make("laptop");
+    const serverEnv = EnvironmentId.make("server");
+    const dernCode = ProjectId.make("dern-code");
+    const otherProjects = [
+      {
+        environmentId: laptopEnv,
+        id: ProjectId.make("laptop-dern-code"),
+        repositoryIdentity: {
+          canonicalKey: DERN_CODE_REPO_KEY,
+        } as unknown as Parameters<
+          typeof resolveHomeTarget
+        >[0]["projects"][number]["repositoryIdentity"],
+      },
+    ];
+    expect(
+      resolveHomeTarget({
+        environments: [{ environmentId: laptopEnv, label: "Laptop" }],
+        connectedEnvironmentIds: new Set([laptopEnv]),
+        projects: otherProjects,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveHomeTarget({
+        environments: [
+          { environmentId: laptopEnv, label: "Laptop" },
+          { environmentId: serverEnv, label: "Dern\u2019s Server" },
+        ],
+        connectedEnvironmentIds: new Set([laptopEnv, serverEnv]),
+        projects: [
+          ...otherProjects,
+          {
+            environmentId: serverEnv,
+            id: dernCode,
+            repositoryIdentity: {
+              canonicalKey: DERN_CODE_REPO_KEY,
+            } as unknown as Parameters<
+              typeof resolveHomeTarget
+            >[0]["projects"][number]["repositoryIdentity"],
+          },
+        ],
+      }),
+    ).toEqual({ environmentId: serverEnv, projectId: dernCode });
+  });
 });
 
-describe("god chat duplicate-create guard", () => {
-  it("runs creation only once for concurrent sends and reuses the created ref", async () => {
+describe("god chat duplicate-create guard and pending lifecycle", () => {
+  it("runs creation only once for concurrent sends and drops pending once synced or offline", async () => {
     const guard = createGodChatGuard();
     let resolveCreate!: (value: { environmentId: EnvironmentId; threadId: ThreadId }) => void;
     const create = vi.fn(
@@ -36,60 +86,93 @@ describe("god chat duplicate-create guard", () => {
     const second = guard.run("aphrodite", create);
     expect(create).toHaveBeenCalledTimes(1);
 
-    const ref = {
-      environmentId: EnvironmentId.make("env-1"),
-      threadId: ThreadId.make("thread-1"),
-    };
+    const env = EnvironmentId.make("env-1");
+    const threadId = ThreadId.make("thread-1");
+    const ref = { environmentId: env, threadId };
     resolveCreate(ref);
     expect(await Promise.all([first, second])).toEqual([ref, ref]);
 
-    const third = await guard.run("aphrodite", create);
-    expect(third).toEqual(ref);
-    expect(create).toHaveBeenCalledTimes(1);
+    expect(guard.getPending("aphrodite", [], new Set([env]))).toEqual(ref);
+    // Sync delivered the shell -> drop pending immediately.
+    expect(
+      guard.getPending("aphrodite", [{ environmentId: env, id: threadId }], new Set([env])),
+    ).toBeNull();
+    // Subsequent lookup stays cleared.
+    expect(guard.getPending("aphrodite", [], new Set([env]))).toBeNull();
+
+    // Disconnecting the environment drops pending too.
+    guard.rememberCreated("anubis", ref);
+    expect(guard.getPending("anubis", [], new Set())).toBeNull();
   });
 
-  it("allows retry after a failed create", async () => {
-    const guard = createGodChatGuard();
-    const ref = {
-      environmentId: EnvironmentId.make("env-1"),
-      threadId: ThreadId.make("thread-2"),
+  it("finds existing god chats only within the home environment and project", () => {
+    const home = {
+      environmentId: EnvironmentId.make("server"),
+      projectId: ProjectId.make("dern-code"),
     };
-    const create = vi
-      .fn<() => Promise<typeof ref | null>>()
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(ref);
-
-    await expect(guard.run("anubis", create)).rejects.toThrow("offline");
-    expect(await guard.run("anubis", create)).toEqual(ref);
-    expect(create).toHaveBeenCalledTimes(2);
+    const otherThread = {
+      id: ThreadId.make("wrong-proj"),
+      environmentId: home.environmentId,
+      projectId: ProjectId.make("other"),
+      group: godChatGroup("aphrodite"),
+      archivedAt: null,
+      createdAt: "2026-12-22T00:00:00.000Z",
+      updatedAt: "2026-12-22T02:00:00.000Z",
+    };
+    const homeThread = {
+      id: ThreadId.make("real-god"),
+      environmentId: home.environmentId,
+      projectId: home.projectId,
+      group: godChatGroup("aphrodite"),
+      archivedAt: null,
+      createdAt: "2026-12-22T00:00:00.000Z",
+      updatedAt: "2026-12-22T01:00:00.000Z",
+    };
+    expect(
+      findGodChatThread("aphrodite", [otherThread, homeThread], new Set([home.environmentId]), home)
+        ?.id,
+    ).toBe(homeThread.id);
+    expect(
+      findGodChatThread("aphrodite", [otherThread], new Set([home.environmentId]), home),
+    ).toBeNull();
   });
 });
 
-describe("cabin brief-once logic", () => {
-  it("prefixes the first user message in a claimed cabin thread only once", () => {
-    const groupId = cabinGroup("aphrodite").id;
-    const brief = cabinBrief("aphrodite");
+describe("cabin brief-once and handoff logic", () => {
+  it("re-sends the brief when the most recent brief belonged to another cabin", () => {
+    const aphrodite = cabinGroup("aphrodite");
+    const anubis = cabinGroup("anubis");
+    const aphroditeMsg = withBrief(cabinBrief("aphrodite"), "Polish header");
+    const anubisMsg = withBrief(cabinBrief("anubis"), "Check layout");
 
+    // Most recent brief is Aphrodite -> no duplicate brief.
+    expect(briefForCabinMessage({ group: aphrodite }, [aphroditeMsg], "More polish")).toBe(
+      "More polish",
+    );
+    // Moved to Anubis -> needs Anubis brief.
+    expect(briefForCabinMessage({ group: anubis }, [aphroditeMsg], "Verify at 900px")).toBe(
+      withBrief(cabinBrief("anubis"), "Verify at 900px"),
+    );
+    // Moved back to Aphrodite after Anubis -> needs Aphrodite brief again.
+    expect(
+      briefForCabinMessage({ group: aphrodite }, [aphroditeMsg, anubisMsg], "Fix contrast"),
+    ).toBe(withBrief(cabinBrief("aphrodite"), "Fix contrast"));
+    // Unloaded history -> send the brief.
+    expect(briefForCabinMessage({ group: aphrodite }, null, "First check")).toBe(
+      withBrief(cabinBrief("aphrodite"), "First check"),
+    );
+  });
+
+  it("prefixes once and skips hermes, god chats, slash commands, and empty/attachment-only", () => {
+    const groupId = cabinGroup("anubis").id;
     const first = applyCabinBriefForSend({
-      threadGroupId: groupId,
+      threadGroupId: cabinGroup("aphrodite").id,
       messageText: "Polish the header",
       hasAttachments: false,
       existingUserMessageTexts: [],
     });
-    expect(first).toBe(withBrief(brief, "Polish the header"));
-    expect(extractBriefPrefix(first)).toBe(`${brief}\n\n`);
+    expect(extractBriefPrefix(first)).toBe(`${cabinBrief("aphrodite")}\n\n`);
 
-    const second = applyCabinBriefForSend({
-      threadGroupId: groupId,
-      messageText: "Now reduce the shadow",
-      hasAttachments: false,
-      existingUserMessageTexts: [first],
-    });
-    expect(second).toBe("Now reduce the shadow");
-  });
-
-  it("skips hermes, god chats, slash commands, and empty or attachment-only messages", () => {
-    const groupId = cabinGroup("anubis").id;
     expect(
       resolveCabinBriefForSend({
         threadGroupId: null,
@@ -138,5 +221,27 @@ describe("cabin brief-once logic", () => {
         existingUserMessageTexts: ["/compact", "   "],
       }),
     ).toBe(cabinBrief("anubis"));
+  });
+
+  it("uses neutral labels for race runs in god suggestions", () => {
+    const raceItem = {
+      id: ThreadId.make("r1"),
+      environmentId: EnvironmentId.make("e1"),
+      projectId: ProjectId.make("p1"),
+      title: "Night scene (claude-opus-5-6)",
+      group: { id: "race-cabin_aphrodite-123", name: "Night scene" },
+      createdAt: "2026-12-22T00:00:00.000Z",
+      updatedAt: "2026-12-22T00:00:00.000Z",
+      needsYou: true,
+      working: false,
+    };
+    const suggestions = buildGodSuggestions("aphrodite", {
+      threads: [raceItem],
+      needsYou: [raceItem],
+      working: [],
+      needsYouCount: 1,
+    });
+    expect(suggestions.join(" ")).toContain("Night scene");
+    expect(suggestions.join(" ")).not.toContain("claude-opus");
   });
 });

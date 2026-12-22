@@ -89,6 +89,7 @@ import {
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { withoutBrief } from "../../fork/cabins/cabins";
 import { extractBriefPrefix } from "../../fork/cabins/cabinsHome";
 
@@ -228,10 +229,11 @@ async function submitQueuedRunEdit(input: {
         : { ...original, screenshotContextId: known.screenshotContextId };
     });
     const editedText = restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0);
-    const wireText =
-      editing.cabinBriefPrefix && editText.length > 0
-        ? `${editing.cabinBriefPrefix}${editedText}`
-        : editedText;
+    const keepBrief =
+      editing.cabinBriefPrefix !== null &&
+      editText.length > 0 &&
+      !isSlashCommand({ text: editText, attachments: uploads });
+    const wireText = keepBrief ? `${editing.cabinBriefPrefix}${editedText}` : editedText;
     const result = await input.editQueuedRun({
       environmentId,
       input: {
