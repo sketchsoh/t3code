@@ -72,6 +72,7 @@ import { GodFace } from "../../cabins/GodFace";
 import { useNewCabinThread, useOpenGod } from "../../cabins/navigation";
 import { isMistActive, maskMistText, orderRaceRuns, raceRunLetter, raceRunName } from "../mist";
 import { machineLabelWithPlace, placeOfMachine } from "../places";
+import { CabinRulesButton } from "./CabinRulesButton";
 import { missionSwap } from "../zoom";
 import { useKeptHarnesses, usePresence, usePresenceValue, useSwapExit } from "./presence";
 import "./overview.css";
@@ -366,13 +367,34 @@ const ThreadPane = lazy(() => import("../../../components/workflows/WorkflowThre
 function ComparisonColumn({ thread }: { readonly thread: MissionThread }) {
   const mode = useMissionMode();
   const actions = useMissionActions();
+  const threads = useMissionThreads();
+  const harnesses = useMissionHarnesses();
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
+  const raceRuns =
+    thread.raceId !== null
+      ? orderRaceRuns(
+          [...threads.values()].filter((candidate) => candidate.raceId === thread.raceId),
+          thread.raceId,
+        )
+      : [];
+  const mist = thread.raceId !== null && isMistActive(thread.raceId, raceRuns, blindByRace);
+  const runIndex = mist ? raceRuns.findIndex((candidate) => candidate.key === thread.key) : -1;
+  const label = mist
+    ? runIndex >= 0
+      ? raceRunName(runIndex)
+      : maskMistText(thread.title, raceRuns, harnesses, "Run")
+    : thread.title;
   const ref = parseScopedThreadKey(thread.key);
   return (
-    <section aria-label={thread.title}>
+    <section aria-label={label}>
       <header>
-        <ProviderMark driverKind={thread.driverKind} label={thread.model ?? ""} size={15} />
+        {mist ? (
+          <BlindMark index={Math.max(0, runIndex)} label={label} />
+        ) : (
+          <ProviderMark driverKind={thread.driverKind} label={thread.model ?? ""} size={15} />
+        )}
         <button type="button" onClick={() => void actions.open(thread.key)}>
-          {thread.title}
+          {label}
         </button>
       </header>
       {mode === "live" && ref ? (
@@ -380,7 +402,7 @@ function ComparisonColumn({ thread }: { readonly thread: MissionThread }) {
           <ThreadPane viaEnvironmentId={ref.environmentId} threadRef={ref} />
         </Suspense>
       ) : (
-        <p>{thread.line}</p>
+        <p>{mist ? "" : thread.line}</p>
       )}
     </section>
   );
@@ -2413,6 +2435,7 @@ export function MissionOverview() {
                   </button>
                   {god !== null ? (
                     <div className="mission-cabin-actions">
+                      <CabinRulesButton god={god} onTalk={() => openGod(god)} />
                       <button
                         type="button"
                         className="mission-cabin-action"

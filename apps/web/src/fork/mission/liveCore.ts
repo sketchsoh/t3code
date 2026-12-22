@@ -43,7 +43,8 @@ import type {
 } from "./source";
 import { missionActionFailure, missionActionSuccess, missionActionUnsupported } from "./source";
 import { classifyThreadGroupKind } from "../sidebar/sidebarMissionState";
-import { godOfChat } from "../cabins/cabins";
+import { godOfChat, withoutBrief } from "../cabins/cabins";
+import { canonicalRaceId, orderRaceRuns } from "./mist";
 
 export interface LivePresentationInfo {
   readonly label: string;
@@ -671,6 +672,96 @@ function buildLiveHarnesses(
   return harnesses;
 }
 
+export function resolveRecordedWinner(
+  raceWinners: ReadonlyMap<string, string> | undefined,
+  raceId: string,
+): string | null {
+  if (!raceWinners) return null;
+  const canonical = canonicalRaceId(raceId);
+  return raceWinners.get(canonical) ?? raceWinners.get(raceId) ?? null;
+}
+
+export function resolveRaceFollowUpRuns(input: {
+  readonly threads: ReadonlyMap<string, MissionThread>;
+  readonly raceId: string;
+  readonly runKeys?: readonly string[] | undefined;
+  readonly combining: boolean;
+  readonly leftRunKey?: string | null | undefined;
+  readonly rightRunKey?: string | null | undefined;
+}):
+  | { readonly ok: true; readonly selected: readonly MissionThread[] }
+  | { readonly ok: false; readonly error: string } {
+  const canonical = canonicalRaceId(input.raceId);
+  const matching = [...input.threads.values()].filter(
+    (thread) => thread.raceId !== null && canonicalRaceId(thread.raceId) === canonical,
+  );
+  const ordered = orderRaceRuns(matching, canonical);
+  if (input.runKeys !== undefined) {
+    const resolved: MissionThread[] = [];
+    for (const key of input.runKeys) {
+      const thread = input.threads.get(key);
+      if (
+        thread === undefined ||
+        thread.raceId === null ||
+        canonicalRaceId(thread.raceId) !== canonical
+      ) {
+        return { ok: false, error: "One of the selected runs is no longer in this race." };
+      }
+      resolved.push(thread);
+    }
+    if (input.combining) {
+      if (resolved.length !== 2 || resolved[0]?.key === resolved[1]?.key) {
+        return { ok: false, error: "Choose two different runs to combine." };
+      }
+    } else if (resolved.length < 2) {
+      return { ok: false, error: "Each run needs a branch in the same project." };
+    }
+    return { ok: true, selected: resolved };
+  }
+  const left = ordered.find((run) => run.key === input.leftRunKey) ?? ordered[0];
+  const right = ordered.find((run) => run.key === input.rightRunKey) ?? ordered[1];
+  const selected = input.combining && left && right ? [left, right] : ordered;
+  if (input.combining && (!left || !right || left.key === right.key)) {
+    return { ok: false, error: "Choose two different runs to combine." };
+  }
+  if (selected.length < 2) {
+    return { ok: false, error: "Each run needs a branch in the same project." };
+  }
+  return { ok: true, selected };
+}
+
+export function canSettleReviewThread(
+  thread: Pick<MissionThread, "state"> | null,
+  browse: boolean,
+): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+  if (browse || thread === null) {
+    return { ok: false, reason: "Nothing to settle here." };
+  }
+  switch (thread.state) {
+    case "done":
+      return { ok: true };
+    case "running":
+      return { ok: false, reason: "This thread is still working." };
+    case "pr":
+      return { ok: false, reason: "Merge or close the PR instead of settling." };
+    case "race":
+      return { ok: false, reason: "Pick a winning run instead of settling." };
+    case "settled":
+      return { ok: false, reason: "Already settled." };
+    default:
+      return { ok: false, reason: "This thread is not finished yet." };
+  }
+}
+
+export function formatTimelinePromptTitle(detail: string): string {
+  return (
+    withoutBrief(detail)
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .slice(0, 240)
+      .trim() || "Prompt without text"
+  );
+}
+
 export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnapshot): LiveSnapshot {
   const now = input.now;
   const nowIso = new Date(now).toISOString();
@@ -820,8 +911,8 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
 
   const wonKeys = new Set<string>();
   for (const [raceId, runKeys] of raceGroups) {
-    const picked = input.raceWinners?.get(raceId);
-    const winner = picked !== undefined && runKeys.includes(picked) ? picked : undefined;
+    const picked = resolveRecordedWinner(input.raceWinners, raceId);
+    const winner = picked !== null && runKeys.includes(picked) ? picked : undefined;
     if (winner !== undefined) {
       wonKeys.add(winner);
       continue;

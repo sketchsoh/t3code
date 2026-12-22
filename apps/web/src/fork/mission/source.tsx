@@ -416,6 +416,8 @@ export interface MissionJudgeRaceInput {
   readonly raceId: string;
   readonly harnessId: string;
   readonly model: string;
+  /** Exact displayed run keys in display order. */
+  readonly runKeys?: readonly string[];
 }
 
 export interface MissionCombineRaceInput extends MissionJudgeRaceInput {

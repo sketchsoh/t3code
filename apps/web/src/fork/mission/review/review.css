@@ -587,6 +587,11 @@
   gap: 8px;
   flex: none;
 }
+.mission-review-settle-note {
+  flex-basis: 100%;
+  font-size: 0.75rem;
+  color: var(--mission-muted);
+}
 .mission-review-text {
   overflow: auto;
   height: 100%;
