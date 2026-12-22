@@ -89,6 +89,8 @@ import {
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { withoutBrief } from "../../fork/cabins/cabins";
+import { extractBriefPrefix } from "../../fork/cabins/cabinsHome";
 
 interface QueuedRunEditContent {
   readonly modelSelection: ModelSelection;
@@ -202,12 +204,17 @@ async function submitQueuedRunEdit(input: {
         ? original
         : { ...original, screenshotContextId: known.screenshotContextId };
     });
+    const editedText = restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0);
+    const wireText =
+      editing.cabinBriefPrefix && editText.length > 0
+        ? `${editing.cabinBriefPrefix}${editedText}`
+        : editedText;
     const result = await input.editQueuedRun({
       environmentId,
       input: {
         threadId: editing.threadId,
         runId: editing.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0),
+        text: wireText,
         ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
         edit: {
           messageId: editing.messageId,
@@ -353,7 +360,8 @@ export function useQueuedRunEdit(input: {
       return;
     // Only Save or Cancel ends an edit; opening another would drop what was typed.
     if (editing !== null && editing.runId !== request.runId) return;
-    const sentText = stripAttachmentOnlyBootstrapPrompt(request.text);
+    const cabinBriefPrefix = extractBriefPrefix(request.text);
+    const sentText = stripAttachmentOnlyBootstrapPrompt(withoutBrief(request.text));
     const message = serverProjection?.messages.find((message) => message.id === request.messageId);
     const context = message?.context;
     const referenced = new Set(collectInlineContextIds(sentText));
@@ -406,6 +414,7 @@ export function useQueuedRunEdit(input: {
         runId: request.runId,
         messageId: request.messageId,
         originalText,
+        cabinBriefPrefix,
         followsThreadSelection,
         ...(originalModelSelection ? { originalModelSelection } : {}),
         originalAttachments: request.attachments,
