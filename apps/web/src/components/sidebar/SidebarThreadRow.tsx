@@ -2135,7 +2135,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {props.project ? <ProjectFavicon project={props.project} fallbackProjects={projectIconFallbacks} className="size-4" /> : null}
               </span>
             )}
-            {!inFolder || outline ? projectFavicon : null}
+            {(!inFolder || outline) && shows("projectIcon") ? projectFavicon : null}
             {inFolder && !outline && jumpHintLabel ? (
               <span className="pointer-events-none absolute inset-s-2.5 z-10"><SidebarProjectMark jumpLabel={jumpHintLabel}>{null}</SidebarProjectMark></span>
             ) : null}
