@@ -289,6 +289,7 @@ export function OlympusMeeting({
     const tokens = typeof rawTokens === "number" ? formatOlympusTokens(rawTokens) : "";
     childStatsByGod.set(seat.god, { duration, tokens });
   }
+  const showTokens = [...childStatsByGod.values()].some((stats) => stats.tokens !== "");
 
   const openChairThread = () => {
     void navigate({
@@ -685,13 +686,18 @@ export function OlympusMeeting({
         ) : null}
 
         {seats.length > 0 ? (
-          <div className="olympus-table" role="table" aria-label="Seats">
+          <div
+            className="olympus-table"
+            role="table"
+            aria-label="Seats"
+            data-tokens={showTokens || undefined}
+          >
             <div className="olympus-row olympus-row-head" role="row">
               <span>God</span>
               <span>Started with</span>
               <span>Ended with</span>
               <span>Time</span>
-              <span>Tokens</span>
+              {showTokens ? <span>Tokens</span> : null}
               <span className="olympus-row-end">Final</span>
             </div>
             {seats.map((seat, index) => {
@@ -716,7 +722,7 @@ export function OlympusMeeting({
                           : "Not yet"}
                   </span>
                   <span>{stats?.duration ?? ""}</span>
-                  <span>{stats?.tokens ?? ""}</span>
+                  {showTokens ? <span>{stats?.tokens ?? ""}</span> : null}
                   <span
                     className={`olympus-row-end ${seat.moved ? "mission-info" : "mission-muted"}`}
                   >
