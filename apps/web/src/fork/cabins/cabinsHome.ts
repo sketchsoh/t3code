@@ -20,6 +20,7 @@ import { isThreadWorking, resolveThreadAttention } from "../sidebar/sidebarFork"
 import {
   cabinBrief,
   cabinBriefGodOfText,
+  godChatBrief,
   DERN_CODE_REPO_KEY,
   GODS,
   godOfChat,
@@ -472,6 +473,7 @@ export function createGodChatGuard(now: () => number = Date.now): GodChatCreateG
 
 export const godChatCreateGuard = createGodChatGuard();
 
+/** The brief this message must carry, for a cabin thread or a god's own chat, or null. */
 export function needsCabinBrief(
   thread: { readonly group?: { readonly id: string } | null | undefined },
   userMessageTexts: readonly string[] | null,
@@ -479,9 +481,10 @@ export function needsCabinBrief(
   hasAttachments = false,
 ): string | null {
   const groupId = thread.group?.id;
-  if (!groupId || godOfChat(groupId) !== null) return null;
-  const god = godOfThread(groupId);
-  if (god === "hermes") return null;
+  if (!groupId) return null;
+  const chatGod = godOfChat(groupId);
+  const god = chatGod ?? godOfThread(groupId);
+  if (chatGod === null && god === "hermes") return null;
 
   const trimmed = outgoingText.trim();
   if (!trimmed || isAttachmentOnlyBootstrapPrompt(trimmed)) return null;
@@ -489,15 +492,17 @@ export function needsCabinBrief(
     return null;
   }
 
-  if (userMessageTexts === null) return cabinBrief(god);
-
-  for (let index = userMessageTexts.length - 1; index >= 0; index -= 1) {
-    const text = userMessageTexts[index];
-    if (text === undefined) continue;
+  const sent = userMessageTexts ?? [];
+  if (chatGod !== null) {
+    // A thread the god launched keeps this group until it is moved, but already has its cabin brief.
+    if (sent.some((text) => cabinBriefGodOfText(text) !== null)) return null;
+    // Matching the exact wording updates chats that began under older instructions.
+    const brief = godChatBrief(god);
+    return sent.some((text) => text.startsWith(withBrief(brief, ""))) ? null : brief;
+  }
+  for (const text of sent.toReversed()) {
     const briefGod = cabinBriefGodOfText(text);
-    if (briefGod !== null) {
-      return briefGod === god ? null : cabinBrief(god);
-    }
+    if (briefGod !== null) return briefGod === god ? null : cabinBrief(god);
   }
   return cabinBrief(god);
 }
