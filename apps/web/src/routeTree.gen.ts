@@ -60,6 +60,7 @@ import { Route as ChatMissionReviewRouteImport } from './routes/_chat.mission.re
 import { Route as ChatMissionRaceRouteImport } from './routes/_chat.mission.race'
 import { Route as ChatMissionFixtureRouteImport } from './routes/_chat.mission.fixture'
 import { Route as ChatMissionArtifactsRouteImport } from './routes/_chat.mission.artifacts'
+import { Route as ChatGodGodRouteImport } from './routes/_chat.god.$god'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
@@ -323,6 +324,11 @@ const ChatMissionArtifactsRoute = ChatMissionArtifactsRouteImport.update({
   path: '/artifacts',
   getParentRoute: () => ChatMissionRoute,
 } as any)
+const ChatGodGodRoute = ChatGodGodRouteImport.update({
+  id: '/god/$god',
+  path: '/god/$god',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
   path: '/draft/$draftId',
@@ -362,6 +368,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/god/$god': typeof ChatGodGodRoute
   '/mission/artifacts': typeof ChatMissionArtifactsRoute
   '/mission/fixture': typeof ChatMissionFixtureRoute
   '/mission/race': typeof ChatMissionRaceRoute
@@ -416,6 +423,7 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/god/$god': typeof ChatGodGodRoute
   '/mission/artifacts': typeof ChatMissionArtifactsRoute
   '/mission/fixture': typeof ChatMissionFixtureRoute
   '/mission/race': typeof ChatMissionRaceRoute
@@ -473,6 +481,7 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
+  '/_chat/god/$god': typeof ChatGodGodRoute
   '/_chat/mission/artifacts': typeof ChatMissionArtifactsRoute
   '/_chat/mission/fixture': typeof ChatMissionFixtureRoute
   '/_chat/mission/race': typeof ChatMissionRaceRoute
@@ -530,6 +539,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/god/$god'
     | '/mission/artifacts'
     | '/mission/fixture'
     | '/mission/race'
@@ -584,6 +594,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
+    | '/god/$god'
     | '/mission/artifacts'
     | '/mission/fixture'
     | '/mission/race'
@@ -640,6 +651,7 @@ export interface FileRouteTypes {
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
+    | '/_chat/god/$god'
     | '/_chat/mission/artifacts'
     | '/_chat/mission/fixture'
     | '/_chat/mission/race'
@@ -1049,6 +1061,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatMissionArtifactsRouteImport
       parentRoute: typeof ChatMissionRoute
     }
+    '/_chat/god/$god': {
+      id: '/_chat/god/$god'
+      path: '/god/$god'
+      fullPath: '/god/$god'
+      preLoaderRoute: typeof ChatGodGodRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
       path: '/draft/$draftId'
@@ -1170,6 +1189,7 @@ interface ChatRouteChildren {
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
+  ChatGodGodRoute: typeof ChatGodGodRoute
   ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute: typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 
@@ -1184,6 +1204,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
+  ChatGodGodRoute: ChatGodGodRoute,
   ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute:
     ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute,
 }
