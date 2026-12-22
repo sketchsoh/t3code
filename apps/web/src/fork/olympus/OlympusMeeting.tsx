@@ -53,17 +53,12 @@ import {
   parseOlympusSeatsFromPrompt,
   seatDisplayName,
   seatLetter,
+  olympusRoundLabels,
+  parseOlympusRoundsFromPrompt,
   type OlympusResult,
   type OlympusSeat,
 } from "./olympus";
 import "./olympus.css";
-
-const ROUND_LABELS = [
-  "Opening positions",
-  "Challenging each other",
-  "Final positions",
-  "Writing the verdict",
-];
 
 function isRunActive(status: string | undefined): boolean {
   return (
@@ -180,11 +175,8 @@ async function runSendChairMessage(input: {
   }
 }
 
-function debateRoundTitle(round: number): string {
-  if (round === 1) return "Round 1, opening positions";
-  if (round === 2) return "Round 2, challenges";
-  if (round === 3) return "Round 3, final positions";
-  return `Round ${round}, follow-up`;
+function debateRoundTitle(round: number, roundLabels: readonly string[]): string {
+  return `Round ${round}, ${roundLabels[round - 1]?.toLowerCase() ?? "follow-up"}`;
 }
 
 function maskDebateTo(
@@ -310,16 +302,20 @@ export function OlympusMeeting({
   const seatCount = seats.length || requestedSeats?.length || 3;
   const round = result?.round ?? 0;
   const done = Boolean(result?.done && !running && !isStaleResult);
-  const progressStep = done ? 4 : running ? Math.min(4, Math.max(0, round)) : Math.min(4, round);
+  const roundLabels = olympusRoundLabels(
+    parseOlympusRoundsFromPrompt(firstUserMessage?.text ?? ""),
+  );
+  const progressSteps = [...roundLabels, "Writing the verdict"];
+  const progressStep = done ? progressSteps.length : Math.min(progressSteps.length, round);
 
   const progressText = !online
     ? "Offline"
     : hasApproval
       ? "Waiting for approval"
       : running
-        ? round >= 4
+        ? round > roundLabels.length
           ? `Follow-up round ${round}`
-          : (ROUND_LABELS[Math.min(3, round)] ?? "Running")
+          : (progressSteps[round] ?? "Running")
         : failed
           ? "Failed"
           : stopped
@@ -526,8 +522,9 @@ export function OlympusMeeting({
           New meeting
         </GhostButton>
         <div className="olympus-progress" aria-live="polite">
-          {ROUND_LABELS.map((label, index) => (
-            <i key={label} data-on={index < progressStep || undefined} />
+          {progressSteps.map((label, index) => (
+            // oxlint-disable-next-line react/no-array-index-key -- steps never reorder and labels repeat
+            <i key={`${index}-${label}`} data-on={index < progressStep || undefined} />
           ))}
           <span>{progressText}</span>
         </div>
@@ -726,7 +723,7 @@ export function OlympusMeeting({
               {debateGroups.length > 0 ? (
                 debateGroups.map((group) => (
                   <div key={group.round} className="olympus-in">
-                    <h4>{debateRoundTitle(group.round)}</h4>
+                    <h4>{debateRoundTitle(group.round, roundLabels)}</h4>
                     {group.lines.map((line) => (
                       <div
                         key={`${group.round}-${line.from}-${line.to ?? ""}-${line.text}`}

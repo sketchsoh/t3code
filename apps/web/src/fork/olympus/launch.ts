@@ -52,6 +52,7 @@ export async function launchOlympusMeeting({
   projectName,
   question,
   seats,
+  rounds,
   runtimeMode = DEFAULT_RUNTIME_MODE,
   startTurn,
   guard = olympusStartGuard,
@@ -61,6 +62,7 @@ export async function launchOlympusMeeting({
   readonly projectName: string;
   readonly question: string;
   readonly seats: readonly GodId[];
+  readonly rounds?: number | undefined;
   /** A meeting runs unattended, so a mode that asks first would leave it waiting. */
   readonly runtimeMode?: RuntimeMode | undefined;
   readonly startTurn: StartOlympusTurnFn;
@@ -85,6 +87,7 @@ export async function launchOlympusMeeting({
       question: trimmed,
       seats,
       project: projectName,
+      rounds,
     });
 
     const result = await startTurn({

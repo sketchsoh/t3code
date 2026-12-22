@@ -369,7 +369,7 @@ export function DraftHeroHeadline({
   );
 }
 
-function DraftHeroProjectPicker({
+export function DraftHeroProjectPicker({
   launchpad,
   triggerRef,
   onStartScratch,
@@ -400,7 +400,8 @@ function DraftHeroProjectPicker({
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId) => string | null;
   readonly onSelectProject: (project: EnvironmentProject) => void;
-  readonly onOpenAddProject: () => void;
+  /** Leave out where a new project cannot be added. */
+  readonly onOpenAddProject?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const triggerLabel = isScratchDraft
@@ -435,7 +436,7 @@ function DraftHeroProjectPicker({
     ? [
         ...menuEntries.map(({ group }) => group.projectKey),
         ...(onStartScratch ? [SCRATCH_VALUE] : []),
-        ADD_PROJECT_VALUE,
+        ...(onOpenAddProject ? [ADD_PROJECT_VALUE] : []),
       ]
     : activeProjectKey.length > 0
       ? [activeProjectKey]
@@ -479,7 +480,7 @@ function DraftHeroProjectPicker({
       return;
     }
     if (key === ADD_PROJECT_VALUE) {
-      onOpenAddProject();
+      onOpenAddProject?.();
       return;
     }
     const entry = projectEntryByKey.get(key);
