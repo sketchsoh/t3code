@@ -75,7 +75,12 @@ import {
   ForkSidebarHookGroup,
 } from "../../fork/sidebar/ForkSidebarHookGroup";
 import { resolveEnvHue, summarizeGroupDiff } from "../../fork/sidebar/sidebarFork";
-import { classifyThreadGroupKind } from "../../fork/sidebar/sidebarMissionState";
+import {
+  classifyThreadGroupKind,
+  isSidebarRaceMistActive,
+} from "../../fork/sidebar/sidebarMissionState";
+import { useMissionStore } from "../../fork/mission/stores";
+import { maskMistText } from "../../fork/mission/mist";
 import { useEnvironmentIdentities } from "../../state/environments";
 import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { Button } from "../ui/button";
@@ -373,6 +378,21 @@ export function SidebarThreadGroup(props: {
   )}`;
   const badgeLabel = [gt`Pull requests: ${{ count: pullRequestLabel }}`, threadLabel].join(" · ");
   const kind = classifyThreadGroupKind(group.id);
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
+  const mist = kind === "race" && isSidebarRaceMistActive(group.id, members, blindByRace);
+  const displayGroupName = mist
+    ? maskMistText(
+        group.name,
+        members.map((member) => ({
+          model: member.modelSelection.model,
+          driverKind: member.providerInstanceId,
+          environmentId: member.environmentId,
+          providerInstanceId: member.providerInstanceId,
+        })) as unknown as Parameters<typeof maskMistText>[1],
+        [],
+        group.name,
+      )
+    : group.name;
   const remoteIds = new Set(members.map((member) => member.environmentId));
   if (localEnvironmentId !== null) remoteIds.delete(localEnvironmentId);
   const remoteLabels = environments
@@ -512,21 +532,21 @@ export function SidebarThreadGroup(props: {
                   ref={(name) => {
                     if (name === null) return;
                     return observeResize(name, () =>
-                      setCutOffName(name.scrollWidth > name.clientWidth ? group.name : null),
+                      setCutOffName(name.scrollWidth > name.clientWidth ? displayGroupName : null),
                     );
                   }}
                   className="block truncate"
-                  dir={textDirection(group.name)}
+                  dir={textDirection(displayGroupName)}
                 />
               }
-              label={group.name}
+              label={displayGroupName}
               align="start"
-              disabled={cutOffName !== group.name || isDragging || menuOpen}
+              disabled={cutOffName !== displayGroupName || isDragging || menuOpen}
             >
               {kind === "race" && group.icon ? (
                 <ThreadGroupIcon icon={group.icon} className="me-1 inline-block size-4" />
               ) : null}
-              {group.name}
+              {displayGroupName}
             </SharedTooltipTrigger>
             {hasMetadata && kind !== "race" ? (
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs font-normal text-muted-foreground">
@@ -603,7 +623,7 @@ export function SidebarThreadGroup(props: {
                 data-sidebar-action-for={id}
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt`Group actions for ${{ name: group.name }}`}
+                aria-label={gt`Group actions for ${{ name: displayGroupName }}`}
               />
             }
           >

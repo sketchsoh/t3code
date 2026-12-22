@@ -917,6 +917,8 @@ type SidebarThreadRowProps = {
   cabinLast?: boolean | undefined;
   /** Cabins view: member of a race or mission group inside the cabin (continues rail without a second hook). */
   cabinNested?: boolean | undefined;
+  /** Blind race run label ("A:Run A") while Mist is active. */
+  blindRun?: string | undefined;
   layout: SidebarRowLayout;
   nestedGroup?: boolean;
   continueProject?: boolean;
@@ -1202,19 +1204,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
+  const blindSplit = props.blindRun ? props.blindRun.indexOf(":") : -1;
+  const blindLetter = blindSplit > 0 ? props.blindRun!.slice(0, blindSplit) : null;
+  const blindName = blindSplit > 0 ? props.blindRun!.slice(blindSplit + 1) : null;
+  const displayTitle = blindName ?? thread.title;
   const detailsTooltip = (
     <SidebarThreadTooltip
-      thread={checkoutThread}
+      thread={blindName ? { ...checkoutThread, title: blindName } : checkoutThread}
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
       environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
-      providerEntry={providerEntry}
+      providerEntry={blindName ? null : providerEntry}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
-      showInstanceBadge={showInstanceBadge}
-      modelInstanceId={modelInstanceId}
-      modelLabel={modelLabel}
+      showInstanceBadge={blindName ? false : showInstanceBadge}
+      modelInstanceId={blindName ? "" : modelInstanceId}
+      modelLabel={blindName ?? modelLabel}
       branchMismatch={branchMismatch}
       terminalStatus={terminalStatus}
       terminalProcessCount={terminalProcessCount}
@@ -1404,7 +1410,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : null;
 
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
+    title: displayTitle,
     statusLabel: pendingSync && !urgentStatus ? gt`Pending` : (visibleStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
@@ -1469,9 +1475,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       : "text-secondary-label/70",
               ),
       )}
-      dir={textDirection(thread.title)}
+      dir={textDirection(displayTitle)}
     >
-      {thread.title}
+      {displayTitle}
     </span>
   );
 
@@ -1625,7 +1631,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const branch =
     usesDefaultLayout && isDefaultGitBranch(checkoutThread.branch) ? null : checkoutThread.branch;
   const branchName = branch ? <MiddleTruncate value={branch} showTitle={false} /> : null;
-  const providerIcon = (
+  const providerIcon = blindLetter ? (
+    <span
+      aria-hidden="true"
+      data-blind-run-mark={blindLetter}
+      className="grid size-4 shrink-0 place-items-center rounded bg-sidebar-row-selected text-2xs font-semibold text-sidebar-foreground"
+    >
+      {blindLetter}
+    </span>
+  ) : (
     <SidebarProviderStack
       thread={thread}
       providerEntryByInstanceId={props.providerEntryByInstanceId}

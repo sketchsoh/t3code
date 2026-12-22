@@ -18,10 +18,14 @@ import { InlineButton } from "../../components/ui/button";
 import { useSidebarMobile } from "../../components/ui/sidebar";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
+import { useMissionStore } from "../mission/stores";
 import { isThreadWorking, summarizeGroupDiff } from "./sidebarFork";
 import {
   enterMissionFocus,
+  formatSidebarRaceRun,
+  isSidebarRaceMistActive,
   partitionMissionMembers,
+  resolveSidebarRaceOrder,
   selectHookPreviewMembers,
   type SidebarGroupKind,
 } from "./sidebarMissionState";
@@ -173,7 +177,15 @@ export function ForkSidebarHookGroup({
 }) {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const { shown, hiddenCount } = selectHookPreviewMembers(members, kind);
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
+  const mist = kind === "race" && isSidebarRaceMistActive(groupId, members, blindByRace);
+  const orderedMembers = mist ? resolveSidebarRaceOrder(members, groupId) : members;
+  const { shown, hiddenCount } = mist
+    ? {
+        shown: orderedMembers.slice(0, 4),
+        hiddenCount: Math.max(0, orderedMembers.length - 4),
+      }
+    : selectHookPreviewMembers(members, kind);
 
   function prepareThreadNavigation() {
     const selection = useThreadSelectionStore.getState();
@@ -189,9 +201,10 @@ export function ForkSidebarHookGroup({
 
   return (
     <ul className="m-0 list-none py-0 pr-1 text-xs">
-      {shown.map((member) => {
+      {shown.map((member, index) => {
         const ref = scopeThreadRef(member.environmentId, member.id);
         const params = buildThreadRouteParams(ref);
+        const blindRun = mist ? formatSidebarRaceRun(index) : null;
         return (
           <li
             key={`${member.environmentId}:${member.id}`}
@@ -205,10 +218,20 @@ export function ForkSidebarHookGroup({
               className={hookLinkClass}
               onClick={onOpenThread}
             >
-              <ChildProviderIcon child={member} />
+              {blindRun ? (
+                <span
+                  aria-hidden="true"
+                  data-blind-run-mark={blindRun.letter}
+                  className="grid size-4 shrink-0 place-items-center rounded bg-sidebar-row-selected text-2xs font-semibold text-sidebar-foreground"
+                >
+                  {blindRun.letter}
+                </span>
+              ) : (
+                <ChildProviderIcon child={member} />
+              )}
               <span className="min-w-0 flex-1 truncate">
-                {formatModelSlugName(member.modelSelection.model)}
-                <span className="sr-only">: {member.title}</span>
+                {blindRun ? blindRun.name : formatModelSlugName(member.modelSelection.model)}
+                <span className="sr-only">: {blindRun ? blindRun.name : member.title}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
                 <ChildStatus child={member} />
@@ -220,7 +243,7 @@ export function ForkSidebarHookGroup({
               <InlineButton
                 tone="muted"
                 touchTarget="padded"
-                aria-label={`Keep ${member.title}`}
+                aria-label={blindRun ? `Keep ${blindRun.name}` : `Keep ${member.title}`}
                 onClick={() => {
                   onKeepMember?.(member);
                   prepareThreadNavigation();

@@ -2076,4 +2076,103 @@ describe("sidebar composer context drop", () => {
       scenario.expected.map((id) => scopeThreadRef(proj.environmentId, ThreadId.make(id))),
     ]);
   });
+
+  it("does nothing when dropping a cabin thread into empty sidebar space and never pins or strips its group", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarWorkingShelfEnabled: false,
+    });
+    const previousView = localStorage.getItem("dern.meridian.view");
+    localStorage.removeItem("dern.meridian.view");
+    stack.defer(() =>
+      previousView === null
+        ? localStorage.removeItem("dern.meridian.view")
+        : localStorage.setItem("dern.meridian.view", previousView),
+    );
+
+    const proj = project("active");
+    const cabinThread = makeThreadFixture({
+      environmentId: proj.environmentId,
+      id: ThreadId.make("thread-cabin-1"),
+      projectId: proj.id,
+      title: "Cabin thread 1",
+      group: { id: "cabin-aphrodite", name: "Aphrodite" } as never,
+      pinnedAt: null,
+    });
+    const dropped: Array<ReadonlyArray<ScopedThreadRef>> = [];
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([cabinThread]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [proj.environmentId, { environment: { environmentId: proj.environmentId } } as never],
+      ]),
+    );
+    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([proj.environmentId]);
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => {
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+      vi.mocked(useThreadRouteTarget).mockReset();
+      vi.mocked(useHandleNewThread).mockReset();
+      vi.mocked(useServerConfigEnvironmentIds).mockReset();
+      vi.mocked(useServerConfigs).mockReset();
+      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
+      vi.mocked(useConnectedEnvironmentIds).mockReset();
+      vi.mocked(useEnvironmentScope).mockRestore();
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex h-[640px] w-72 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          <ComposerDropProbe
+            environmentId={proj.environmentId}
+            onDrop={(refs) => dropped.push(refs)}
+          />
+        </div>
+      </SidebarProvider>,
+    );
+
+    const targetKey = scopedThreadKey(scopeThreadRef(proj.environmentId, cabinThread.id));
+    const title = screen.getByText("Cabin thread 1", { exact: true }).first().element();
+    const titleRect = title.getBoundingClientRect();
+    const start = {
+      x: titleRect.left + Math.min(24, titleRect.width / 2),
+      y: titleRect.top + titleRect.height / 2,
+    };
+    const listRect = screen.container.querySelector("[data-space-list]")!.getBoundingClientRect();
+    const emptySpace = { x: listRect.left + listRect.width / 2, y: listRect.bottom - 60 };
+
+    await userEvent.pointer([
+      { coords: start, keys: "[MouseLeft>]" },
+      { coords: { x: start.x, y: start.y + 40 } },
+      { coords: emptySpace },
+      { coords: emptySpace, keys: "[/MouseLeft]" },
+    ]);
+
+    expect(dropped).toEqual([]);
+    const row = screen.container.querySelector<HTMLElement>(`[data-thread-item="${targetKey}"]`);
+    expect(row?.dataset.cabinMember).toBe("aphrodite");
+    expect(row?.dataset.sidebarSection).toBe("active");
+    expect(cabinThread.pinnedAt).toBeNull();
+  });
 });

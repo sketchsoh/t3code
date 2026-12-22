@@ -237,8 +237,12 @@ import {
   classifyThreadGroupKind,
   buildTypedGroupId,
   enterMissionFocus,
+  formatSidebarRaceRun,
+  isSidebarRaceMistActive,
+  resolveSidebarRaceOrder,
   useMissionFocusGroupId,
 } from "../fork/sidebar/sidebarMissionState";
+import { useMissionStore } from "../fork/mission/stores";
 import {
   buildDraftActionMenuItems,
   buildGroupMenuItems,
@@ -1026,17 +1030,25 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
+interface PendingClaimEntry {
+  readonly fromGroupId: string | null;
+  readonly to: ThreadGroup | null;
+  readonly settled: boolean;
+}
+
 function releaseMatchedClaims(
-  pendingClaims: ReadonlyMap<string, ThreadGroup | null>,
+  pendingClaims: ReadonlyMap<string, PendingClaimEntry>,
   threads: readonly EnvironmentThreadShell[],
-): ReadonlyMap<string, ThreadGroup | null> {
+): ReadonlyMap<string, PendingClaimEntry> {
   if (pendingClaims.size === 0) return pendingClaims;
-  let next: Map<string, ThreadGroup | null> | null = null;
+  let next: Map<string, PendingClaimEntry> | null = null;
   for (const thread of threads) {
     const key = threadShellKey(thread);
-    if (!pendingClaims.has(key)) continue;
-    const targetGroup = pendingClaims.get(key) ?? null;
-    if ((thread.group?.id ?? null) === (targetGroup?.id ?? null)) {
+    const entry = pendingClaims.get(key);
+    if (!entry || !entry.settled) continue;
+    const currentId = thread.group?.id ?? null;
+    const targetId = entry.to?.id ?? null;
+    if (currentId === targetId || currentId !== entry.fromGroupId) {
       if (next === null) next = new Map(pendingClaims);
       next.delete(key);
     }
@@ -1155,9 +1167,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const openGod = useOpenGod();
   const newCabinThread = useNewCabinThread();
-  const [pendingClaims, setPendingClaims] = useState<ReadonlyMap<string, ThreadGroup | null>>(
+  const blindByRace = useMissionStore((state) => state.race.blindByRace);
+  const [pendingClaims, setPendingClaims] = useState<ReadonlyMap<string, PendingClaimEntry>>(
     () => new Map(),
   );
+  const lastClaimAnnouncementRef = useRef<string | null>(null);
   const [latest, setLatest] = useLocalStorage("dern.meridian.latest", false, Schema.Boolean);
   const boringSidebarEnabled = view === "projects";
   const folderRowsMultiline = useClientSettings(
@@ -1326,7 +1340,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     .map((thread) => {
       if (pendingClaims.size === 0) return thread;
       const override = pendingClaims.get(threadShellKey(thread));
-      return override === undefined ? thread : { ...thread, group: override };
+      return override === undefined ? thread : { ...thread, group: override.to };
     });
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
@@ -1683,6 +1697,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       settledThreads,
       loadedThreads: threads,
     });
+  const blindRunByThreadKey = (() => {
+    const map = new Map<string, string>();
+    const raceGroups = new Map<string, EnvironmentThreadShell[]>();
+    for (const thread of threads) {
+      const groupId = thread.group?.id;
+      if (!groupId || classifyThreadGroupKind(groupId) !== "race") continue;
+      const list = raceGroups.get(groupId);
+      if (list) list.push(thread);
+      else raceGroups.set(groupId, [thread]);
+    }
+    for (const [raceId, members] of raceGroups) {
+      if (!isSidebarRaceMistActive(raceId, members, blindByRace)) continue;
+      const ordered = resolveSidebarRaceOrder(members, raceId);
+      for (const [index, member] of ordered.entries()) {
+        const run = formatSidebarRaceRun(index);
+        map.set(threadShellKey(member), `${run.letter}:${run.name}`);
+      }
+    }
+    return map;
+  })();
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -2281,7 +2315,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           onOptimisticStart: (started) => {
             setPendingClaims((current) => {
               const next = new Map(current);
-              for (const change of started) next.set(threadShellKey(change.thread), change.group);
+              for (const change of started) {
+                next.set(threadShellKey(change.thread), {
+                  fromGroupId: change.thread.group?.id ?? null,
+                  to: change.group,
+                  settled: false,
+                });
+              }
               return next;
             });
           },
@@ -2295,6 +2335,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         },
       );
       if (outcome.status === "rolled-back") {
+        lastClaimAnnouncementRef.current = null;
         toastManager.add(
           stackedThreadToast({
             type: "error",
@@ -2304,7 +2345,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         return false;
       }
-      if (outcome.status !== "succeeded") return false;
+      if (outcome.status !== "succeeded") {
+        lastClaimAnnouncementRef.current = null;
+        return false;
+      }
+      lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[god].name }}'s cabin.`;
+      setPendingClaims((current) => {
+        let next: Map<string, PendingClaimEntry> | null = null;
+        for (const change of outcome.changes) {
+          const key = threadShellKey(change.thread);
+          const entry = current.get(key);
+          if (!entry || entry.settled) continue;
+          if (next === null) next = new Map(current);
+          next.set(key, { ...entry, settled: true });
+        }
+        return next ?? current;
+      });
       const first = outcome.changes[0];
       if (first) {
         const targetGroupId = first.group?.id;
@@ -2498,6 +2554,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const cabinMove = resolveCabinMove(point);
     if (cabinMove) {
       cabinDropCommittedRef.current = true;
+      lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[cabinMove.god].name }}'s cabin.`;
       showCabinMoveTarget(null);
       const refs = contextDragThreads();
       const targetKeys = new Set(refs.map(scopedThreadKey));
@@ -2517,7 +2574,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       return true;
     }
-    if (!pointerOutsideThreadList(point)) return false;
+    if (!pointerOutsideThreadList(point)) {
+      // In Cabins view a drop that hits no cabin does nothing (never falls through to reorder/pin).
+      return viewRef.current === "cabins";
+    }
     restoreDragScroll();
     dropThreadContext(point, contextDragThreads());
     return true;
@@ -3076,7 +3136,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
+    if (projectFolders !== null || view === "cabins") return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -3780,56 +3840,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               detail: cabinAvailability.label,
               disabled: true,
             };
+        const builtItems = buildSidebarThreadMenuItems(
+          {
+            canOperate: canOperateSingle,
+            canTriage: threadTriagePermitted(threadRef.environmentId),
+            ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
+              ? { grouped: !!thread.group }
+              : {}),
+            branch: thread.branch ?? null,
+            isPinned,
+            isSettled,
+            isSnoozed,
+            canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+            isRegeneratingTitle,
+            isRunning: !threadRuntimeCanArchive(thread.runtime),
+            hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
+            canShareWithGuest: appAtomRegistry.get(canShareWithGuestAtom(threadRef.environmentId)),
+            canMoveWorkspace: canMoveThreadWorkspace(thread),
+            canContinueElsewhere:
+              threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
+            canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+            canRename: !fromSearch,
+            // With Labs off, an open window still offers its way back.
+            canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+            isPoppedOut: wasPoppedOut,
+            ...(threadKey === routeThreadKey
+              ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
+              : {}),
+            supports: {
+              settlement: configLoaded,
+              snooze: configLoaded,
+              pinning: configLoaded,
+              titleRegeneration: configLoaded,
+            },
+            snoozePresets,
+            confirmsDelete: confirmThreadDelete,
+          },
+          messages,
+        );
+        const organizeIndex = builtItems.findIndex((item) => item.id === "organize");
+        const deleteIndex = builtItems.findIndex((item) => item.id === "delete");
+        const insertIndex =
+          organizeIndex >= 0
+            ? organizeIndex + 1
+            : deleteIndex >= 0
+              ? deleteIndex
+              : builtItems.length;
+        const menuItems = [
+          ...builtItems.slice(0, insertIndex),
+          singleCabinMenuItem,
+          ...builtItems.slice(insertIndex),
+        ];
         const clicked = await settlePromise(() =>
-          api.contextMenu.show(
-            [
-              ...buildSidebarThreadMenuItems(
-                {
-                  canOperate: canOperateSingle,
-                  canTriage: threadTriagePermitted(threadRef.environmentId),
-                  ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
-                    ? { grouped: !!thread.group }
-                    : {}),
-                  branch: thread.branch ?? null,
-                  isPinned,
-                  isSettled,
-                  isSnoozed,
-                  canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
-                  isRegeneratingTitle,
-                  isRunning: !threadRuntimeCanArchive(thread.runtime),
-                  hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
-                  canShareWithGuest: appAtomRegistry.get(
-                    canShareWithGuestAtom(threadRef.environmentId),
-                  ),
-                  canMoveWorkspace: canMoveThreadWorkspace(thread),
-                  canContinueElsewhere:
-                    threadCanStartHandoff(thread.handoff) &&
-                    readCanMoveThreads(threadRef.environmentId),
-                  canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-                  canRename: !fromSearch,
-                  // With Labs off, an open window still offers its way back.
-                  canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
-                  isPoppedOut: wasPoppedOut,
-                  ...(threadKey === routeThreadKey
-                    ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
-                    : {}),
-                  supports: {
-                    settlement: configLoaded,
-                    snooze: configLoaded,
-                    pinning: configLoaded,
-                    titleRegeneration: configLoaded,
-                  },
-                  snoozePresets,
-                  confirmsDelete: confirmThreadDelete,
-                },
-                messages,
-              ),
-              singleCabinMenuItem,
-            ],
-            position,
-            source,
-            { minWidth: 176 },
-          ),
+          api.contextMenu.show(menuItems, position, source, { minWidth: 176 }),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (clicked.value.startsWith("cabin:")) {
@@ -4527,6 +4590,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
               collisionDetection={dndCollisionDetection}
               modifiers={dndModifiers}
+              accessibility={{
+                announcements: {
+                  onDragStart: () => "",
+                  onDragOver: () => "",
+                  onDragEnd: () => "",
+                  onDragCancel: () => {
+                    const announcement = lastClaimAnnouncementRef.current;
+                    lastClaimAnnouncementRef.current = null;
+                    if (announcement) return announcement;
+                    return gt`Dragging was cancelled.`;
+                  },
+                },
+              }}
               onDragStart={handleThreadDragStart}
               onDragOver={handleThreadDragOver}
               onDragEnd={handleThreadDragEnd}
@@ -4562,7 +4638,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     enterMissionFocus(group.group.id);
                   }}
                   className={cn(
-                    "relative flex flex-col",
+                    "relative -mb-(--sidebar-content-inset) flex flex-col",
                     view !== "projects" && view !== "cabins" && "gap-px",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
@@ -4656,6 +4732,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           cabin={cabin}
                           cabinLast={cabinLast}
                           cabinNested={cabinNested}
+                          blindRun={blindRunByThreadKey.get(threadKey)}
                           layout={rowLayout}
                           section={section}
                           nestedGroup={Boolean(outline && folderRow)}
@@ -5120,7 +5197,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                                 !settledShelfExpanded &&
                                   !dragState &&
-                                  "fork-settled-shelf sticky bottom-(--sidebar-content-inset) z-10",
+                                  "fork-settled-shelf sticky bottom-0 z-10",
                                 view === "projects" && "mb-px",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
