@@ -2,6 +2,8 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { isDefaultGitBranch } from "../../fork/sidebar/sidebarMissionState";
 import { resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
+import { GOD_ART } from "../../fork/cabins/GodFace";
+import type { GodId } from "../../fork/cabins/cabins";
 import {
   ForkChildTreeToggle,
   ForkSidebarChildTree,
@@ -972,6 +974,12 @@ type SidebarThreadRowProps = {
   dragInGroup?: boolean | null | undefined;
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
+  /** Cabins view: owning god for the colored rail and curved hook. */
+  cabin?: GodId | undefined;
+  /** Cabins view: ends the cabin's vertical rail at this row. */
+  cabinLast?: boolean | undefined;
+  /** Cabins view: member of a race or mission group inside the cabin (continues rail without a second hook). */
+  cabinNested?: boolean | undefined;
   layout: SidebarRowLayout;
   nestedGroup?: boolean;
   continueProject?: boolean;
@@ -2248,11 +2256,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         data-thread-item={threadKey}
         data-sidebar-section={props.section}
         data-group-last={props.lastInGroup ? "true" : undefined}
+        data-cabin-member={props.cabin}
+        data-cabin-last={props.cabin && props.cabinLast ? "true" : undefined}
+        data-cabin-nested={props.cabin && props.cabinNested ? "true" : undefined}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
+        style={
+          props.cabin
+            ? ({
+                ...sortableRootProps.style,
+                "--cabin-color": GOD_ART[props.cabin].light,
+              } as CSSProperties)
+            : sortableRootProps.style
+        }
         className={cn(
           "list-none",
-          !inFolder && skipOffscreenClassName,
+          !inFolder && !props.cabin && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           props.nestedGroup && "ps-6",
@@ -2329,16 +2348,30 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-{inFolder || !shows("projectIcon") ? null : (
-              <span className={cn("flex shrink-0 items-center transition-opacity", (!props.isActive || variantAction === "unsettle") && DIMMED_PROJECT_ICON_CLASS_NAME)}>
-                {props.project ? <ProjectFavicon project={props.project} fallbackProjects={projectIconFallbacks} className="size-4" /> : null}
+            {inFolder || !shows("projectIcon") ? null : (
+              <span
+                className={cn(
+                  "flex shrink-0 items-center transition-opacity",
+                  (!props.isActive || variantAction === "unsettle") &&
+                    DIMMED_PROJECT_ICON_CLASS_NAME,
+                )}
+              >
+                {props.project ? (
+                  <ProjectFavicon
+                    project={props.project}
+                    fallbackProjects={projectIconFallbacks}
+                    className="size-4"
+                  />
+                ) : null}
               </span>
             )}
             {(!inFolder || outline) && shows("projectIcon") ? projectFavicon : null}
             {inFolder && !outline && jumpHintLabel ? (
-              <span className="pointer-events-none absolute inset-s-2.5 z-10"><SidebarProjectMark jumpLabel={jumpHintLabel}>{null}</SidebarProjectMark></span>
+              <span className="pointer-events-none absolute inset-s-2.5 z-10">
+                <SidebarProjectMark jumpLabel={jumpHintLabel}>{null}</SidebarProjectMark>
+              </span>
             ) : null}
-                        {draftIndicator}
+            {draftIndicator}
             {title}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
@@ -2405,17 +2438,24 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <li
       data-thread-item={threadKey}
       data-sidebar-section={props.section}
+      data-cabin-member={props.cabin}
+      data-cabin-last={props.cabin && props.cabinLast ? "true" : undefined}
       {...sortableRootProps}
       {...(fileDropHandlers ?? {})}
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5",
+        !props.cabin && "[content-visibility:auto]",
         isCaptainCard && "relative isolate pb-3",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
-      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
+      style={{
+        ...sortableRootProps.style,
+        containIntrinsicSize: `auto ${cardHeight}`,
+        ...(props.cabin ? ({ "--cabin-color": GOD_ART[props.cabin].light } as CSSProperties) : {}),
+      }}
     >
       {isCaptainCard ? (
         // The threads it runs, tucked under its card: more is in here, and it opens from here.
