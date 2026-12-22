@@ -20,6 +20,8 @@ export const OLYMPUS_GROUP_NAME = "Olympus";
 export const OLYMPUS_DEFAULT_SEATS: readonly GodId[] = ["aphrodite", "anubis", "hermes"];
 export const OLYMPUS_MIN_SEATS = 2;
 export const OLYMPUS_MAX_SEATS = 5;
+export const OLYMPUS_ROUND_OPTIONS = [1, 2, 3, 4, 5] as const;
+export const OLYMPUS_DEFAULT_ROUNDS = 3;
 
 export function createOlympusGroup(id: string = randomUUID()): ThreadGroup {
   return {
@@ -119,27 +121,72 @@ function seatInstructionLine(god: GodId): string {
   return `- ${god} (${GODS[god].name}): providerInstanceId "${parts.instanceId}", model "${parts.model}", options ${JSON.stringify(options)}, rules ~/.config/dern-code/cabins/${god}.md`;
 }
 
+/** What each round is for, in order. The last of two or more is always the final positions. */
+export function olympusRoundLabels(rounds: number): readonly string[] {
+  if (rounds <= 1) return ["Opening positions"];
+  if (rounds === 2) return ["Opening positions", "Challenges and final positions"];
+  return [
+    "Opening positions",
+    ...Array.from({ length: rounds - 2 }, () => "Challenging each other"),
+    "Final positions",
+  ];
+}
+
+function roundInstructionLines(rounds: number): readonly string[] {
+  const opening =
+    "Round 1: each god gives its opening position (start), reason (why), biggest risk (risk), and files it read with short notes (files).";
+  const keep = "continue the same child threads with `t3_thread_send`.";
+  const settle = (source: string) =>
+    `Ask each god whether it held or changed position (end, moved), and why. In asked, put the sharpest question another god raised against it ${source}, worded as a question, never your own instructions. In reply, put its answer to that question.`;
+  if (rounds <= 1) {
+    return [
+      opening,
+      "There is only one round. Do not ask the gods to challenge each other. Set moved to false, leave end, asked and reply out, and go straight to the answer.",
+    ];
+  }
+  if (rounds === 2) {
+    return [
+      opening,
+      `Round 2: ${keep} Show each god the others' Round 1 positions and ask it to challenge them. ${settle("in this round")}`,
+    ];
+  }
+  const lines = [
+    opening,
+    `Round 2: ${keep} Show each god the others' Round 1 positions and ask it to challenge them.`,
+  ];
+  for (let round = 3; round < rounds; round += 1) {
+    lines.push(
+      `Round ${round}: ${keep} Show each god the challenges raised against it in Round ${round - 1}. Ask it to answer them and press the weakest point still standing.`,
+    );
+  }
+  lines.push(
+    `Round ${rounds}: ${keep} ${settle(rounds === 3 ? "in Round 2" : "in the earlier rounds")}`,
+  );
+  return lines;
+}
+
 export function olympusPrompt({
   question,
   seats,
   project,
+  rounds = OLYMPUS_DEFAULT_ROUNDS,
 }: {
   readonly question: string;
   readonly seats: readonly GodId[];
   readonly project: string;
+  readonly rounds?: number | undefined;
 }): string {
   const seatIds = seats.join(", ");
   const brief = [
     OLYMPUS_BRIEF_OPENING,
     `Project: ${project}.`,
     `Seated gods (${seats.length}): ${seatIds}.`,
+    `Rounds: ${rounds}.`,
     "You are Hermes chairing a read-only council meeting. Do not edit files, commit, push, or start subagents inside the delegates.",
     "Start one `delegate_task` per seated god, all in one step, using these exact chat models:",
     ...seats.map(seatInstructionLine),
     'For every `delegate_task`: set role to "research", isolation to "shared", and instruct the god to stay read only (no edits, no commits, no subagents) and read its cabin rules file first.',
-    "Round 1: each god gives its opening position (start), reason (why), biggest risk (risk), and files it read with short notes (files).",
-    "Round 2: continue the same child threads with `t3_thread_send`. Show each god the others' Round 1 positions and ask it to challenge them.",
-    "Round 3: continue the same child threads with `t3_thread_send`. Ask each god whether it held or changed position (end, moved), and why. In asked, put the sharpest question another god raised against it in Round 2, worded as a question, never your own instructions. In reply, put its answer to that question.",
+    ...roundInstructionLines(rounds),
     "If a god's model cannot start, skip it, mark it absent: true with a brief explanation in why, and continue with the remaining gods.",
     "After each round, and at the end with done: true and an answer object ({ title, detail }), output one fenced code block tagged `olympus` containing valid JSON matching:",
     '{"version":1,"round":1,"done":false,"question":"...","seats":[{"god":"aphrodite","threadId":"...","start":"...","why":"...","risk":"...","files":[{"path":"...","note":"..."}],"asked":"...","reply":"...","end":"...","moved":false,"absent":false}],"debate":[{"round":2,"from":"anubis","to":"aphrodite","text":"..."}],"agree":[{"point":"...","gods":["aphrodite","anubis"]}],"answer":{"title":"...","detail":"..."}}',
@@ -162,6 +209,13 @@ export function olympusFollowUpPrompt(followUp: string, seats: readonly GodId[])
 
 export const OLYMPUS_RETRY_RESULT_PROMPT =
   "Please post the latest meeting result as one valid fenced `olympus` JSON block matching the schema so the Olympus page can render it. Include every seated god and set done: true if the meeting is finished.";
+
+/** Meetings started before rounds could be chosen carry no count and always ran three. */
+export function parseOlympusRoundsFromPrompt(text: string): number {
+  const match = text.startsWith(OLYMPUS_BRIEF_OPENING) ? text.match(/^Rounds: (\d)\.$/m) : null;
+  const rounds = Number(match?.[1]);
+  return OLYMPUS_ROUND_OPTIONS.find((option) => option === rounds) ?? OLYMPUS_DEFAULT_ROUNDS;
+}
 
 export function parseOlympusSeatsFromPrompt(text: string): readonly GodId[] | null {
   if (!text.startsWith(OLYMPUS_BRIEF_OPENING)) return null;

@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- fork Olympus UI avoids upstream locale catalogs; mission and olympus classes live in local stylesheets */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, RuntimeMode } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -23,6 +23,7 @@ import { GOD_IDS, GODS, type GodId, modelName } from "../cabins/cabins";
 import { GodFace } from "../cabins/GodFace";
 import { agoLabel } from "../mission/model";
 import { machineLabelWithPlace } from "../mission/places";
+import { MissionMachinePicker, MissionProjectPicker } from "../mission/ProjectPicker";
 import {
   GhostButton,
   MissionButton,
@@ -34,9 +35,11 @@ import {
 import { launchOlympusMeeting, type StartOlympusTurnFn } from "./launch";
 import {
   isOlympusGroup,
+  OLYMPUS_DEFAULT_ROUNDS,
   OLYMPUS_DEFAULT_SEATS,
   OLYMPUS_MAX_SEATS,
   OLYMPUS_MIN_SEATS,
+  OLYMPUS_ROUND_OPTIONS,
 } from "./olympus";
 import "./olympus.css";
 
@@ -53,6 +56,16 @@ const olympusPastMeetingsAtom = Atom.make((get) =>
       createdAt: thread.createdAt,
     })),
 );
+
+const ROUND_DESCRIPTIONS: Readonly<Record<(typeof OLYMPUS_ROUND_OPTIONS)[number], string>> = {
+  1: "Opinions only, no debate",
+  2: "One quick challenge",
+  3: "Challenge, then settle",
+  4: "An extra round of challenges",
+  5: "Longest, uses the most quota",
+};
+
+const roundsLabel = (rounds: number) => (rounds === 1 ? "1 round" : `${rounds} rounds`);
 
 function modelDriver(god: GodId): string {
   return (GODS[god].chat as unknown as { readonly instanceId: string }).instanceId;
@@ -93,6 +106,7 @@ async function runStartOlympus(input: {
   readonly projectName: string;
   readonly question: string;
   readonly seats: readonly GodId[];
+  readonly rounds: number;
   readonly runtimeMode: RuntimeMode | undefined;
   readonly startTurn: StartOlympusTurnFn;
   readonly submitLockRef: { current: boolean };
@@ -110,6 +124,7 @@ async function runStartOlympus(input: {
       projectName: input.projectName,
       question: input.question,
       seats: input.seats,
+      rounds: input.rounds,
       runtimeMode: input.runtimeMode,
       startTurn: input.startTurn,
     });
@@ -174,10 +189,11 @@ export function OlympusHome() {
     readLastUsedProjectKey(),
   );
   const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(null);
-  const [projectAnchor, setProjectAnchor] = useState<HTMLElement | null>(null);
-  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [picked, setPicked] = useState<readonly GodId[]>(OLYMPUS_DEFAULT_SEATS);
+  const [rounds, setRounds] = useState<number>(OLYMPUS_DEFAULT_ROUNDS);
+  const [roundsAnchor, setRoundsAnchor] = useState<HTMLElement | null>(null);
+  const [roundsMenuOpen, setRoundsMenuOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
@@ -202,6 +218,12 @@ export function OlympusHome() {
       : undefined) ??
     projects[0] ??
     null;
+
+  const chosenProjectRef = chosenProject
+    ? scopeProjectRef(chosenProject.environmentId, chosenProject.id)
+    : null;
+  const chooseProject = (project: ScopedProjectRef) =>
+    setSelectedProjectKey(`${project.environmentId}:${project.projectId}`);
 
   const machineOnline = chosenProject !== null && connectedSet.has(chosenProject.environmentId);
   const machineLabel = chosenProject
@@ -273,24 +295,16 @@ export function OlympusHome() {
         (toMs(left.updatedAt) || toMs(left.createdAt)),
     );
 
-  const projectItems: MissionMenuItem[] = projects.map((project) => {
-    const key = `${project.environmentId}:${project.id}`;
-    const envLabel = envLabelById.get(project.environmentId) ?? "Unknown machine";
-    const online = connectedSet.has(project.environmentId);
-    return {
-      key,
-      label: project.title,
-      description: online
-        ? machineLabelWithPlace(envLabel)
-        : `${machineLabelWithPlace(envLabel)} (offline)`,
-      checked:
-        chosenProject?.id === project.id && chosenProject.environmentId === project.environmentId,
-      onSelect: () => {
-        setSelectedProjectKey(key);
-        setProjectMenuOpen(false);
-      },
-    };
-  });
+  const roundItems: MissionMenuItem[] = OLYMPUS_ROUND_OPTIONS.map((option) => ({
+    key: `rounds-${option}`,
+    label: roundsLabel(option),
+    description: ROUND_DESCRIPTIONS[option],
+    checked: rounds === option,
+    onSelect: () => {
+      setRounds(option);
+      setRoundsMenuOpen(false);
+    },
+  }));
 
   const handleToggleGod = (god: GodId) => {
     const on = picked.includes(god);
@@ -310,6 +324,7 @@ export function OlympusHome() {
       projectName: chosenProject.title,
       question,
       seats: availableSeats,
+      rounds,
       runtimeMode:
         chosenServerSettings &&
         resolveProjectSettings(chosenServerSettings, ref.projectId).settings.defaultRuntimeMode,
@@ -388,30 +403,37 @@ export function OlympusHome() {
           <h3>Setup</h3>
           <div className="olympus-setup-row">
             <MissionIcon name="folder" className="mission-race-row-icon" />
-            <b>{chosenProject ? chosenProject.title : "No project"}</b>
-            <span className="olympus-setup-row-meta">
-              {chosenProject
-                ? `${machineLabelWithPlace(machineLabel)}${machineOnline ? "" : " (offline)"}`
-                : ""}
-            </span>
+            <b>Project</b>
             <span className="olympus-spacer" />
-            <GhostButton
-              aria-haspopup="menu"
-              aria-expanded={projectMenuOpen}
-              disabled={projects.length === 0}
-              onClick={(event) => {
-                setProjectAnchor(event.currentTarget);
-                setProjectMenuOpen(!projectMenuOpen);
-              }}
-            >
-              Change
-            </GhostButton>
+            <MissionProjectPicker
+              value={chosenProjectRef}
+              onChange={chooseProject}
+              allowNoProject
+            />
+          </div>
+          <div className="olympus-setup-row">
+            <MissionIcon name="monitor" className="mission-race-row-icon" />
+            <b>Runs on</b>
+            <span className="olympus-spacer" />
+            <MissionMachinePicker value={chosenProjectRef} onChange={chooseProject} />
           </div>
           <div className="olympus-setup-row">
             <MissionIcon name="message-square" className="mission-race-row-icon" />
-            <b>3 rounds</b>
-            <span className="olympus-spacer" />
+            <b>Rounds</b>
             <span className="olympus-setup-row-meta">read only, no files change</span>
+            <span className="olympus-spacer" />
+            <GhostButton
+              trail="chevron-down"
+              aria-label={`Rounds: ${rounds}`}
+              aria-haspopup="menu"
+              aria-expanded={roundsMenuOpen}
+              onClick={(event) => {
+                setRoundsAnchor(event.currentTarget);
+                setRoundsMenuOpen(!roundsMenuOpen);
+              }}
+            >
+              {roundsLabel(rounds)}
+            </GhostButton>
           </div>
         </section>
 
@@ -473,11 +495,11 @@ export function OlympusHome() {
       </div>
 
       <MissionMenu
-        open={projectMenuOpen}
-        anchor={projectAnchor}
+        open={roundsMenuOpen}
+        anchor={roundsAnchor}
         width={280}
-        onClose={() => setProjectMenuOpen(false)}
-        items={projectItems}
+        onClose={() => setRoundsMenuOpen(false)}
+        items={roundItems}
       />
     </section>
   );

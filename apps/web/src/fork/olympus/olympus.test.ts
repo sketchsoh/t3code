@@ -11,6 +11,8 @@ import {
   isOlympusGroup,
   maskOlympusText,
   olympusPrompt,
+  olympusRoundLabels,
+  parseOlympusRoundsFromPrompt,
   parseOlympusResultJson,
   parseOlympusSeatsFromPrompt,
   seatDisplayName,
@@ -50,6 +52,20 @@ const VALID_RESULT: OlympusResult = {
 };
 
 describe("olympus prompt and brief stripping", () => {
+  it("runs the chosen number of rounds and reads the count back", () => {
+    const promptFor = (rounds?: number) =>
+      olympusPrompt({ question: "Q", seats: ["aphrodite", "anubis"], project: "T3 Code", rounds });
+    for (const rounds of [1, 2, 3, 4, 5]) {
+      const prompt = promptFor(rounds);
+      expect(prompt.match(/^Round \d:/gm)).toHaveLength(rounds);
+      expect(parseOlympusRoundsFromPrompt(prompt)).toBe(rounds);
+      expect(olympusRoundLabels(rounds)).toHaveLength(rounds);
+      expect(withoutBrief(prompt)).toBe("Q");
+    }
+    const older = promptFor().replace("Rounds: 3.\n", "");
+    expect(parseOlympusRoundsFromPrompt(older)).toBe(3);
+  });
+
   it("round-trips the question through withoutBrief and preserves seated gods", () => {
     const question = "Should we keep the weather menu beside the date?";
     const prompt = olympusPrompt({
