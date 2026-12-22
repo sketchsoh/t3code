@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork cabins feature copy */
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { Atom } from "effect/reactivity";
 
 import { toastManager } from "../../components/ui/toast";
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -17,6 +18,7 @@ import {
 } from "../../state/entities";
 import { readEnvironment } from "../../state/environments";
 import { environmentPresentations, environmentSummaries } from "../../state/presentation";
+import { environmentProjects } from "../../state/projects";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { cabinGroup, GODS, type GodId } from "./cabins";
@@ -27,20 +29,30 @@ import {
   type HomeTarget,
 } from "./cabinsHome";
 
-/** The home project on the server, or null while either is out of reach. */
-export function readHomeTarget(): HomeTarget | null {
-  const presentations = appAtomRegistry.get(environmentPresentations.presentationsAtom);
-  return resolveHomeTarget({
-    environments: [...presentations.entries()].map(([environmentId, presentation]) => ({
-      environmentId,
-      label: presentation.entry.target.label,
-    })),
-    connectedEnvironmentIds: new Set<EnvironmentId>(
-      appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom),
+let lastHomeTarget: HomeTarget | null = null;
+
+/** The home project on the server, or null while either is out of reach. Stable while unchanged. */
+export const homeTargetAtom = Atom.make((get): HomeTarget | null => {
+  const next = resolveHomeTarget({
+    environments: [...get(environmentPresentations.presentationsAtom).entries()].map(
+      ([environmentId, presentation]) => ({
+        environmentId,
+        label: presentation.entry.target.label,
+      }),
     ),
-    projects: readProjects(),
+    connectedEnvironmentIds: new Set(get(environmentSummaries.connectedEnvironmentIdsAtom)),
+    projects: get(environmentProjects.projectsAtom),
   });
-}
+  if (
+    next?.environmentId !== lastHomeTarget?.environmentId ||
+    next?.projectId !== lastHomeTarget?.projectId
+  ) {
+    lastHomeTarget = next;
+  }
+  return lastHomeTarget;
+}).pipe(Atom.withLabel("fork-cabins-home-target"));
+
+export const readHomeTarget = () => appAtomRegistry.get(homeTargetAtom);
 
 /** Opens a god's own chat, whether or not it has messages yet. */
 export function useOpenGod(): (god: GodId) => void {
