@@ -212,7 +212,14 @@ import {
   useSpaceTransition,
   type MeridianView,
 } from "../fork/sidebar/MeridianSidebar";
-import { GOD_IDS, GODS, godOfChat, godOfThread, type GodId } from "../fork/cabins/cabins";
+import {
+  GOD_IDS,
+  GODS,
+  godOfChat,
+  godOfThread,
+  hiddenAsGodChat,
+  type GodId,
+} from "../fork/cabins/cabins";
 import {
   buildCabinClaimChanges,
   checkCabinClaimAvailability,
@@ -224,7 +231,7 @@ import {
   playClaimCancelAnimation,
   runCabinClaim,
 } from "../fork/cabins/claim";
-import { useNewCabinThread, useOpenGod } from "../fork/cabins/navigation";
+import { homeTargetAtom, useNewCabinThread, useOpenGod } from "../fork/cabins/navigation";
 import { childIndexAtom } from "../fork/sidebar/forkChildThreads";
 import {
   classifyThreadGroupKind,
@@ -1297,13 +1304,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   useSpaceTransition(view, sidebarContentRef);
   const allThreads = useQuietThreadShells(isSearchingThreads || missionFocusGroupId !== null);
-  const openGodId =
+  const cabinsHome = useAtomValue(homeTargetAtom);
+  const openThreadShell =
     routeThreadRef === null
-      ? null
-      : godOfChat(
-          allThreads.find((thread) => threadShellKey(thread) === scopedThreadKey(routeThreadRef))
-            ?.group?.id,
-        );
+      ? undefined
+      : allThreads.find((thread) => threadShellKey(thread) === scopedThreadKey(routeThreadRef));
+  const openGodId =
+    openThreadShell && hiddenAsGodChat(openThreadShell, cabinsHome)
+      ? godOfChat(openThreadShell.group?.id)
+      : null;
   const releasedClaims = releaseMatchedClaims(pendingClaims, allThreads);
   if (releasedClaims !== pendingClaims) {
     setPendingClaims(releasedClaims);
@@ -1312,7 +1321,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threads = allThreads
     .filter(
       (thread) =>
-        !excludedEnvironmentIds.has(thread.environmentId) && godOfChat(thread.group?.id) === null,
+        !excludedEnvironmentIds.has(thread.environmentId) && !hiddenAsGodChat(thread, cabinsHome),
     )
     .map((thread) => {
       if (pendingClaims.size === 0) return thread;
