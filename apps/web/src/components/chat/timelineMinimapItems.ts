@@ -16,6 +16,7 @@ import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import { isEscapedAlertQuote, isMarkdownHardBreak, markdownTree } from "~/markdown/wordsHast";
 
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { withoutBrief } from "../../fork/cabins/cabins";
 
 export interface TimelineMinimapItem {
   readonly id: string;
@@ -34,10 +35,11 @@ export function deriveTimelineMinimapItems(
       continue;
     }
 
+    const visibleUserText = withoutBrief(row.message.text);
     items.push({
       id: row.id,
       rowIndex: index,
-      userText: isAttachmentOnlyBootstrapPrompt(row.message.text) ? "" : row.message.text,
+      userText: isAttachmentOnlyBootstrapPrompt(visibleUserText) ? "" : visibleUserText,
       assistantText: resolveFinalAssistantTextForTurn(rows, index),
     });
   }

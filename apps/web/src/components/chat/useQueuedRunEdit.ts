@@ -89,12 +89,15 @@ import {
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { withoutBrief } from "../../fork/cabins/cabins";
+import { extractBriefPrefix } from "../../fork/cabins/cabinsHome";
 
 interface EditingQueuedRun {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly originalText: string;
+  readonly cabinBriefPrefix: string | null;
   readonly originalModelSelection?: ModelSelection;
   readonly followsThreadSelection: boolean;
   readonly originalAttachments: ReadonlyArray<ChatAttachment>;
@@ -224,12 +227,17 @@ async function submitQueuedRunEdit(input: {
         ? original
         : { ...original, screenshotContextId: known.screenshotContextId };
     });
+    const editedText = restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0);
+    const wireText =
+      editing.cabinBriefPrefix && editText.length > 0
+        ? `${editing.cabinBriefPrefix}${editedText}`
+        : editedText;
     const result = await input.editQueuedRun({
       environmentId,
       input: {
         threadId: editing.threadId,
         runId: editing.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(editText, uploads.length > 0),
+        text: wireText,
         ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
         edit: {
           messageId: editing.messageId,
@@ -374,7 +382,8 @@ export function useQueuedRunEdit(input: {
     )
       return;
     if (editing !== null && editing.runId !== request.runId) clearEditDraft(editing.runId);
-    const sentText = stripAttachmentOnlyBootstrapPrompt(request.text);
+    const cabinBriefPrefix = extractBriefPrefix(request.text);
+    const sentText = stripAttachmentOnlyBootstrapPrompt(withoutBrief(request.text));
     const message = serverProjection?.messages.find((message) => message.id === request.messageId);
     const context = message?.context;
     const referenced = new Set(collectInlineContextIds(sentText));
@@ -427,6 +436,7 @@ export function useQueuedRunEdit(input: {
         runId: request.runId,
         messageId: request.messageId,
         originalText,
+        cabinBriefPrefix,
         followsThreadSelection,
         ...(originalModelSelection ? { originalModelSelection } : {}),
         originalAttachments: request.attachments,

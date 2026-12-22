@@ -23,6 +23,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { cn } from "~/lib/utils";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { DialogWindow } from "../DialogWindow";
+import { withoutBrief } from "../../fork/cabins/cabins";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -329,7 +330,7 @@ export function GuestPendingMessages({
               />
               {message.text ? (
                 <p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {message.text}
+                  {withoutBrief(message.text)}
                 </p>
               ) : null}
             </div>

@@ -1,5 +1,6 @@
 import "../../composer-markdown-math";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { withoutBrief } from "../../fork/cabins/cabins";
 import {
   EnvironmentContextRecord,
   ThreadContextRecord,
@@ -187,7 +188,7 @@ export function recallComposerMessage(
   const prompt = restoreTrailingTokenSpace(
     replaceComposerContextReferences(
       recallableComposerPrompt(
-        message.text,
+        withoutBrief(message.text),
         new Set([
           ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
           ...attachmentChips.keys(),

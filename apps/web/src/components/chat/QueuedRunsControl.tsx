@@ -23,6 +23,7 @@ import type { ChatAttachment as ContractChatAttachment } from "@t3tools/contract
 import type { KeybindingShortcut } from "@t3tools/contracts/keybindings";
 import { parseGoalCommand } from "@t3tools/contracts/orchestrationV2";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { withoutBrief } from "../../fork/cabins/cabins";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpIcon,
@@ -325,17 +326,21 @@ export function QueuedRunsControl({
       </span>
       <ol className="flex flex-col items-end gap-3" id={queueListId}>
         {visibleItems.map((item, position) => {
-          const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
+          const visibleText = withoutBrief(item.text);
+          const previewText = isAttachmentOnlyBootstrapPrompt(visibleText)
             ? ""
             : trimMessageText(
                 composerFileLinksToPlainText(
-                  replaceComposerContextReferences(item.text, (reference) => reference.label),
+                  replaceComposerContextReferences(visibleText, (reference) => reference.label),
                 ),
               );
           const lastCollapsedRow = collapsible && !showAll && position === visibleItems.length - 1;
           const isEditing = item.runId !== null && item.runId === props.editingRunId;
           // The server decides on the agent's text, and a goal command can stop the turn.
-          const sentText = { text: item.message?.text ?? item.text, attachments: item.attachments };
+          const sentText = {
+            text: withoutBrief(item.message?.text ?? item.text),
+            attachments: item.attachments,
+          };
           const movesCommandFirst = isSlashCommand(sentText) && parseGoalCommand(sentText) === null;
           return (
             <li
