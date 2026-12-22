@@ -2,7 +2,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -25,7 +24,6 @@ import {
   MissionButton,
   MissionIcon,
   MissionMenu,
-  PageHeader,
   ProviderMark,
   Segmented,
 } from "../mission/ui";
@@ -35,6 +33,7 @@ import {
   formatOlympusDuration,
   formatOlympusTokens,
   maskOlympusText,
+  modelName,
   OLYMPUS_MIN_SEATS,
   OLYMPUS_RETRY_RESULT_PROMPT,
   olympusDraftText,
@@ -87,7 +86,57 @@ function modelDriver(god: GodId): string {
 }
 
 function modelLabel(god: GodId): string {
-  return formatModelSlugName(GODS[god].chat.model);
+  return modelName(GODS[god].chat);
+}
+
+async function runInterruptChair(input: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly interruptTurn: (
+    args: Parameters<typeof threadEnvironment.interruptTurn.run>[1],
+  ) => Promise<unknown>;
+  readonly setStopping: (value: boolean) => void;
+}) {
+  input.setStopping(true);
+  try {
+    await input.interruptTurn({
+      environmentId: input.environmentId,
+      input: { threadId: input.threadId },
+    });
+  } finally {
+    input.setStopping(false);
+  }
+}
+
+async function runSendChairMessage(input: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly text: string;
+  readonly startTurn: (
+    args: Parameters<typeof threadEnvironment.startTurn.run>[1],
+  ) => Promise<unknown>;
+  readonly setSending: (value: boolean) => void;
+}) {
+  input.setSending(true);
+  try {
+    await input.startTurn({
+      environmentId: input.environmentId,
+      input: {
+        threadId: input.threadId,
+        message: {
+          messageId: newMessageId(),
+          role: "user",
+          text: input.text,
+          attachments: [],
+        },
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        createdAt: new Date().toISOString(),
+      },
+    });
+  } finally {
+    input.setSending(false);
+  }
 }
 
 function debateRoundTitle(round: number): string {
@@ -248,51 +297,35 @@ export function OlympusMeeting({
     });
   };
 
-  const handleStop = async () => {
+  const handleStop = () => {
     if (!running || stopping) return;
-    setStopping(true);
-    try {
-      await interruptTurn({
-        environmentId,
-        input: { threadId },
-      });
-    } finally {
-      setStopping(false);
-    }
+    void runInterruptChair({
+      environmentId,
+      threadId,
+      interruptTurn,
+      setStopping,
+    });
   };
 
-  const sendChairMessage = async (text: string) => {
+  const sendChairMessage = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || !online || sending) return;
-    setSending(true);
-    try {
-      await startTurn({
-        environmentId,
-        input: {
-          threadId,
-          message: {
-            messageId: newMessageId(),
-            role: "user",
-            text: trimmed,
-            attachments: [],
-          },
-          runtimeMode: "approval-required",
-          interactionMode: "default",
-          createdAt: new Date().toISOString(),
-        },
-      });
-    } finally {
-      setSending(false);
-    }
+    void runSendChairMessage({
+      environmentId,
+      threadId,
+      text: trimmed,
+      startTurn,
+      setSending,
+    });
   };
 
-  const handleFollowUp = async () => {
+  const handleFollowUp = () => {
     const trimmed = followUp.trim();
     if (!trimmed || !online || sending) return;
     const targetSeats = seats.length > 0 ? seats.map((seat) => seat.god) : (requestedSeats ?? []);
     setFollowUp("");
     setView("debate");
-    await sendChairMessage(olympusFollowUpPrompt(trimmed, targetSeats));
+    sendChairMessage(olympusFollowUpPrompt(trimmed, targetSeats));
   };
 
   const openDraftWithAnswer = async (god: GodId | null) => {
@@ -360,31 +393,26 @@ export function OlympusMeeting({
         } as React.CSSProperties
       }
     >
-      <PageHeader
-        left={
-          <GhostButton icon="arrow-left" onClick={() => void navigate({ to: "/mission/olympus" })}>
-            Back
+      <header className="mission-hd olympus-header">
+        <GhostButton icon="arrow-left" onClick={() => void navigate({ to: "/mission/olympus" })}>
+          Back
+        </GhostButton>
+        <nav aria-label="Breadcrumb">
+          <span>Olympus</span>
+          <i>/</i>
+          <h2>{displayQuestion}</h2>
+        </nav>
+        <div className="mission-hd-actions">
+          {running ? (
+            <MissionButton variant="secondary" disabled={stopping || !online} onClick={handleStop}>
+              {stopping ? "Stopping..." : "Stop"}
+            </MissionButton>
+          ) : null}
+          <GhostButton icon="arrow-up-right" onClick={openChairThread}>
+            Open thread
           </GhostButton>
-        }
-        crumbs={[<span key="olympus">Olympus</span>]}
-        title={displayQuestion}
-        actions={
-          <>
-            {running ? (
-              <MissionButton
-                variant="secondary"
-                disabled={stopping || !online}
-                onClick={() => void handleStop()}
-              >
-                {stopping ? "Stopping..." : "Stop"}
-              </MissionButton>
-            ) : null}
-            <GhostButton icon="arrow-up-right" onClick={openChairThread}>
-              Open thread
-            </GhostButton>
-          </>
-        }
-      />
+        </div>
+      </header>
 
       <div className="olympus-toolbar">
         <Segmented
@@ -477,7 +505,7 @@ export function OlympusMeeting({
             <MissionButton
               variant="secondary"
               disabled={!online || sending}
-              onClick={() => void sendChairMessage(OLYMPUS_RETRY_RESULT_PROMPT)}
+              onClick={() => sendChairMessage(OLYMPUS_RETRY_RESULT_PROMPT)}
             >
               Ask chair again
             </MissionButton>
@@ -713,7 +741,7 @@ export function OlympusMeeting({
             onChange={(event) => setFollowUp(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
-                void handleFollowUp();
+                handleFollowUp();
               }
             }}
           />
@@ -722,7 +750,7 @@ export function OlympusMeeting({
             className="mission-send"
             aria-label="Send"
             disabled={!followUp.trim() || !online || sending}
-            onClick={() => void handleFollowUp()}
+            onClick={handleFollowUp}
           >
             <MissionIcon name="arrow-up" />
           </button>

@@ -2,14 +2,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
 
 import { readLastUsedProjectKey, resolveDefaultProjectRef } from "../../hooks/useHandleNewThread";
+import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useProjects } from "../../state/entities";
-import { useEnvironments } from "../../state/environments";
+import {
+  useEnvironmentProvidersIgnoringCheckedAt,
+  useEnvironments,
+} from "../../state/environments";
 import { environmentSummaries } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -24,13 +27,13 @@ import {
   MissionButton,
   MissionIcon,
   MissionMenu,
-  PageHeader,
   ProviderMark,
   type MissionMenuItem,
 } from "../mission/ui";
-import { launchOlympusMeeting } from "./launch";
+import { launchOlympusMeeting, type StartOlympusTurnFn } from "./launch";
 import {
   isOlympusGroup,
+  modelName,
   OLYMPUS_DEFAULT_SEATS,
   OLYMPUS_MAX_SEATS,
   OLYMPUS_MIN_SEATS,
@@ -56,7 +59,71 @@ function modelDriver(god: GodId): string {
 }
 
 function modelLabel(god: GodId): string {
-  return formatModelSlugName(GODS[god].chat.model);
+  return modelName(GODS[god].chat);
+}
+
+interface ProviderEntryStatus {
+  readonly instanceId: string;
+  readonly enabled: boolean;
+  readonly isAvailable: boolean;
+  readonly status: string;
+}
+
+function checkModelReason(
+  god: GodId,
+  machineOnline: boolean,
+  providersLoading: boolean,
+  entriesByInstanceId: ReadonlyMap<string, ProviderEntryStatus>,
+): string | null {
+  if (!machineOnline || providersLoading) return null;
+  const instanceId = modelDriver(god);
+  const entry = entriesByInstanceId.get(instanceId);
+  const label = modelLabel(god);
+  if (!entry) return `${label} is not set up on this machine`;
+  if (!entry.enabled) return `${label} is turned off on this machine`;
+  if (!entry.isAvailable || entry.status !== "ready") {
+    return `${label} is unavailable on this machine`;
+  }
+  return null;
+}
+
+async function runStartOlympus(input: {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly projectName: string;
+  readonly question: string;
+  readonly seats: readonly GodId[];
+  readonly startTurn: StartOlympusTurnFn;
+  readonly submitLockRef: { current: boolean };
+  readonly setStarting: (value: boolean) => void;
+  readonly setError: (value: string | null) => void;
+  readonly onStarted: (environmentId: EnvironmentId, threadId: string) => void;
+}) {
+  input.submitLockRef.current = true;
+  input.setStarting(true);
+  input.setError(null);
+  try {
+    const result = await launchOlympusMeeting({
+      environmentId: input.environmentId,
+      projectId: input.projectId,
+      projectName: input.projectName,
+      question: input.question,
+      seats: input.seats,
+      startTurn: input.startTurn,
+    });
+    if (!result.ok) {
+      if (result.reason === "failed") {
+        input.setError(
+          "Could not start the meeting. Check that the machine is online and try again.",
+        );
+      }
+      return;
+    }
+    input.onStarted(input.environmentId, result.threadId);
+  } finally {
+    input.submitLockRef.current = false;
+    input.setStarting(false);
+  }
 }
 
 function toMs(value: unknown): number {
@@ -93,6 +160,7 @@ export function OlympusHome() {
   const projects = useProjects();
   const environmentsState = useEnvironments();
   const connectedIds = useAtomValue(environmentSummaries.connectedEnvironmentIdsAtom);
+  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const pastRaw = useAtomValue(olympusPastMeetingsAtom);
   const projectOrder = useUiStateStore((state) => state.projectOrder);
@@ -141,19 +209,59 @@ export function OlympusHome() {
     chosenProject !== null &&
     serverConfigs.get(chosenProject.environmentId)?.settings.threadGroupsEnabled !== false;
 
+  const chosenProviders = chosenProject
+    ? providersByEnvironment.get(chosenProject.environmentId)
+    : undefined;
+  const providersLoading =
+    chosenProject !== null && machineOnline && (!chosenProviders || chosenProviders.length === 0);
+  const chosenServerSettings = chosenProject
+    ? serverConfigs.get(chosenProject.environmentId)?.settings
+    : undefined;
+  const entriesByInstanceId = new Map<string, ProviderEntryStatus>();
+  if (chosenProject && chosenProviders && chosenProviders.length > 0) {
+    const entries = providerInstanceEntriesFor(
+      chosenProviders,
+      {
+        providerInstances: chosenServerSettings?.providerInstances ?? {},
+        projectSettingsOverrides: chosenServerSettings?.projectSettingsOverrides ?? {},
+      },
+      chosenProject.id,
+    );
+    for (const entry of entries) {
+      entriesByInstanceId.set(entry.instanceId, {
+        instanceId: entry.instanceId,
+        enabled: entry.enabled,
+        isAvailable: entry.isAvailable,
+        status: entry.status,
+      });
+    }
+  }
+
+  const unavailableReasonByGod = new Map<GodId, string>();
+  for (const god of GOD_IDS) {
+    const reason = checkModelReason(god, machineOnline, providersLoading, entriesByInstanceId);
+    if (reason !== null) unavailableReasonByGod.set(god, reason);
+  }
+  const chairUnavailableReason = unavailableReasonByGod.get("hermes") ?? null;
+  const availableSeats = picked.filter((god) => !unavailableReasonByGod.has(god));
+
   const disabledReason = !chosenProject
     ? "Pick a project first."
     : !machineOnline
       ? `${machineLabelWithPlace(machineLabel)} is offline.`
       : !threadGroupsEnabled
         ? `Thread groups are turned off on ${machineLabelWithPlace(machineLabel)}.`
-        : picked.length < OLYMPUS_MIN_SEATS
-          ? `Pick at least ${OLYMPUS_MIN_SEATS} gods.`
-          : picked.length > OLYMPUS_MAX_SEATS
-            ? `Pick at most ${OLYMPUS_MAX_SEATS} gods.`
-            : !question.trim()
-              ? "Write a question to start."
-              : null;
+        : providersLoading
+          ? "Checking available models on this machine..."
+          : chairUnavailableReason !== null
+            ? `Hermes chair model is missing: ${chairUnavailableReason}.`
+            : availableSeats.length < OLYMPUS_MIN_SEATS
+              ? `Pick at least ${OLYMPUS_MIN_SEATS} available gods.`
+              : availableSeats.length > OLYMPUS_MAX_SEATS
+                ? `Pick at most ${OLYMPUS_MAX_SEATS} gods.`
+                : !question.trim()
+                  ? "Write a question to start."
+                  : null;
 
   const pastMeetings = pastRaw
     .filter((meeting) => connectedSet.has(meeting.environmentId))
@@ -186,60 +294,51 @@ export function OlympusHome() {
     const on = picked.includes(god);
     if (on) {
       setPicked(picked.filter((item) => item !== god));
-    } else if (picked.length < OLYMPUS_MAX_SEATS) {
+    } else if (!unavailableReasonByGod.has(god) && picked.length < OLYMPUS_MAX_SEATS) {
       setPicked([...picked, god]);
     }
   };
 
-  const handleStart = async () => {
+  const handleStart = () => {
     if (!chosenProject || disabledReason !== null || submitLockRef.current) return;
-    submitLockRef.current = true;
-    setStarting(true);
-    setError(null);
-    try {
-      const ref = scopeProjectRef(chosenProject.environmentId, chosenProject.id as ProjectId);
-      const result = await launchOlympusMeeting({
-        environmentId: ref.environmentId,
-        projectId: ref.projectId,
-        projectName: chosenProject.title,
-        question,
-        seats: picked,
-        startTurn,
-      });
-      if (!result.ok) {
-        if (result.reason === "failed") {
-          setError("Could not start the meeting. Check that the machine is online and try again.");
-        }
-        return;
-      }
-      void navigate({
-        to: "/mission/olympus/$environmentId/$threadId",
-        params: {
-          environmentId: ref.environmentId,
-          threadId: result.threadId,
-        },
-      });
-    } finally {
-      submitLockRef.current = false;
-      setStarting(false);
-    }
+    const ref = scopeProjectRef(chosenProject.environmentId, chosenProject.id as ProjectId);
+    void runStartOlympus({
+      environmentId: ref.environmentId,
+      projectId: ref.projectId,
+      projectName: chosenProject.title,
+      question,
+      seats: availableSeats,
+      startTurn,
+      submitLockRef,
+      setStarting,
+      setError,
+      onStarted: (environmentId, threadId) => {
+        void navigate({
+          to: "/mission/olympus/$environmentId/$threadId",
+          params: { environmentId, threadId },
+        });
+      },
+    });
   };
 
   const chairModelName = modelLabel("hermes");
-  const seatModelsLine = picked.map((god) => `${GODS[god].name} (${modelLabel(god)})`).join(", ");
-  const totalThreads = picked.length + 1;
+  const seatModelsLine = availableSeats
+    .map((god) => `${GODS[god].name} (${modelLabel(god)})`)
+    .join(", ");
+  const totalThreads = availableSeats.length + 1;
 
   return (
     <section className="mission-scope mission-root olympus-page" aria-label="Olympus">
-      <PageHeader
-        left={
-          <GhostButton icon="arrow-left" onClick={() => void navigate({ to: "/mission" })}>
-            Back
-          </GhostButton>
-        }
-        crumbs={[<span key="mission">Mission Control</span>]}
-        title="Olympus"
-      />
+      <header className="mission-hd olympus-header">
+        <GhostButton icon="arrow-left" onClick={() => void navigate({ to: "/mission" })}>
+          Back
+        </GhostButton>
+        <nav aria-label="Breadcrumb">
+          <span>Olympus</span>
+          <i>/</i>
+          <h2>New meeting</h2>
+        </nav>
+      </header>
 
       <div className="olympus-setup-body">
         <textarea
@@ -254,7 +353,8 @@ export function OlympusHome() {
         <section className="olympus-section" aria-label="Seats">
           <h3>Seats</h3>
           {GOD_IDS.map((god) => {
-            const on = picked.includes(god);
+            const unavailableReason = unavailableReasonByGod.get(god) ?? null;
+            const on = unavailableReason === null && picked.includes(god);
             const atMax = !on && picked.length >= OLYMPUS_MAX_SEATS;
             return (
               <div key={god} className="olympus-setup-row">
@@ -264,15 +364,15 @@ export function OlympusHome() {
                   <ProviderMark driverKind={modelDriver(god)} label={modelLabel(god)} size={14} />
                   {modelLabel(god)}
                 </span>
-                <span className="olympus-setup-row-meta">{GODS[god].job}</span>
+                <span className="olympus-setup-row-meta">{unavailableReason ?? GODS[god].job}</span>
                 <span className="olympus-spacer" />
                 <GhostButton
-                  icon={on ? "check" : "plus"}
+                  icon={unavailableReason !== null ? "wifi-off" : on ? "check" : "plus"}
                   aria-pressed={on}
-                  disabled={atMax}
+                  disabled={unavailableReason !== null || atMax}
                   onClick={() => handleToggleGod(god)}
                 >
-                  {on ? "Seated" : "Add"}
+                  {unavailableReason !== null ? "Unavailable" : on ? "Seated" : "Add"}
                 </GhostButton>
               </div>
             );
@@ -321,15 +421,15 @@ export function OlympusHome() {
             </MissionButton>
             <span className="olympus-start-note">
               {disabledReason ??
-                `Starts ${totalThreads} threads (1 Hermes chair on ${chairModelName} + ${picked.length} seats: ${seatModelsLine}).`}
+                `Starts ${totalThreads} threads (1 Hermes chair on ${chairModelName} + ${availableSeats.length} seats: ${seatModelsLine}).`}
             </span>
           </div>
           {error ? <p className="olympus-error-text">{error}</p> : null}
         </div>
 
-        {pastMeetings.length > 0 ? (
-          <section className="olympus-section" aria-label="Past meetings">
-            <h3>Past meetings</h3>
+        <section className="olympus-section" aria-label="Past meetings">
+          <h3>Past meetings</h3>
+          {pastMeetings.length > 0 ? (
             <div className="olympus-past-list">
               {pastMeetings.map((meeting) => {
                 const envLabel = envLabelById.get(meeting.environmentId) ?? "Unknown machine";
@@ -359,8 +459,12 @@ export function OlympusHome() {
                 );
               })}
             </div>
-          </section>
-        ) : null}
+          ) : (
+            <p className="olympus-past-empty">
+              No meetings yet. Call one above and it will show up here.
+            </p>
+          )}
+        </section>
       </div>
 
       <MissionMenu

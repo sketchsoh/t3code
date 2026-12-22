@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork Olympus copy avoids upstream locale catalogs */
 import type { ModelSelection, ThreadGroup } from "@t3tools/contracts";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 
 import { randomUUID } from "../../lib/utils";
@@ -17,6 +18,19 @@ export const OLYMPUS_GROUP_NAME = "Olympus";
 export const OLYMPUS_DEFAULT_SEATS: readonly GodId[] = ["aphrodite", "anubis", "hermes"];
 export const OLYMPUS_MIN_SEATS = 2;
 export const OLYMPUS_MAX_SEATS = 5;
+
+const FRIENDLY_MODEL_NAMES: Readonly<Record<string, string>> = {
+  "claude-opus-5-6": "Opus 5.6",
+  "gpt-6.3-astra": "GPT-6.3 Astra",
+  "gemini-4-neon": "Gemini 4 Neon",
+  "gemini-helium": "Gemini Helium",
+  "opencode-go/deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
+  "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
+};
+
+export function modelName(selection: ModelSelection): string {
+  return FRIENDLY_MODEL_NAMES[selection.model] ?? formatModelSlugName(selection.model);
+}
 
 export function isOlympusGroup(groupId: string | null | undefined): boolean {
   return typeof groupId === "string" && groupId.startsWith(OLYMPUS_GROUP_PREFIX);
