@@ -2434,7 +2434,9 @@ export function MissionOverview() {
               group.families.length > 0 &&
               group.families.every((family) => selectedKeySet.has(family.lead));
             const span =
-              group.families.length < 4 ? String(Math.max(1, group.families.length)) : undefined;
+              !byCabin && group.families.length < 4
+                ? String(Math.max(1, group.families.length))
+                : undefined;
             return (
               <section
                 key={group.id}
