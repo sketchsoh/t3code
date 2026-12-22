@@ -14,7 +14,8 @@ import { environmentThreadShells } from "../../../state/threads";
 import { appAtomRegistry } from "../../../rpc/atomRegistry";
 import { classifyThreadGroupKind } from "../../sidebar/sidebarMissionState";
 import { hiddenAsGodChat } from "../../cabins/cabins";
-import { readHomeTarget } from "../../cabins/navigation";
+import { homeTargetAtom, readHomeTarget } from "../../cabins/navigation";
+import type { HomeTarget } from "../../cabins/cabinsHome";
 import { useMissionStore } from "../stores";
 import { resolveThreadRouteRef } from "../../../threadRoutes";
 import { useMissionActions, useMissionFamilies, useMissionMode } from "../source";
@@ -59,10 +60,12 @@ function resolveShellParentKey(
   return null;
 }
 
-function filterLiveShells(shells: readonly EnvironmentThreadShell[]) {
+function filterLiveShells(
+  shells: readonly EnvironmentThreadShell[],
+  home: HomeTarget | null = readHomeTarget(),
+) {
   const candidateShells: EnvironmentThreadShell[] = [];
   const seenKeys = new Set<string>();
-  const home = readHomeTarget();
   for (const shell of shells) {
     if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
     if (shell.lineage.workflowStep === true || shell.workflowRun !== null) continue;
@@ -112,8 +115,11 @@ function findLeadKeyForShells(
   return currentKey;
 }
 
-function countNeedYouFamilies(shells: readonly EnvironmentThreadShell[]): number {
-  const baseShells = filterLiveShells(shells);
+function countNeedYouFamilies(
+  shells: readonly EnvironmentThreadShell[],
+  home: HomeTarget | null,
+): number {
+  const baseShells = filterLiveShells(shells, home);
   if (baseShells.length === 0) return 0;
   const keySet = new Set<string>();
   const byKey = new Map<string, EnvironmentThreadShell>();
@@ -218,7 +224,7 @@ function countNeedYouFamilies(shells: readonly EnvironmentThreadShell[]): number
 }
 
 const needYouCountAtom = Atom.make((get) =>
-  countNeedYouFamilies(get(environmentThreadShells.quietThreadShellsAtom)),
+  countNeedYouFamilies(get(environmentThreadShells.quietThreadShellsAtom), get(homeTargetAtom)),
 );
 
 /** Files from every thread. Pressing it again goes back, like Mission Control. */

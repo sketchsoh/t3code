@@ -969,6 +969,62 @@ describe("live mission adapter", () => {
     expect(canSettleReviewThread({ state: "running" }, false).ok).toBe(false);
     expect(canSettleReviewThread({ state: "pr" }, false).ok).toBe(false);
     expect(canSettleReviewThread({ state: "race" }, false).ok).toBe(false);
+    expect(canSettleReviewThread({ state: "done", pullRequest: { state: "open" } }, false).ok).toBe(
+      false,
+    );
+    expect(
+      canSettleReviewThread({ state: "done", pullRequest: { state: "merged" } }, false),
+    ).toEqual({ ok: true });
+  });
+
+  it("keeps pick blind until all losers settle and retries without re-messaging winner", async () => {
+    const snapshot = buildLiveSnapshot(
+      input([
+        shell("Desktop", "run-a", {
+          group: { id: "race-r1", name: "Race" },
+          latestRun: { status: "completed" },
+        }),
+        shell("Desktop", "run-b", {
+          group: { id: "race-r1", name: "Race" },
+          latestRun: { status: "completed" },
+        }),
+      ]),
+    );
+    const a = missionThreadKey("Desktop", "run-a");
+    const b = missionThreadKey("Desktop", "run-b");
+    const family = snapshot.families.find((candidate) => candidate.kind === "race")!;
+    let recorded: string | null = null;
+    let messages = 0;
+    let failSettle = true;
+    const messaged = new Map<string, string>();
+    const ports = {
+      getFamilyForThread: () => family,
+      getThread: (key: string) => snapshot.threads.get(key) ?? null,
+      recordedWinner: () => recorded,
+      recordWinner: (_raceId: string, winner: string | null) => {
+        recorded = winner;
+      },
+      hasMessagedWinner: (raceId: string, key: string) => messaged.get(raceId) === key,
+      markWinnerMessaged: (raceId: string, key: string) => {
+        messaged.set(raceId, key);
+      },
+      message: async () => {
+        messages += 1;
+        return missionActionSuccess();
+      },
+      settle: async () => (failSettle ? missionActionFailure("offline") : missionActionSuccess()),
+      unsettle: async () => missionActionSuccess(),
+    };
+    const first = await livePickRaceWithPorts(ports, a);
+    expect(first.ok).toBe(false);
+    expect(recorded).toBeNull();
+    expect(messages).toBe(1);
+    failSettle = false;
+    const retry = await livePickRaceWithPorts(ports, a);
+    expect(retry.ok).toBe(true);
+    expect(recorded).toBe(a);
+    expect(messages).toBe(1);
+    expect(b).not.toBe(a);
   });
 
   it("strips cabin briefs before slicing timeline prompt titles", () => {
