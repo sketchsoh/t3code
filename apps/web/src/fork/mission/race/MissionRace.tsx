@@ -1,4 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { ProjectId, type ScopedProjectRef } from "@t3tools/contracts";
 import { exitMs } from "../motion";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -21,6 +23,7 @@ import {
   raceRunLetter,
   raceRunName,
 } from "../mist";
+import { MissionMachinePicker, MissionProjectPicker } from "../ProjectPicker";
 import { missionSwap } from "../zoom";
 import {
   useMissionActions,
@@ -692,22 +695,30 @@ export function MissionRace() {
       },
     };
   });
+  const chooseProject = (key: string) =>
+    missionSwap(() => {
+      setBranch("");
+      setEdited(false);
+      setError(null);
+      setLeavingRows([]);
+      setRowKeyState({ keys: [], next: rowKeyState.next + 1 });
+      setRaceState({ projectId: key, selections: [] });
+    }, ".mission-race-section");
   const projectItems: readonly MissionMenuItem[] = options.map((project) => ({
     key: project.key,
     label: project.name,
     icon: "folder",
     checked: project.key === effectiveProjectKey,
-    onSelect: () => {
-      missionSwap(() => {
-        setBranch("");
-        setEdited(false);
-        setError(null);
-        setLeavingRows([]);
-        setRowKeyState({ keys: [], next: rowKeyState.next + 1 });
-        setRaceState({ projectId: project.key, selections: [] });
-      }, ".mission-race-section");
-    },
+    onSelect: () => chooseProject(project.key),
   }));
+  const liveProjectRef = projects.active
+    ? scopeProjectRef(
+        projects.active.environmentId,
+        ProjectId.make(projects.active.key.slice(projects.active.environmentId.length + 1)),
+      )
+    : null;
+  const chooseLiveProject = (project: ScopedProjectRef) =>
+    chooseProject(`${project.environmentId}:${project.projectId}`);
   const judgeItems: readonly MissionMenuItem[] = [
     { key: "head", header: "Uses that harness's quota" },
     ...availableHarnesses.map((harness) => {
@@ -927,19 +938,30 @@ export function MissionRace() {
             <div className="mission-race-setup-row">
               <MissionIcon name="folder" className="mission-race-row-icon" />
               <b>Project</b>
-              <GhostButton
-                trail="chevron-down"
-                aria-expanded={projectOpen}
-                aria-haspopup="menu"
-                onClick={(event) => {
-                  setProjectAnchor(event.currentTarget);
-                  setProjectOpen(!projectOpen);
-                }}
-              >
-                {options.find((project) => project.key === effectiveProjectKey)?.name ??
-                  "Choose a project"}
-              </GhostButton>
+              {fixture ? (
+                <GhostButton
+                  trail="chevron-down"
+                  aria-expanded={projectOpen}
+                  aria-haspopup="menu"
+                  onClick={(event) => {
+                    setProjectAnchor(event.currentTarget);
+                    setProjectOpen(!projectOpen);
+                  }}
+                >
+                  {options.find((project) => project.key === effectiveProjectKey)?.name ??
+                    "Choose a project"}
+                </GhostButton>
+              ) : (
+                <MissionProjectPicker value={liveProjectRef} onChange={chooseLiveProject} />
+              )}
             </div>
+            {fixture ? null : (
+              <div className="mission-race-setup-row">
+                <MissionIcon name="monitor" className="mission-race-row-icon" />
+                <b>Runs on</b>
+                <MissionMachinePicker value={liveProjectRef} onChange={chooseLiveProject} />
+              </div>
+            )}
             <div className="mission-race-setup-row">
               <MissionIcon name="git-branch" className="mission-race-row-icon" />
               <b>Start from</b>

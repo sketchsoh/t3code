@@ -390,6 +390,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { ThreadSwitchMotion } from "../fork/ThreadSwitchMotion";
 import { MeridianSky } from "../fork/MeridianSky";
 import { ForkNewThreadLaunchpad } from "../fork/ForkNewThreadLaunchpad";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
@@ -4549,6 +4550,7 @@ export default function ChatView(props: ChatViewProps) {
               }}
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
+              <ThreadSwitchMotion threadKey={routeThreadKey} ready={!threadDetailLoading} />
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
