@@ -30,6 +30,7 @@ interface MissionFocusProps {
   readonly environmentLabels: ReadonlyMap<string, string>;
   readonly selectedThreadKey?: string | null;
   readonly onOpenThread: (member: EnvironmentThreadShell) => void;
+  readonly canAddThreads?: boolean;
   readonly onNewThreadInGroup: () => void;
   readonly onBriefGroup: (prompt: string) => void;
   readonly onSettleAll: (members: readonly EnvironmentThreadShell[]) => void;
@@ -62,6 +63,7 @@ export function ForkMissionFocusView({
   environmentLabels,
   selectedThreadKey,
   onOpenThread,
+  canAddThreads = true,
   onNewThreadInGroup,
   onBriefGroup,
   onSettleAll,
@@ -207,18 +209,22 @@ export function ForkMissionFocusView({
         </div>
 
         <div className="flex items-center gap-1.5 pt-0.5">
-          <button type="button" onClick={onNewThreadInGroup} className={ACTION_BUTTON_CLASS}>
-            <PlusIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Thread</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onBriefGroup(buildMissionBriefPrompt(groupName, members))}
-            className={ACTION_BUTTON_CLASS}
-          >
-            <FileTextIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Brief me</span>
-          </button>
+          {canAddThreads && (
+            <>
+              <button type="button" onClick={onNewThreadInGroup} className={ACTION_BUTTON_CLASS}>
+                <PlusIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>Thread</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onBriefGroup(buildMissionBriefPrompt(groupName, members))}
+                className={ACTION_BUTTON_CLASS}
+              >
+                <FileTextIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>Brief me</span>
+              </button>
+            </>
+          )}
           {canSettle && (
             <button
               type="button"
