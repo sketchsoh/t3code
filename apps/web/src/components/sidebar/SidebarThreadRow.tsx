@@ -2108,6 +2108,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // translucent lines add up there. It ends at the row surface.
           <span
             aria-hidden
+            data-group-rail=""
             className={cn(
               "pointer-events-none absolute -top-px bottom-0 w-2.5",
               props.nestedGroup ? "start-[calc(19.5px+1.5rem)]" : "start-[19.5px]",

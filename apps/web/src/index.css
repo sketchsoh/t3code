@@ -3084,25 +3084,41 @@ code {
 }
 
 /* fork: minimal hook sidebar rows */
-.fork-settled-shelf {
-  container-type: scroll-state;
+@property --fork-shelf-cut {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
 
-@supports not (container-type: scroll-state) {
-  .fork-settled-shelf {
-    background: var(--sidebar);
+/* The shelf has no fill over glass, so each row is cut where the stuck shelf begins. */
+@keyframes fork-shelf-cut {
+  from {
+    --fork-shelf-cut: 100%;
+    mask-image: linear-gradient(
+      #000 calc(100% - var(--fork-shelf-cut) - 0.75rem),
+      transparent calc(100% - var(--fork-shelf-cut))
+    );
+  }
+  to {
+    --fork-shelf-cut: 0%;
+    mask-image: linear-gradient(
+      #000 calc(100% - var(--fork-shelf-cut) - 0.75rem),
+      transparent calc(100% - var(--fork-shelf-cut))
+    );
   }
 }
 
-@container scroll-state(stuck: bottom) {
-  .fork-settled-shelf::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--sidebar) 35%, transparent);
-    backdrop-filter: blur(20px);
+@supports (animation-timeline: view()) {
+  ul:has(> .fork-settled-shelf) > li:not(.fork-settled-shelf) {
+    animation: fork-shelf-cut linear backwards;
+    animation-timeline: view(block 0px 2rem);
+    animation-range: entry 0% entry 100%;
+  }
+}
+
+@supports not (animation-timeline: view()) {
+  .fork-settled-shelf {
+    background: var(--sidebar);
   }
 }
 
