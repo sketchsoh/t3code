@@ -65,8 +65,6 @@ interface Scope {
   /** Decorations propagate to descendant text without being inherited in computed style. */
   readonly decorations: readonly CSSStyleDeclaration[];
   readonly ellipsis: Ellipsis | null;
-}
-
   /** The numbers of the nearest list's items. */
   readonly itemNumbers: ReadonlyMap<Element, number> | null;
 }
@@ -100,6 +98,8 @@ function orderedMarkerText(type: string, number: number): string | null {
   }
   // Browsers also fall back to decimal outside a style's range.
   return `${text || number}.`;
+}
+
 const PRESERVED_SPACES = /^(?:pre|pre-wrap|break-spaces)$/;
 // Arabic letters (plus tatweel) that join across soft line breaks, excluding right-joining-only and non-joining letters.
 const ARABIC_JOINS_LEFT =
