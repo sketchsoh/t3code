@@ -154,6 +154,10 @@ const GOD_CHAT_BRIEF_OPENINGS = GOD_IDS.map(
   (god) => `[You are ${GODS[god].name}, keeper of Dern's "`,
 );
 const GOD_CHAT_BRIEF_END = "Link every thread you mention.]\n\n";
+export const OLYMPUS_BRIEF_OPENING = "[Olympus meeting chaired by Hermes.";
+export const OLYMPUS_BRIEF_CLOSING =
+  "End each round and finish with one fenced olympus JSON block.]";
+const OLYMPUS_BRIEF_END = `${OLYMPUS_BRIEF_CLOSING}\n\n`;
 const ALL_EXACT_BRIEF_PREFIXES: readonly string[] = [
   ...EXACT_CABIN_BRIEF_PREFIXES.map((entry) => entry.prefix),
   ...EXACT_GOD_CHAT_BRIEF_PREFIXES,
@@ -176,6 +180,10 @@ export function withoutBrief(text: string): string {
   if (GOD_CHAT_BRIEF_OPENINGS.some((opening) => text.startsWith(opening))) {
     const end = text.indexOf(GOD_CHAT_BRIEF_END);
     if (end !== -1) return text.slice(end + GOD_CHAT_BRIEF_END.length);
+  }
+  if (text.startsWith(OLYMPUS_BRIEF_OPENING)) {
+    const end = text.indexOf(OLYMPUS_BRIEF_END);
+    if (end !== -1) return text.slice(end + OLYMPUS_BRIEF_END.length);
   }
   return text;
 }
