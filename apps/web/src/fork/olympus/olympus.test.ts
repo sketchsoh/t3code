@@ -1,7 +1,7 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { GODS, withoutBrief } from "../cabins/cabins";
+import { GODS, withoutBrief, modelName } from "../cabins/cabins";
 import { createOlympusStartGuard, launchOlympusMeeting } from "./launch";
 import {
   extractLatestOlympusResult,
@@ -9,7 +9,6 @@ import {
   formatOlympusTokens,
   isOlympusGroup,
   maskOlympusText,
-  modelName,
   olympusPrompt,
   parseOlympusResultJson,
   parseOlympusSeatsFromPrompt,
