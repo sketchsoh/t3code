@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadGroup, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { readEnvironmentThreadGroupsEnabled } from "../../state/entities";
 import { claimGroup, GOD_IDS, GODS, type GodId } from "./cabins";
@@ -19,6 +19,149 @@ export function isCabinGroupId(groupId: string | null | undefined): boolean {
 export interface CabinClaimChange {
   readonly thread: EnvironmentThreadShell;
   readonly group: ThreadGroup | null;
+}
+
+export interface CabinGroupUpdateInput {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly group: ThreadGroup | null;
+  readonly expectedGroup: ThreadGroup | null;
+}
+
+export type CabinGroupUpdateResult =
+  | { readonly _tag: "Success" }
+  | { readonly _tag: "Failure"; readonly error?: unknown };
+
+export type CabinGroupUpdateFn = (input: CabinGroupUpdateInput) => Promise<CabinGroupUpdateResult>;
+
+export type CabinClaimOutcome =
+  | { readonly status: "empty" }
+  | { readonly status: "in-flight" }
+  | { readonly status: "succeeded"; readonly changes: readonly CabinClaimChange[] }
+  | {
+      readonly status: "rolled-back";
+      readonly changes: readonly CabinClaimChange[];
+      readonly failedCount: number;
+      readonly rollbackFailedCount: number;
+      readonly error?: unknown;
+      readonly title: string;
+      readonly description: string;
+    };
+
+const defaultInFlightClaimKeys = new Set<string>();
+
+function claimLockKeys(changes: readonly CabinClaimChange[]): readonly string[] {
+  const keys = new Set<string>();
+  for (const change of changes) {
+    keys.add(scopedThreadKey(scopeThreadRef(change.thread.environmentId, change.thread.id)));
+    if (change.thread.group?.id.startsWith("race-")) keys.add(`race:${change.thread.group.id}`);
+    if (change.group?.id.startsWith("race-")) keys.add(`race:${change.group.id}`);
+  }
+  return [...keys];
+}
+
+export async function runCabinClaim(
+  changes: readonly CabinClaimChange[],
+  update: CabinGroupUpdateFn,
+  options?: {
+    readonly inFlight?: Set<string>;
+    readonly undo?: boolean;
+    readonly onOptimisticStart?: (changes: readonly CabinClaimChange[]) => void;
+    readonly onRollback?: (changes: readonly CabinClaimChange[]) => void;
+  },
+): Promise<CabinClaimOutcome> {
+  if (changes.length === 0) return { status: "empty" };
+  const inFlight = options?.inFlight ?? defaultInFlightClaimKeys;
+  const locks = claimLockKeys(changes);
+  if (locks.some((key) => inFlight.has(key))) return { status: "in-flight" };
+  for (const key of locks) inFlight.add(key);
+
+  options?.onOptimisticStart?.(changes);
+  try {
+    const results = await Promise.all(
+      changes.map((change) =>
+        update({
+          environmentId: change.thread.environmentId,
+          threadId: change.thread.id,
+          group: change.group,
+          expectedGroup: change.thread.group ?? null,
+        }),
+      ),
+    );
+    const failedIndices: number[] = [];
+    const succeededChanges: CabinClaimChange[] = [];
+    let firstError: unknown;
+    for (let index = 0; index < results.length; index += 1) {
+      const result = results[index]!;
+      if (result._tag === "Failure") {
+        failedIndices.push(index);
+        if (firstError === undefined) firstError = result.error;
+      } else {
+        succeededChanges.push(changes[index]!);
+      }
+    }
+    if (failedIndices.length === 0) {
+      return { status: "succeeded", changes };
+    }
+
+    const rollbackResults = await Promise.all(
+      succeededChanges.map((change) =>
+        update({
+          environmentId: change.thread.environmentId,
+          threadId: change.thread.id,
+          group: change.thread.group ?? null,
+          expectedGroup: change.group,
+        }),
+      ),
+    );
+    const rollbackFailedCount = rollbackResults.filter(
+      (result) => result._tag === "Failure",
+    ).length;
+
+    options?.onRollback?.(changes);
+
+    const isUndo = options?.undo === true;
+    const title =
+      rollbackFailedCount > 0
+        ? isUndo
+          ? "Could not finish undoing cabin move"
+          : "Could not finish moving to cabin"
+        : isUndo
+          ? "Could not undo cabin move"
+          : "Could not move to cabin";
+    const description =
+      rollbackFailedCount > 0
+        ? "Some threads could not be put back in their previous group. Check the connection and refresh."
+        : "Nothing was changed. Check the connection and try again.";
+
+    return {
+      status: "rolled-back",
+      changes,
+      failedCount: failedIndices.length,
+      rollbackFailedCount,
+      error: firstError,
+      title,
+      description,
+    };
+  } finally {
+    for (const key of locks) inFlight.delete(key);
+  }
+}
+
+export function undoCabinClaim(
+  changes: readonly CabinClaimChange[],
+  update: CabinGroupUpdateFn,
+  options?: {
+    readonly inFlight?: Set<string>;
+    readonly onOptimisticStart?: (changes: readonly CabinClaimChange[]) => void;
+    readonly onRollback?: (changes: readonly CabinClaimChange[]) => void;
+  },
+): Promise<CabinClaimOutcome> {
+  const reverted: CabinClaimChange[] = changes.map((change) => ({
+    thread: { ...change.thread, group: change.group },
+    group: change.thread.group ?? null,
+  }));
+  return runCabinClaim(reverted, update, { ...options, undo: true });
 }
 
 export function expandRaceMembers(
