@@ -49,10 +49,16 @@
     flex-direction: column;
   }
 
+  .olympus-header .mission-hd-actions {
+    position: static;
+    margin-left: auto;
+    flex: none;
+  }
+
   .olympus-section h3 {
     font-size: 0.9375rem;
     font-weight: 600;
-    color: var(--mission-warn, #e5c07b);
+    color: var(--mission-muted);
     margin: 0 0 6px;
   }
 
@@ -115,6 +121,16 @@
   .olympus-past-list {
     display: flex;
     flex-direction: column;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+
+  .olympus-past-empty {
+    margin: 0;
+    padding: 12px 0;
+    border-top: 1px solid color-mix(in srgb, var(--mission-foreground) 12%, transparent);
+    font-size: 0.875rem;
+    color: var(--mission-muted);
   }
 
   .olympus-past-row {
@@ -150,6 +166,7 @@
 
   .olympus-past-meta {
     flex: none;
+    white-space: nowrap;
     color: var(--mission-muted);
     font-size: 0.8125rem;
   }

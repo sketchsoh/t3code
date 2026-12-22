@@ -9,6 +9,7 @@ import {
   formatOlympusTokens,
   isOlympusGroup,
   maskOlympusText,
+  modelName,
   olympusPrompt,
   parseOlympusResultJson,
   parseOlympusSeatsFromPrompt,
@@ -157,6 +158,15 @@ describe("hidden names", () => {
     expect(formatOlympusTokens(null)).toBe("");
     expect(formatOlympusTokens(41_200)).toBe("41k");
     expect(formatOlympusTokens(950)).toBe("950");
+  });
+
+  it("maps god model selections to friendly display names", () => {
+    expect(modelName(GODS.aphrodite.chat)).toBe("Opus 5.6");
+    expect(modelName(GODS.anubis.chat)).toBe("GPT-6.3 Astra");
+    expect(modelName(GODS.hephaestus.chat)).toBe("Gemini 4 Neon");
+    expect(modelName(GODS.pluto.chat)).toBe("DeepSeek V4.1 Flash");
+    expect(modelName(GODS.hermes.chat)).toBe("DeepSeek V4.1 Flash");
+    expect(modelName(GODS.aphrodite.work)).toBe("Gemini Helium");
   });
 });
 
