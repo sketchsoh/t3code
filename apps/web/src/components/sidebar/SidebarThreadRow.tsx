@@ -2596,6 +2596,7 @@ const scrollHighlightedResultIntoView = (node: HTMLLIElement | null) => {
 export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props: {
   isSettled: boolean;
   thread: SidebarThreadSummary;
+  blindRun?: string | undefined;
   project: EnvironmentProject | null;
   projectIconFallbacks?: ReadonlyArray<EnvironmentProject> | undefined;
   projectDisplayName: string | null;
@@ -2625,8 +2626,11 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const thread =
     useQuietThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ??
     props.thread;
+  const blindSplit = props.blindRun ? props.blindRun.indexOf(":") : -1;
+  const blindName = blindSplit > 0 ? props.blindRun!.slice(blindSplit + 1) : null;
+  const displayTitle = blindName ?? thread.title;
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
+    title: displayTitle,
     statusLabel: null,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isRouteActive,
@@ -2705,17 +2709,17 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
       <ThreadHoverCardTrigger
         card={
           <SidebarThreadTooltip
-            thread={checkoutThread}
+            thread={blindName ? { ...checkoutThread, title: blindName } : checkoutThread}
             project={props.project}
             projectIconFallbacks={projectIconFallbacks}
             projectDisplayName={props.projectDisplayName}
             environmentLabel={props.environmentLabel}
             environmentMachine={props.environmentMachine}
-            providerEntry={providerEntry}
+            providerEntry={blindName ? null : providerEntry}
             providerEntryByInstanceId={props.providerEntryByInstanceId}
-            showInstanceBadge={showInstanceBadge}
-            modelInstanceId={modelInstanceId}
-            modelLabel={modelLabel}
+            showInstanceBadge={blindName ? false : showInstanceBadge}
+            modelInstanceId={blindName ? "" : modelInstanceId}
+            modelLabel={blindName ?? modelLabel}
             branchMismatch={branchMismatch}
             terminalStatus={terminalStatus}
             terminalProcessCount={runningTerminalIds.length}
@@ -2791,11 +2795,11 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                     ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
                     : "text-foreground",
               )}
-              dir={textDirection(thread.title)}
+              dir={textDirection(displayTitle)}
             >
-              {thread.title}
+              {displayTitle}
               {isRegeneratingTitle ? (
-                <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
+                <ActivityShimmerOverlay className="truncate">{displayTitle}</ActivityShimmerOverlay>
               ) : null}
             </span>
             <span id={`${props.resultId}-pr`} className="contents">

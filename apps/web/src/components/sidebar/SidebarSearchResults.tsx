@@ -108,6 +108,7 @@ export function SidebarThreadSearchResults({
   lostHighlightKey: string | null;
   routeThreadKey: string | null;
   settledThreadKeys: ReadonlySet<string>;
+  blindRunByThreadKey: ReadonlyMap<string, string>;
   projectByKey: ReadonlyMap<string, NonNullable<RowProps["project"]>>;
   projectIconFallbacksByKey: ReadonlyMap<string, NonNullable<RowProps["projectIconFallbacks"]>>;
   projectDisplayNameByKey: ReadonlyMap<string, string>;
@@ -155,6 +156,7 @@ export function SidebarThreadSearchResults({
           <SidebarSearchResultRow
             key={threadKey}
             isSettled={props.settledThreadKeys.has(threadKey)}
+            blindRun={props.blindRunByThreadKey.get(threadKey)}
             thread={thread}
             project={props.projectByKey.get(projectKey) ?? null}
             projectIconFallbacks={props.projectIconFallbacksByKey.get(projectKey)}
