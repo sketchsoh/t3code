@@ -18,6 +18,7 @@ import { isCabinGroupId } from "../cabins/claim";
 import { GOD_ART, GodFace } from "../cabins/GodFace";
 import { visibleSpaceRows } from "./spaceNavigation";
 import { isThreadWorking, resolveThreadAttention } from "./sidebarFork";
+import { isSidebarRaceFinishedUnpicked } from "./sidebarMissionState";
 import "./forkSidebarHooks.css";
 
 const tabs = { cabins: LandmarkIcon, projects: FolderIcon };
@@ -146,6 +147,18 @@ export function cabinThreads(
 
   for (const god of GOD_IDS) {
     const godMap = bucketsByGod.get(god)!;
+    for (const [blockKey, block] of godMap) {
+      if (
+        !block.needsYou &&
+        !block.working &&
+        blockKey.startsWith("group:race-") &&
+        isSidebarRaceFinishedUnpicked(blockKey.slice("group:".length), block.members)
+      ) {
+        block.needsYou = true;
+        const first = block.members[0];
+        if (first) block.waiting.push(refOf(first));
+      }
+    }
     const ordered = [...godMap.values()].sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (!latest && a.needsYou !== b.needsYou) return a.needsYou ? -1 : 1;

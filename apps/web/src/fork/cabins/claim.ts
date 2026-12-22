@@ -60,6 +60,17 @@ function claimLockKeys(changes: readonly CabinClaimChange[]): readonly string[] 
   return [...keys];
 }
 
+async function safeUpdate(
+  update: CabinGroupUpdateFn,
+  input: CabinGroupUpdateInput,
+): Promise<CabinGroupUpdateResult> {
+  try {
+    return await update(input);
+  } catch (error) {
+    return { _tag: "Failure", error };
+  }
+}
+
 export async function runCabinClaim(
   changes: readonly CabinClaimChange[],
   update: CabinGroupUpdateFn,
@@ -76,11 +87,11 @@ export async function runCabinClaim(
   if (locks.some((key) => inFlight.has(key))) return { status: "in-flight" };
   for (const key of locks) inFlight.add(key);
 
-  options?.onOptimisticStart?.(changes);
   try {
+    options?.onOptimisticStart?.(changes);
     const results = await Promise.all(
       changes.map((change) =>
-        update({
+        safeUpdate(update, {
           environmentId: change.thread.environmentId,
           threadId: change.thread.id,
           group: change.group,
@@ -106,7 +117,7 @@ export async function runCabinClaim(
 
     const rollbackResults = await Promise.all(
       succeededChanges.map((change) =>
-        update({
+        safeUpdate(update, {
           environmentId: change.thread.environmentId,
           threadId: change.thread.id,
           group: change.thread.group ?? null,
