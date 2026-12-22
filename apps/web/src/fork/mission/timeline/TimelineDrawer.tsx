@@ -6,6 +6,7 @@ import type { MessagesTimelineRow } from "../../../components/chat/MessagesTimel
 import { useState, type RefObject } from "react";
 
 import { elapsedClockLabel } from "../model";
+import { formatTimelinePromptTitle } from "../liveCore";
 import { isMistActive, maskMistText } from "../mist";
 import {
   useMissionActions,
@@ -139,10 +140,7 @@ function groupTurns(events: readonly MissionEvent[], everyEvent: boolean): reado
         title: everyEvent
           ? event.label
           : prompt
-            ? event.detail
-                .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-                .slice(0, 240)
-                .trim() || "Prompt without text"
+            ? formatTimelinePromptTitle(event.detail)
             : "Before the loaded messages",
         steps: [],
       });

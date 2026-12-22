@@ -106,11 +106,14 @@ import {
   liveRestoreCheckpointWithPorts,
   missionEventsEqual,
   resolveLiveRaceLaunchPlan,
+  resolveRaceFollowUpRuns,
+  resolveRecordedWinner,
   type LivePresentationInfo,
   type LiveSnapshot,
   type LiveSnapshotInput,
 } from "./liveCore";
 import { missionHarnessKey, type MissionFamily, type MissionThread } from "./model";
+import { canonicalRaceId } from "./mist";
 import {
   missionActionFailure,
   missionActionSuccess,
@@ -2004,8 +2007,10 @@ function readRaceWinners(): ReadonlyMap<string, string> {
 
 function saveRaceWinner(raceId: string, winner: string | null) {
   const next = new Map(readRaceWinners());
-  if (winner === null) next.delete(raceId);
-  else next.set(raceId, winner);
+  const canonical = canonicalRaceId(raceId);
+  if (canonical !== raceId) next.delete(raceId);
+  if (winner === null) next.delete(canonical);
+  else next.set(canonical, winner);
   raceWinners = next;
   try {
     localStorage.setItem(RACE_WINNERS_KEY, JSON.stringify([...next]));
@@ -2373,14 +2378,21 @@ function useLiveMissionActions(): MissionActions {
     if (!input.raceId) {
       return Promise.resolve(missionActionFailure("No active race selected."));
     }
-    const runs = [...getLiveMissionEngine().getThreads().values()].filter(
-      (thread) => thread.raceId === input.raceId,
-    );
     const state = useMissionStore.getState().race;
-    const left = runs.find((run) => run.key === state.leftRunKey) ?? runs[0];
-    const right = runs.find((run) => run.key === state.rightRunKey) ?? runs[1];
     const combining = "instructions" in input;
-    const selected = combining && left && right ? [left, right] : runs;
+    const resolved = resolveRaceFollowUpRuns({
+      threads: getLiveMissionEngine().getThreads(),
+      raceId: input.raceId,
+      runKeys: input.runKeys,
+      combining,
+      leftRunKey: state.leftRunKey,
+      rightRunKey: state.rightRunKey,
+    });
+    if (!resolved.ok) {
+      return Promise.resolve(missionActionFailure(resolved.error));
+    }
+    const selected = resolved.selected;
+    const left = selected[0];
     if (
       !left?.project ||
       !left.branch ||
@@ -2793,7 +2805,7 @@ function useLiveMissionActions(): MissionActions {
       }
       const result = await livePickRaceWithPorts(
         {
-          recordedWinner: (raceId) => readRaceWinners().get(raceId) ?? null,
+          recordedWinner: (raceId) => resolveRecordedWinner(readRaceWinners(), raceId),
           recordWinner: (raceId, winner) => {
             saveRaceWinner(raceId, winner);
             engine.refresh();

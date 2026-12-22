@@ -7,6 +7,7 @@ import {
   type MissionGroupBy,
   type MissionStatusFilter,
 } from "./model";
+import { canonicalRaceId } from "./mist";
 
 export type MissionRail = "artifacts" | "details";
 export type MissionDrawer = "timeline" | "terminal";
@@ -243,7 +244,7 @@ export const useMissionStore = create<MissionState>((set) => ({
       race: {
         ...state.race,
         blind,
-        blindByRace: { ...state.race.blindByRace, [raceId]: blind },
+        blindByRace: { ...state.race.blindByRace, [canonicalRaceId(raceId)]: blind },
       },
     })),
   openRace: (options = {}) =>

@@ -22,9 +22,16 @@ export function raceHasWinner(runs: readonly Pick<MissionThread, "won">[]): bool
   return runs.some((run) => run.won);
 }
 
-/** Deterministic FNV-1a 32-bit hash of raceId + threadKey so Run A is not always the first model. */
+/** Strips any cabin owner prefix so moving a race between cabins keeps its stable identity. */
+export function canonicalRaceId(raceId: string | null | undefined): string {
+  if (!raceId) return "";
+  const match = /^race-cabin_[a-z]+-(.+)$/.exec(raceId);
+  return match ? `race-${match[1]}` : raceId;
+}
+
+/** Deterministic FNV-1a 32-bit hash of canonical raceId + threadKey so Run A is not always the first model. */
 export function hashRaceRun(raceId: string, threadKey: string): number {
-  const input = `${raceId}\0${threadKey}`;
+  const input = `${canonicalRaceId(raceId)}\0${threadKey}`;
   let hash = 0x811c9dc5;
   for (let index = 0; index < input.length; index += 1) {
     hash ^= input.charCodeAt(index);
@@ -120,8 +127,10 @@ export function isMistActive(
   runs: readonly Pick<MissionThread, "won">[],
   blindByRace: Readonly<Record<string, boolean>>,
 ): boolean {
-  if (raceId !== null && raceId in blindByRace) {
-    return blindByRace[raceId] === true;
+  if (raceId !== null) {
+    const canonical = canonicalRaceId(raceId);
+    if (canonical in blindByRace) return blindByRace[canonical] === true;
+    if (raceId in blindByRace) return blindByRace[raceId] === true;
   }
   return !raceHasWinner(runs);
 }

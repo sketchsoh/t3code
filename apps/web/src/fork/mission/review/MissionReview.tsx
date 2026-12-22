@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { useState, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 
 import type { MissionThread } from "../model";
+import { canSettleReviewThread } from "../liveCore";
 import { withoutBrief } from "../../cabins/cabins";
 import { isMistActive, maskMistText, orderRaceRuns, raceRunName } from "../mist";
 import { missionSwap } from "../zoom";
@@ -21,6 +22,7 @@ import {
   useMissionHarnesses,
   useMissionHistory,
   useMissionMode,
+  useMissionSource,
   useMissionThread,
   useMissionThreads,
 } from "../source";
@@ -310,6 +312,7 @@ function ReviewPin({
 
 export function MissionReview() {
   const router = useRouter();
+  const source = useMissionSource();
   const families = useMissionFamilies();
   const threads = useMissionThreads();
   const harnesses = useMissionHarnesses();
@@ -526,6 +529,38 @@ export function MissionReview() {
       useMissionStore.getState().openReview(next, queueIndex % next.length);
     }, ".mission-review-piece");
   };
+  const raceRuns =
+    thread?.raceId !== null && thread?.raceId !== undefined
+      ? orderRaceRuns(
+          [...threads.values()].filter((candidate) => candidate.raceId === thread.raceId),
+          thread.raceId,
+        )
+      : [];
+  const mist =
+    thread?.raceId !== null &&
+    thread?.raceId !== undefined &&
+    isMistActive(thread.raceId, raceRuns, blindByRace);
+  const runIndex =
+    mist && thread !== null ? raceRuns.findIndex((candidate) => candidate.key === thread.key) : -1;
+  const displayThreadTitle =
+    thread === null
+      ? ""
+      : mist
+        ? maskMistText(thread.title, raceRuns, harnesses, "Run")
+        : thread.title;
+  const displayHarnessLabel =
+    mist && runIndex >= 0 ? raceRunName(runIndex) : mist ? "Hidden" : harnessLabel;
+  const settleCheck = canSettleReviewThread(thread, browse);
+  const settleCurrent = () => {
+    if (busy || thread === null) return;
+    const liveCheck = canSettleReviewThread(source.getThread(thread.key), browse);
+    if (!liveCheck.ok) {
+      setError(liveCheck.reason);
+      return;
+    }
+    setError("");
+    void finish(actions.settle([thread.key]));
+  };
   if (thread === null || artifact === undefined) {
     const loading =
       mode === "live" &&
@@ -546,18 +581,13 @@ export function MissionReview() {
             <>
               <p>
                 {loading
-                  ? `Reading ${thread.title}.`
+                  ? `Reading ${displayThreadTitle}.`
                   : artifacts.length > 0
-                    ? `That file is no longer in ${thread.title}.`
-                    : `${thread.title} finished without a file to preview.`}
+                    ? `That file is no longer in ${displayThreadTitle}.`
+                    : `${displayThreadTitle} finished without a file to preview.`}
               </p>
-              {!loading && !browse && thread.state === "done" ? (
-                <GhostButton
-                  icon="check"
-                  onClick={() => {
-                    if (!busy) void finish(actions.settle([thread.key]));
-                  }}
-                >
+              {!loading && settleCheck.ok ? (
+                <GhostButton icon="check" onClick={settleCurrent}>
                   Looks good
                 </GhostButton>
               ) : null}
@@ -680,20 +710,6 @@ export function MissionReview() {
     setFocusPinKey(draftKey + nextId);
     setPins((list) => [...list.filter((p) => p.text.trim()), { x, y, line, id: nextId, text: "" }]);
   };
-  const raceRuns =
-    thread.raceId !== null
-      ? orderRaceRuns(
-          [...threads.values()].filter((candidate) => candidate.raceId === thread.raceId),
-          thread.raceId,
-        )
-      : [];
-  const mist = thread.raceId !== null && isMistActive(thread.raceId, raceRuns, blindByRace);
-  const runIndex = mist ? raceRuns.findIndex((candidate) => candidate.key === thread.key) : -1;
-  const displayThreadTitle = mist
-    ? maskMistText(thread.title, raceRuns, harnesses, "Run")
-    : thread.title;
-  const displayHarnessLabel =
-    mist && runIndex >= 0 ? raceRunName(runIndex) : mist ? "Hidden" : harnessLabel;
   const firstUserPrompt =
     thread.prompt ??
     (history !== null
@@ -853,14 +869,16 @@ export function MissionReview() {
             <MissionButton
               variant="primary"
               icon="check"
-              disabled={busy}
-              onClick={() => {
-                if (!busy) void finish(actions.settle([thread.key]));
-              }}
+              disabled={busy || !settleCheck.ok}
+              title={settleCheck.ok ? undefined : settleCheck.reason}
+              onClick={settleCurrent}
             >
               Looks good
             </MissionButton>
           </div>
+          {!settleCheck.ok ? (
+            <small className="mission-review-settle-note">{settleCheck.reason}</small>
+          ) : null}
         </div>
       ) : null}
       <div className="mission-review-stage">
