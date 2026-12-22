@@ -1,6 +1,7 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { DraftId } from "../../composerDraftStore";
 import { cabinBrief, cabinGroup, DERN_CODE_REPO_KEY, godChatGroup, withBrief } from "./cabins";
 import {
   applyCabinBriefForSend,
@@ -8,6 +9,7 @@ import {
   buildGodSuggestions,
   createGodChatGuard,
   extractBriefPrefix,
+  findGodChatDraft,
   findGodChatThread,
   formatCabinNeedsYou,
   isPreferredHomeServerLabel,
@@ -259,5 +261,41 @@ describe("cabin brief-once and handoff logic", () => {
     });
     expect(suggestions.join(" ")).toContain("“Night scene”");
     expect(suggestions.join(" ")).not.toContain("claude-opus");
+  });
+});
+
+describe("findGodChatDraft", () => {
+  const home = {
+    environmentId: EnvironmentId.make("server"),
+    projectId: ProjectId.make("dern-code"),
+  };
+  const draft = (id: string, god: "aphrodite" | "anubis") => ({
+    ...home,
+    draftId: DraftId.make(id),
+    group: godChatGroup(god),
+  });
+
+  it("stays on the god's open draft, even with the server offline", () => {
+    const open = draft("open", "aphrodite");
+    const stored = draft("stored", "aphrodite");
+    expect(findGodChatDraft("aphrodite", { open, stored }, home)).toBe("open");
+    expect(findGodChatDraft("aphrodite", { open, stored: null }, null)).toBe("open");
+  });
+
+  it("returns to the god's stored draft from any other page", () => {
+    const stored = draft("stored", "aphrodite");
+    expect(findGodChatDraft("aphrodite", { open: null, stored }, home)).toBe("stored");
+    expect(findGodChatDraft("aphrodite", { open: draft("other", "anubis"), stored }, home)).toBe(
+      "stored",
+    );
+  });
+
+  it("ignores drafts of other gods, cabins and projects", () => {
+    const cabin = { ...draft("cabin", "aphrodite"), group: cabinGroup("aphrodite") };
+    const elsewhere = { ...draft("elsewhere", "aphrodite"), projectId: ProjectId.make("other") };
+    for (const other of [draft("other", "anubis"), cabin, elsewhere]) {
+      expect(findGodChatDraft("aphrodite", { open: other, stored: other }, home)).toBeNull();
+    }
+    expect(findGodChatDraft("aphrodite", { open: null, stored: null }, home)).toBeNull();
   });
 });
