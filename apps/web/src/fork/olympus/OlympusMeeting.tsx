@@ -17,7 +17,7 @@ import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { toastManager } from "../../components/ui/toast";
-import { cabinGroup, GOD_IDS, GODS, withoutBrief, type GodId } from "../cabins/cabins";
+import { cabinGroup, GOD_IDS, GODS, withoutBrief, type GodId, modelName } from "../cabins/cabins";
 import { GodFace } from "../cabins/GodFace";
 import {
   GhostButton,
@@ -33,7 +33,6 @@ import {
   formatOlympusDuration,
   formatOlympusTokens,
   maskOlympusText,
-  modelName,
   OLYMPUS_MIN_SEATS,
   OLYMPUS_RETRY_RESULT_PROMPT,
   olympusDraftText,
@@ -704,8 +703,10 @@ export function OlympusMeeting({
                     <b>{seatDisplayName(seat.god, index, hidden)}</b>
                     {hidden ? null : <i>{modelLabel(seat.god)}</i>}
                   </span>
-                  <span>{maskOlympusText(seat.start, seats, hidden)}</span>
-                  <span className={seat.end ? undefined : "mission-muted"}>
+                  <span className="olympus-stance">
+                    {maskOlympusText(seat.start, seats, hidden)}
+                  </span>
+                  <span className={seat.end ? "olympus-stance" : "mission-muted"}>
                     {seat.end
                       ? maskOlympusText(seat.end, seats, hidden)
                       : seat.absent

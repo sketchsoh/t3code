@@ -1,6 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork Olympus copy avoids upstream locale catalogs */
 import type { ModelSelection, ThreadGroup } from "@t3tools/contracts";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 
 import { randomUUID } from "../../lib/utils";
@@ -18,19 +17,6 @@ export const OLYMPUS_GROUP_NAME = "Olympus";
 export const OLYMPUS_DEFAULT_SEATS: readonly GodId[] = ["aphrodite", "anubis", "hermes"];
 export const OLYMPUS_MIN_SEATS = 2;
 export const OLYMPUS_MAX_SEATS = 5;
-
-const FRIENDLY_MODEL_NAMES: Readonly<Record<string, string>> = {
-  "claude-opus-5-6": "Opus 5.6",
-  "gpt-6.3-astra": "GPT-6.3 Astra",
-  "gemini-4-neon": "Gemini 4 Neon",
-  "gemini-helium": "Gemini Helium",
-  "opencode-go/deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
-  "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
-};
-
-export function modelName(selection: ModelSelection): string {
-  return FRIENDLY_MODEL_NAMES[selection.model] ?? formatModelSlugName(selection.model);
-}
 
 export function isOlympusGroup(groupId: string | null | undefined): boolean {
   return typeof groupId === "string" && groupId.startsWith(OLYMPUS_GROUP_PREFIX);
@@ -153,10 +139,11 @@ export function olympusPrompt({
     'For every `delegate_task`: set role to "research", isolation to "shared", and instruct the god to stay read only (no edits, no commits, no subagents) and read its cabin rules file first.',
     "Round 1: each god gives its opening position (start), reason (why), biggest risk (risk), and files it read with short notes (files).",
     "Round 2: continue the same child threads with `t3_thread_send`. Show each god the others' Round 1 positions and ask it to challenge them.",
-    "Round 3: continue the same child threads with `t3_thread_send`. Ask each god whether it held or changed position (end, moved), and record the question it was asked and its reply (asked, reply).",
+    "Round 3: continue the same child threads with `t3_thread_send`. Ask each god whether it held or changed position (end, moved), and why. In asked, put the sharpest question another god raised against it in Round 2, worded as a question, never your own instructions. In reply, put its answer to that question.",
     "If a god's model cannot start, skip it, mark it absent: true with a brief explanation in why, and continue with the remaining gods.",
     "After each round, and at the end with done: true and an answer object ({ title, detail }), output one fenced code block tagged `olympus` containing valid JSON matching:",
     '{"version":1,"round":1,"done":false,"question":"...","seats":[{"god":"aphrodite","threadId":"...","start":"...","why":"...","risk":"...","files":[{"path":"...","note":"..."}],"asked":"...","reply":"...","end":"...","moved":false,"absent":false}],"debate":[{"round":2,"from":"anubis","to":"aphrodite","text":"..."}],"agree":[{"point":"...","gods":["aphrodite","anubis"]}],"answer":{"title":"...","detail":"..."}}',
+    "Dern reads this as cards, so write for a quick glance: start, end and answer.title are at most 8 words, like a headline. why, risk, asked and reply are one or two short sentences. answer.detail is at most two sentences and names anyone who still disagrees. File notes are at most 6 words. Leave the cabin rules files out of files.",
     "Always include every seated god in `seats` using its lowercase id. Do not invent threadIds, tokens, or durations.",
     OLYMPUS_BRIEF_CLOSING,
   ].join("\n");

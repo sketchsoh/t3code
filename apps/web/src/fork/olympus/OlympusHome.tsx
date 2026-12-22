@@ -19,7 +19,7 @@ import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useUiStateStore } from "../../uiStateStore";
-import { GOD_IDS, GODS, type GodId } from "../cabins/cabins";
+import { GOD_IDS, GODS, type GodId, modelName } from "../cabins/cabins";
 import { GodFace } from "../cabins/GodFace";
 import { agoLabel } from "../mission/model";
 import { machineLabelWithPlace } from "../mission/places";
@@ -34,7 +34,6 @@ import {
 import { launchOlympusMeeting, type StartOlympusTurnFn } from "./launch";
 import {
   isOlympusGroup,
-  modelName,
   OLYMPUS_DEFAULT_SEATS,
   OLYMPUS_MAX_SEATS,
   OLYMPUS_MIN_SEATS,
@@ -320,8 +319,8 @@ export function OlympusHome() {
       setError,
       onStarted: (environmentId, threadId) => {
         void navigate({
-          to: "/mission/olympus/$environmentId/$threadId",
-          params: { environmentId, threadId },
+          to: "/mission/olympus/$machine/$meeting",
+          params: { machine: environmentId, meeting: threadId },
         });
       },
     });
@@ -447,10 +446,10 @@ export function OlympusHome() {
                     className="olympus-past-row"
                     onClick={() =>
                       void navigate({
-                        to: "/mission/olympus/$environmentId/$threadId",
+                        to: "/mission/olympus/$machine/$meeting",
                         params: {
-                          environmentId: meeting.environmentId,
-                          threadId: meeting.id,
+                          machine: meeting.environmentId,
+                          meeting: meeting.id,
                         },
                       })
                     }
