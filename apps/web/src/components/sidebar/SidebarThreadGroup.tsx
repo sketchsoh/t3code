@@ -22,7 +22,9 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useState } from "react";
+import { GOD_ART } from "../../fork/cabins/GodFace";
+import type { GodId } from "../../fork/cabins/cabins";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
@@ -290,6 +292,10 @@ export function SidebarThreadGroup(props: {
   tint: ProjectIconColor | undefined;
   onRaceModels: (projectRef: ScopedProjectRef) => void;
   onKeepMember?: ((member: Thread) => void) | undefined;
+  /** Groups inside a cabin keep their heading and connect to the cabin's rail. */
+  cabin?: GodId | undefined;
+  /** Ends the cabin's vertical rail when this group is the last item in the cabin. */
+  cabinLast?: boolean | undefined;
   inProject: boolean;
   lastProjectGroup: boolean;
 }) {
@@ -407,6 +413,9 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       data-fork-sidebar-thread-group=""
       data-group-header={collapsed ? "collapsed" : "expanded"}
+      data-cabin-member={props.cabin}
+      data-cabin-last={props.cabin && props.cabinLast ? "true" : undefined}
+      data-cabin-group-id={group.id}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "relative shrink-0 list-none pt-1",
@@ -421,6 +430,7 @@ export function SidebarThreadGroup(props: {
         transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
         transition,
         visibility: !dragging && transform?.scaleY === 0 ? "hidden" : undefined,
+        ...(props.cabin ? ({ "--cabin-color": GOD_ART[props.cabin].light } as CSSProperties) : {}),
       }}
     >
       <div
@@ -669,8 +679,7 @@ export function SidebarThreadGroup(props: {
               <MenuSub>
                 <MenuSubTrigger
                   disabled={
-                    !props.canSettle ||
-                    !members.every((t) => canSnooze(t, { now: snoozeGateNow }))
+                    !props.canSettle || !members.every((t) => canSnooze(t, { now: snoozeGateNow }))
                   }
                 >
                   <ClockIcon />
