@@ -22,7 +22,7 @@ function panelWidthTransitions(element: HTMLElement) {
   const panels = element
     .closest("[data-panel-animations]")
     ?.querySelectorAll(
-      '[data-slot="sidebar-gap"], [data-slot="sidebar-inset"], [data-preview-panel-mode="inline"], [data-terminal-drawer-transition]',
+      '[data-slot="sidebar-gap"], [data-slot="sidebar-inset"], [data-preview-panel-mode="inline"], [data-preview-panel-spacer], [data-terminal-drawer-transition]',
     );
   return Array.from(panels ?? []).flatMap((panel) =>
     panel
@@ -181,7 +181,9 @@ export function ChatCanvas({
               (animation.transitionProperty === "width" &&
                 animation.effect instanceof KeyframeEffect &&
                 animation.effect.target instanceof Element &&
-                animation.effect.target.matches('[data-preview-panel-mode="inline"]')),
+                animation.effect.target.matches(
+                  '[data-preview-panel-mode="inline"], [data-preview-panel-spacer]',
+                )),
           ))
       ) {
         return;

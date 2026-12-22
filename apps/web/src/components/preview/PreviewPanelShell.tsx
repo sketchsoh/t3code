@@ -249,7 +249,7 @@ function PreviewPanelShellFrame(
     <div
       ref={spacerRef}
       aria-hidden
-      data-preview-panel-mode="inline"
+      data-preview-panel-spacer=""
       className={cn(
         "pointer-events-none shrink-0",
         "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
@@ -311,7 +311,7 @@ function PreviewPanelShellFrame(
               } as CSSProperties)
             : undefined
         }
-        data-preview-panel-mode={decoupledSlide ? undefined : props.mode}
+        data-preview-panel-mode={props.mode}
         data-preview-panel-maximized={maximized ? "true" : "false"}
       >
         {isInline && !maximized ? <RightPanelResizeHandle handlers={syncedHandlers} /> : null}
