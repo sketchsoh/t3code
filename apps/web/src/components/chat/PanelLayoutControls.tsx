@@ -9,6 +9,7 @@ import { useGT } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "~/lib/utils";
+import { observeResize } from "~/lib/observeResize";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
@@ -284,6 +285,23 @@ export function WorkspaceTitlebarControls(props: {
     );
     return () => animation.cancel();
   }, [dockedDetailsRail, rightPanelOpen, maximized]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the live controls width so drag-region cutouts in the header and right panel tabbar cover every button
+  useLayoutEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const root = controls.ownerDocument.documentElement;
+    const publish = () => {
+      const width = Math.ceil(controls.getBoundingClientRect().width);
+      if (width > 0) root.style.setProperty("--workspace-titlebar-controls-width", `${width}px`);
+    };
+    publish();
+    const stopObserving = observeResize(controls, publish);
+    return () => {
+      stopObserving();
+      root.style.removeProperty("--workspace-titlebar-controls-width");
+    };
+  }, []);
 
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   return (
