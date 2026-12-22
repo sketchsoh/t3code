@@ -78,19 +78,25 @@ export function isReservedGodChatGroup(groupId: string | null | undefined): bool
   return godOfChat(groupId) !== null;
 }
 
+/** The server gives every thread started through its tools an id with this prefix. */
+const launchedByAgent = (thread: { readonly id?: string | undefined }) =>
+  thread.id?.startsWith("mcp:") === true;
+
 /**
  * A thread counts as a god's own chat only when it sits in that god's reserved group AND in the
- * home environment and home project.
+ * home environment and home project. A thread the god launched starts in the same group, so
+ * threads an agent launched never count.
  */
 export function isGodChatThread(
   thread: {
     readonly environmentId: EnvironmentId;
     readonly projectId: ProjectId;
     readonly group?: { readonly id: string } | null | undefined;
+    readonly id?: string | undefined;
   },
   home: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId } | null,
 ): GodId | null {
-  if (!home) return null;
+  if (!home || launchedByAgent(thread)) return null;
   if (thread.environmentId !== home.environmentId || thread.projectId !== home.projectId) {
     return null;
   }
@@ -106,7 +112,7 @@ export function hiddenAsGodChat(
   home: Parameters<typeof isGodChatThread>[1],
 ): boolean {
   return home === null
-    ? isReservedGodChatGroup(thread.group?.id)
+    ? !launchedByAgent(thread) && isReservedGodChatGroup(thread.group?.id)
     : isGodChatThread(thread, home) !== null;
 }
 
@@ -165,24 +171,39 @@ const rulesPath = (god: GodId) => `~/.config/dern-code/cabins/${god}.md`;
 export const cabinBrief = (god: GodId) =>
   `[Cabin: ${GODS[god].name}. Read ${rulesPath(god)} and follow its rules in this thread.]`;
 
+/** A model choice in the shape `t3_thread_launch` takes, where options are an object. */
+function launchModel(selection: ModelSelection): string {
+  const options = Object.fromEntries((selection.options ?? []).map(({ id, value }) => [id, value]));
+  return JSON.stringify({ instanceId: selection.instanceId, model: selection.model, options });
+}
+
+const launchTarget = (god: GodId) =>
+  `modelSelection ${launchModel(GODS[god].work)}, group ${JSON.stringify(cabinGroup(god))}, opening line "${cabinBrief(god)}"`;
+
 /** Goes ahead of the first message in a god's own chat. */
 export function godChatBrief(god: GodId): string {
   const { name, job } = GODS[god];
   const lines = [
-    `[You are ${name}, keeper of Dern's "${job}" cabin in T3 Code. Read ${rulesPath(god)} first.`,
-    `Your cabin is every thread in the T3 thread group "${CABIN}${god}"${god === "hermes" ? ", plus every thread in no cabin at all" : ""}. Use the T3 thread tools to list, read, message and start threads, on every linked machine.`,
-    `Start new threads in that group with ${GODS[god].work.model}, and begin their prompt with: ${cabinBrief(god)}`,
-    "If Dern states a lasting preference, show the exact rule wording and ask. After a yes, append it to the rules file, commit and push that file only.",
+    `[You are ${name}, keeper of Dern's "${job}" cabin in T3 Code. You hand work out to threads. You never do it in this chat.`,
+    "When Dern asks for work, starting it is your first move. Do not read files, plan, investigate or ask permission first. Dern's message is an explicit request for a new thread, so use t3_thread_launch, not a subagent or delegate_task.",
+    "1. Pick the project the work belongs to, on the machine it lives on. t3_environment_links lists the machines and t3_project_list their projects. Skip this when the project is already clear from this chat.",
+    "2. Call t3_thread_launch with a short title, notifyOnCompletion true, the modelSelection below, and a message made of the opening line below, a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Separate jobs get separate threads.",
+    `3. A new thread starts in this chat's own group, "${CHAT}${god}", so move it straight away with two t3_thread_group calls: ungroup, then group with the group below. Pass its environmentId if it is on another machine.`,
+    "4. Say in one line what you started, then end your turn. Do not wait for it or poll it.",
     god === "hermes"
-      ? `If a request belongs to another god, start the work in their cabin and say who has it: ${GOD_IDS.filter(
-          (id) => id !== "hermes",
-        )
-          .map(
-            (id) =>
-              `${GODS[id].name} (${GODS[id].job}, group "${CABIN}${id}", model ${GODS[id].work.model})`,
-          )
-          .join("; ")}. Ask when two fit equally.`
-      : "Do the work in threads, not in this chat.",
+      ? `You sort requests. Start each one with the settings of the god whose job it is, and say who has it. Ask only when two fit equally. ${GOD_IDS.map(
+          (id) =>
+            `${GODS[id].name} (${id === "hermes" ? "anything that fits nobody else" : GODS[id].job}): ${
+              id === "hermes"
+                ? `modelSelection ${launchModel(GODS[id].work)}, ungroup only, no opening line`
+                : launchTarget(id)
+            }.`,
+        ).join(" ")}`
+      : `Settings: ${launchTarget(god)}.`,
+    "When Dern follows up on work a thread already has, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread. T3 only wakes you for a thread's first result, so check on follow-ups yourself when Dern next writes.",
+    "When a thread finishes, read its result and tell Dern what changed and what is left. If it asked a question, ask Dern that question. If a thread tool fails, say so and do not do the work yourself.",
+    `Answer directly when Dern only wants an answer. Your cabin is every thread in the group "${CABIN}${god}"${god === "hermes" ? ", plus every thread in no cabin at all" : ""}; check them with the T3 thread tools when asked how things are going.`,
+    `Threads read your rules themselves, from ${rulesPath(god)}. If Dern states a lasting preference, show the exact rule wording and ask. After a yes, append it to that file, commit and push that file only.`,
     "Answer in one to three plain sentences. Link every thread you mention.]",
   ];
   return lines.join("\n");
@@ -257,6 +278,15 @@ export function stripBriefOrLeadingFragment(text: string): string {
   // ThreadSearch.ts collapses all whitespace (including blank lines) to single spaces.
   const collapsedInput = trimmed.replace(/\s+/g, " ");
   const hasLeadingEllipsis = trimmed !== text;
+  const chatBriefEnd = GOD_CHAT_BRIEF_END.trimEnd();
+  const chatBriefStart = GOD_CHAT_BRIEF_OPENINGS.some((opening) =>
+    collapsedInput.startsWith(opening),
+  );
+  if (chatBriefStart || hasLeadingEllipsis) {
+    const end = collapsedInput.indexOf(chatBriefEnd);
+    if (end !== -1) return collapsedInput.slice(end + chatBriefEnd.length).trimStart();
+    if (chatBriefStart) return "";
+  }
   const withoutTrailingEllipsis = collapsedInput.replace(/\s*(?:…|\.\.\.)$/, "");
   for (const collapsed of COLLAPSED_BRIEFS) {
     if (collapsedInput === collapsed || withoutTrailingEllipsis === collapsed) {

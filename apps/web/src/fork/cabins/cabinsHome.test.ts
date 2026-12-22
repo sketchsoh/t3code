@@ -2,7 +2,16 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { DraftId } from "../../composerDraftStore";
-import { cabinBrief, cabinGroup, DERN_CODE_REPO_KEY, godChatGroup, withBrief } from "./cabins";
+import {
+  cabinBrief,
+  cabinGroup,
+  DERN_CODE_REPO_KEY,
+  GOD_IDS,
+  godChatBrief,
+  godChatGroup,
+  withBrief,
+  withoutBrief,
+} from "./cabins";
 import {
   applyCabinBriefForSend,
   briefForCabinMessage,
@@ -179,7 +188,7 @@ describe("cabin brief-once and handoff logic", () => {
     );
   });
 
-  it("prefixes once and skips hermes, god chats, slash commands, and empty/attachment-only", () => {
+  it("prefixes once and skips unclaimed threads, slash commands, and empty/attachment-only", () => {
     const groupId = cabinGroup("anubis").id;
     const first = applyCabinBriefForSend({
       threadGroupId: cabinGroup("aphrodite").id,
@@ -200,14 +209,6 @@ describe("cabin brief-once and handoff logic", () => {
     expect(
       resolveCabinBriefForSend({
         threadGroupId: cabinGroup("hermes").id,
-        messageText: "Hello",
-        hasAttachments: false,
-        existingUserMessageTexts: [],
-      }),
-    ).toBeNull();
-    expect(
-      resolveCabinBriefForSend({
-        threadGroupId: godChatGroup("anubis").id,
         messageText: "Hello",
         hasAttachments: false,
         existingUserMessageTexts: [],
@@ -237,6 +238,30 @@ describe("cabin brief-once and handoff logic", () => {
         existingUserMessageTexts: ["/compact", "   "],
       }),
     ).toBe(cabinBrief("anubis"));
+  });
+
+  it("tells every god who it is and how to start work, once per chat", () => {
+    for (const god of GOD_IDS) {
+      const threadGroupId = godChatGroup(god).id;
+      const send = (messageText: string, existingUserMessageTexts: readonly string[] | null) =>
+        applyCabinBriefForSend({
+          threadGroupId,
+          messageText,
+          hasAttachments: false,
+          existingUserMessageTexts,
+        });
+      const first = send("The picker is slow", []);
+      expect(first).toBe(withBrief(godChatBrief(god), "The picker is slow"));
+      expect(withoutBrief(first)).toBe("The picker is slow");
+      expect(send("A bit faster", [first])).toBe("A bit faster");
+      // A chat that began without instructions still gets them with its next message.
+      expect(send("Now do it", ["Hello"])).toBe(withBrief(godChatBrief(god), "Now do it"));
+      expect(send("/compact", [])).toBe("/compact");
+      // Older instructions are replaced, and a launched thread not yet moved keeps its cabin brief.
+      const older = first.replace("starting it is your first move", "start it");
+      expect(send("Now do it", [older])).toBe(withBrief(godChatBrief(god), "Now do it"));
+      expect(send("Slower", [withBrief(cabinBrief("anubis"), "Check it")])).toBe("Slower");
+    }
   });
 
   it("uses neutral labels for race runs and quotes titles in suggestions", () => {
