@@ -66,6 +66,8 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
+import { briefForCabinMessage } from "../cabins/cabinsHome";
+import { readHomeTarget } from "../cabins/navigation";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { environmentCatalog } from "../../connection/catalog";
 import { environmentPresentations } from "../../state/presentation";
@@ -943,6 +945,7 @@ function createLiveEngine(): LiveEngine {
       localVisitedByKey: readLocalVisited(),
       now: clockNow,
       raceWinners: readRaceWinners(),
+      home: readHomeTarget(),
     };
     const previous = snapshot;
     snapshot = buildLiveSnapshot(input, previous);
@@ -2100,6 +2103,21 @@ function useLiveMissionActions(): MissionActions {
   const projectionOf = (ref: ScopedThreadRef): OrchestrationV2ThreadProjection | null =>
     Option.getOrNull(appAtomRegistry.get(environmentThreadDetails.stateAtom(ref)).data);
 
+  /** Loads the thread first when its cabin's brief might be due, so it isn't sent twice. */
+  const withCabinBrief = async (
+    ref: ScopedThreadRef,
+    shell: { readonly group?: { readonly id: string } | null | undefined },
+    text: string,
+  ): Promise<string> => {
+    if (briefForCabinMessage(shell, null, text) === text) return text;
+    const texts = () =>
+      projectionOf(ref)?.messages.flatMap((message) =>
+        message.role === "user" ? [message.text] : [],
+      ) ?? null;
+    const history = await withDetail(ref, async () => texts()).catch(texts);
+    return briefForCabinMessage(shell, history, text);
+  };
+
   const startTurnMessage = async (
     key: string,
     text: string,
@@ -2118,6 +2136,7 @@ function useLiveMissionActions(): MissionActions {
     }
     const modelSelection = resolveLiveModelSelection(shell.modelSelection, options.modelSelection);
     const messageId = newMessageId();
+    const wireText = options.sourceProposedPlan ? text : await withCabinBrief(ref, shell, text);
     const result = await startTurn({
       environmentId: ref.environmentId,
       input: {
@@ -2125,7 +2144,7 @@ function useLiveMissionActions(): MissionActions {
         message: {
           messageId,
           role: "user",
-          text,
+          text: wireText,
           attachments: [],
         },
         ...(modelSelection ? { modelSelection } : {}),

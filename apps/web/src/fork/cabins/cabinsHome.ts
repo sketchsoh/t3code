@@ -23,6 +23,7 @@ import {
   GODS,
   godOfChat,
   godOfThread,
+  hiddenAsGodChat,
   isGodChatThread,
   withBrief,
   withoutBrief,
@@ -148,7 +149,7 @@ export function getCabinThreads(
       (thread) =>
         thread.archivedAt === null &&
         thread.settledOverride !== "settled" &&
-        isGodChatThread(thread, home) === null &&
+        !hiddenAsGodChat(thread, home) &&
         godOfThread(thread.group?.id) === god,
     )
     .toSorted(compareNewestFirst)
