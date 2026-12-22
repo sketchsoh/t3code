@@ -206,7 +206,7 @@ it("hides and restores an environment's threads and drafts from the project pick
   await page.getByRole("button", { name: "All environments" }).click();
   await page.getByRole("checkbox", { name: "Studio" }).click();
   await userEvent.keyboard("{Escape}{Escape}");
-  await screen.getByRole("tab", { name: /^recent$/i }).click();
+  await screen.getByRole("tab", { name: /^cabins$/i }).click();
   await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   await expect.element(remoteThread).not.toBeInTheDocument();
   await expect.element(draft).not.toBeInTheDocument();
@@ -564,10 +564,10 @@ describe("sidebar render isolation", () => {
         .toHaveAttribute("aria-selected", "true");
       expect(shelfY()).toBeCloseTo(originalY, 0);
     };
-    await sideButton(4, "pinned");
-    await sideButton(3, "recent");
+    await sideButton(4, "projects");
+    await sideButton(3, "cabins");
     await sideButton(3, "projects");
-    await sideButton(4, "recent");
+    await sideButton(4, "cabins");
     await userEvent.click(screen.getByRole("tab", { name: /^projects$/i }));
     expect(shelfY()).toBeCloseTo(originalY, 0);
     expect(
@@ -1477,8 +1477,10 @@ describe("sidebar thread card layout", () => {
         </div>
       </SidebarProvider>,
     );
-    const working = screen.getByRole("button", { name: "Working 1" });
-    if (working.element().getAttribute("aria-expanded") !== "true") await userEvent.click(working);
+    const working = screen.container.querySelector<HTMLElement>(
+      '[data-testid="sidebar-working-shelf-toggle"]',
+    );
+    if (working && working.getAttribute("aria-expanded") !== "true") await userEvent.click(working);
     for (const state of states) {
       await expect.element(screen.getByText(thread(state).title).first()).toBeVisible();
     }
@@ -1644,8 +1646,10 @@ describe("sidebar thread card layout", () => {
       </SidebarProvider>,
     );
 
-    const workingToggle = screen.getByRole("button", { name: /^Working\s*2$/ });
-    if (workingToggle.element().getAttribute("aria-expanded") !== "true") {
+    const workingToggle = screen.container.querySelector<HTMLElement>(
+      '[data-testid="sidebar-working-shelf-toggle"]',
+    );
+    if (workingToggle && workingToggle.getAttribute("aria-expanded") !== "true") {
       await userEvent.click(workingToggle);
     }
 
@@ -1889,27 +1893,27 @@ function ComposerDropProbe(props: {
 describe("sidebar composer context drop", () => {
   it.each([
     {
-      label: "recent group row",
-      view: "recent",
-      tab: /^recent$/i,
+      label: "cabins group row",
+      view: "cabins",
+      tab: /^cabins$/i,
       title: "Active thread 1",
       targetThreadId: "thread-active-1",
       targetSelector: (key: string) => `[data-sidebar-row="${key}"]`,
       expected: ["thread-active-1"],
     },
     {
-      label: "pinned group row",
-      view: "pinned",
-      tab: /^pinned$/i,
+      label: "cabins pinned group row",
+      view: "cabins",
+      tab: /^cabins$/i,
       title: "Pinned thread 1",
       targetThreadId: "thread-pinned-1",
       targetSelector: (key: string) => `[data-sidebar-row="${key}"]`,
       expected: ["thread-pinned-1"],
     },
     {
-      label: "pinned group heading",
-      view: "pinned",
-      tab: /^pinned$/i,
+      label: "cabins pinned group heading",
+      view: "cabins",
+      tab: /^cabins$/i,
       title: "Pinned Team",
       targetThreadId: "thread-pinned-1",
       targetSelector: () => 'button[data-sidebar-row="group:pinned:pinned-team"]',
@@ -1990,6 +1994,7 @@ describe("sidebar composer context drop", () => {
       routeDraftId: null,
       routeThreadRef: null,
     });
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([proj.environmentId]));
     vi.mocked(useServerConfigs).mockReturnValue(
       new Map([
         [proj.environmentId, { environment: { environmentId: proj.environmentId } } as never],
@@ -2003,6 +2008,7 @@ describe("sidebar composer context drop", () => {
       vi.mocked(useQuietThreadShells).mockReset();
       vi.mocked(useThreadRouteTarget).mockReset();
       vi.mocked(useHandleNewThread).mockReset();
+      vi.mocked(useServerConfigEnvironmentIds).mockReset();
       vi.mocked(useServerConfigs).mockReset();
       vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(useConnectedEnvironmentIds).mockReset();
@@ -2021,7 +2027,7 @@ describe("sidebar composer context drop", () => {
       </SidebarProvider>,
     );
 
-    if (scenario.view !== "recent") {
+    if (scenario.view !== "cabins") {
       await userEvent.click(screen.getByRole("tab", { name: scenario.tab }));
     }
 
