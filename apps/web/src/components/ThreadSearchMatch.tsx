@@ -8,6 +8,7 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
+import { withoutBrief } from "../fork/cabins/cabins";
 
 /** `text` with each range in semibold foreground. */
 function HighlightedSearchText(props: {
@@ -56,15 +57,16 @@ export function ThreadSearchMatchExcerpt(props: {
   };
 }) {
   const isUser = props.match.source === "user";
+  const snippet = isUser ? withoutBrief(props.match.snippet) : props.match.snippet;
   return (
     <span className="flex min-w-0 gap-1 text-xs text-muted-foreground/85">
       <span className={cn("shrink-0", isUser ? "text-info-foreground" : "text-success-foreground")}>
         {isUser ? <T>You:</T> : <T>Agent:</T>}
       </span>
       <HighlightedSearchText
-        text={props.match.snippet}
-        ranges={findSearchTokenRanges(props.match.snippet, props.match.query)}
-        direction={markdownProseDirection(props.match.snippet)}
+        text={snippet}
+        ranges={findSearchTokenRanges(snippet, props.match.query)}
+        direction={markdownProseDirection(snippet)}
       />
     </span>
   );
