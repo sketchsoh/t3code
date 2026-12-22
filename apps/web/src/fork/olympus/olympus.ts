@@ -312,16 +312,32 @@ export function createOlympusParserCache(): OlympusParserCache {
 
 const OLYMPUS_SINGLE_FENCE_RE = /```olympus[ \t]*\r?\n([\s\S]*?)```/g;
 
+function endsInvalid(
+  blocks: readonly ParsedBlockCacheEntry[],
+  text: string,
+  closedEnd: number,
+): boolean {
+  return blocks.at(-1)?.valid === null || text.includes("```olympus", closedEnd);
+}
+
 function parseMessageClosedBlocks(
   messageId: string,
   text: string,
   expected: ExpectedOlympusSeats,
   expectedKey: string,
   cache?: OlympusParserCache,
-): { readonly valid: OlympusResult | null; readonly sawBlock: boolean } {
+): {
+  readonly valid: OlympusResult | null;
+  readonly sawBlock: boolean;
+  readonly lastInvalid: boolean;
+} {
   const existing = cache?.byMessageId.get(messageId);
   if (existing !== undefined && existing.expectedKey === expectedKey && existing.rawText === text) {
-    return { valid: existing.latestValid, sawBlock: existing.sawBlock };
+    return {
+      valid: existing.latestValid,
+      sawBlock: existing.sawBlock,
+      lastInvalid: endsInvalid(existing.blocks, text, existing.closedEnd),
+    };
   }
 
   const canIncremental =
@@ -359,7 +375,7 @@ function parseMessageClosedBlocks(
     blocks: cachedBlocks,
   });
 
-  return { valid: latestValid, sawBlock };
+  return { valid: latestValid, sawBlock, lastInvalid: endsInvalid(cachedBlocks, text, scanFrom) };
 }
 
 export function extractLatestOlympusResult(
@@ -385,17 +401,10 @@ export function extractLatestOlympusResult(
     if (parsed.valid !== null) {
       latestValid = parsed.valid;
       resultRunId = message.runId ?? null;
-      latestBlockInvalid = false;
-      if (
-        latestFinishedRunId !== undefined &&
-        latestFinishedRunId !== null &&
-        message.runId === latestFinishedRunId &&
-        parsed.valid.done
-      ) {
-        latestFinishedRunHasValidBlock = true;
-      }
-    } else {
-      latestBlockInvalid = true;
+    }
+    latestBlockInvalid = parsed.valid === null || parsed.lastInvalid;
+    if (latestFinishedRunId != null && message.runId === latestFinishedRunId) {
+      latestFinishedRunHasValidBlock = !latestBlockInvalid && parsed.valid?.done === true;
     }
   }
 

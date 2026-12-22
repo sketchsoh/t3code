@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- fork Olympus UI avoids upstream locale catalogs; mission and olympus classes live in local stylesheets */
 import { useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   squashAtomCommandFailure,
@@ -21,10 +21,12 @@ import {
   readEnvironmentThreadGroupsEnabled,
   useProjects,
   useQuietThreadShell,
+  useThreadHistory,
 } from "../../state/entities";
 import { readEnvironment } from "../../state/environments";
 import { environmentSummaries } from "../../state/presentation";
 import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { toastManager } from "../../components/ui/toast";
@@ -221,6 +223,9 @@ export function OlympusMeeting({
     reportFailure: false,
   });
 
+  const history = useThreadHistory(scopeThreadRef(environmentId, threadId));
+  const loadEarlierHistory = useAtomCommand(threadEnvironment.loadEarlierHistory);
+
   const [view, setView] = useState("positions");
   const [hidden, setHidden] = useState(false);
   const [followUp, setFollowUp] = useState("");
@@ -283,6 +288,7 @@ export function OlympusMeeting({
     !extracted.latestFinishedRunHasValidBlock;
   const needsRetryResult =
     !running &&
+    !stopped &&
     !missingPromptSeats &&
     (thread !== null || extracted.hasAnyBlock) &&
     (result === null || isStaleResult);
@@ -404,8 +410,8 @@ export function OlympusMeeting({
 
   const handleFollowUp = () => {
     const trimmed = followUp.trim();
-    if (!trimmed || !online || sending || !thread || running) return;
-    const targetSeats = seats.length > 0 ? seats.map((seat) => seat.god) : (requestedSeats ?? []);
+    if (!trimmed || !online || sending || !thread || running || requestedSeats === null) return;
+    const targetSeats = seats.length > 0 ? seats.map((seat) => seat.god) : requestedSeats;
     sendChairMessage(olympusFollowUpPrompt(trimmed, targetSeats), () => {
       setFollowUp("");
       setView("debate");
@@ -590,8 +596,26 @@ export function OlympusMeeting({
             <MissionIcon name="triangle-alert" />
             <div>
               <b>Could not read the seated gods</b>
-              <p>The original meeting prompt is missing or could not be parsed.</p>
+              <p>
+                {history.hasMoreHistory
+                  ? "The start of this meeting is not loaded yet."
+                  : "The original meeting prompt is missing or could not be parsed."}
+              </p>
             </div>
+            {history.hasMoreHistory ? (
+              <MissionButton
+                variant="secondary"
+                disabled={!online || history.loading}
+                onClick={() =>
+                  void loadEarlierHistory({
+                    environmentId,
+                    input: { threadId, throughStart: true },
+                  })
+                }
+              >
+                {history.loading ? "Loading..." : "Load the start"}
+              </MissionButton>
+            ) : null}
             <MissionButton variant="secondary" onClick={openChairThread}>
               Open thread
             </MissionButton>
@@ -858,9 +882,11 @@ export function OlympusMeeting({
           <input
             className="mission-field"
             aria-label="Ask the council"
-            placeholder={`Ask all ${seatCount} a follow-up`}
+            placeholder={
+              missingPromptSeats ? "Ask a follow-up" : `Ask all ${seatCount} a follow-up`
+            }
             value={followUp}
-            disabled={!online || sending}
+            disabled={!online || sending || missingPromptSeats}
             onChange={(event) => setFollowUp(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !running) {
@@ -872,7 +898,7 @@ export function OlympusMeeting({
             type="button"
             className="mission-send"
             aria-label="Send"
-            disabled={!followUp.trim() || !online || sending || running}
+            disabled={!followUp.trim() || !online || sending || running || missingPromptSeats}
             onClick={handleFollowUp}
           >
             <MissionIcon name="arrow-up" />

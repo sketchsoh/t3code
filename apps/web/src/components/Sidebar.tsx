@@ -4327,6 +4327,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             environmentLabels={environmentLabelById}
             selectedThreadKey={routeRowThreadKey}
             onOpenThread={openMissionThread}
+            canAddThreads={!isOlympusGroup(missionGroup.id)}
             onNewThreadInGroup={newMissionThread}
             onBriefGroup={briefMission}
             onSettleAll={settleMission}

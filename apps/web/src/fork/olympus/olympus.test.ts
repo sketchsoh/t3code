@@ -142,6 +142,14 @@ describe("olympus result parsing", () => {
     expect(updated.latestFinishedRunHasValidBlock).toBe(true);
     expect(updated.latestBlockInvalid).toBe(false);
 
+    const brokenAfterFinal = {
+      ...fixed,
+      text: `${fixed.text}\n\`\`\`olympus\n{"version":1\n\`\`\``,
+    };
+    const stale = extractLatestOlympusResult([first, brokenAfterFinal], 3, cache, "run-2");
+    expect(stale.result).toEqual(round2);
+    expect(stale.latestFinishedRunHasValidBlock).toBe(false);
+
     // Intermediate (done: false) block in a finished turn must not count as final.
     const intermediate = {
       id: "m3",

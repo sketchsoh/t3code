@@ -3100,7 +3100,9 @@ code {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: var(--sidebar);
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--sidebar) 35%, transparent);
+    backdrop-filter: blur(20px);
   }
 }
 
