@@ -49,7 +49,7 @@ import {
   stepQueue,
   useGodBoardStore,
 } from "./board";
-import type { GodId } from "./cabins";
+import { GODS, type GodId } from "./cabins";
 import { GodFace } from "./GodFace";
 
 const COLUMNS = {
@@ -728,12 +728,14 @@ export function GodBoard({
   );
 }
 
-/** Says where the next message goes while a job is open. */
+/** One-click target switcher above the composer while a job is open. */
 export function GodReplyTarget({ god }: { god: GodId }) {
   const openKey = useGodBoardStore((state) => state.openKey[god] ?? null);
   const conversation = useGodBoardStore((state) => state.conversation[god] === true);
+  const replyMode = useGodBoardStore((state) => state.replyMode[god] ?? "job");
   const open = useGodBoardStore((state) => state.open);
   const setConversation = useGodBoardStore((state) => state.setConversation);
+  const setReplyMode = useGodBoardStore((state) => state.setReplyMode);
   const thread = useMissionThread(openKey);
   if (conversation) {
     return (
@@ -747,12 +749,32 @@ export function GodReplyTarget({ god }: { god: GodId }) {
   }
   if (!thread) return null;
   return (
-    <div className="flex items-center gap-1.5 px-1 pb-1.5 text-xs">
+    <div
+      data-god-reply-target={replyMode}
+      className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 text-xs"
+    >
       <CornerDownRightIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate text-foreground">
-        <span className="text-muted-foreground">About </span>
-        {thread.title}
-      </span>
+      <span className="text-muted-foreground">Send to</span>
+      <Button
+        type="button"
+        size="xs"
+        variant={replyMode === "job" ? "secondary" : "ghost-muted"}
+        aria-pressed={replyMode === "job"}
+        className="max-w-72"
+        onClick={() => setReplyMode(god, "job")}
+      >
+        <span className="truncate">{thread.title}</span>
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant={replyMode === "god" ? "secondary" : "ghost-muted"}
+        aria-pressed={replyMode === "god"}
+        onClick={() => setReplyMode(god, "god")}
+      >
+        <GodFace god={god} size={14} />
+        {GODS[god].name}
+      </Button>
       <Button
         type="button"
         size="xs"
@@ -760,7 +782,7 @@ export function GodReplyTarget({ god }: { god: GodId }) {
         className="ml-auto shrink-0"
         onClick={() => open(god, null)}
       >
-        Ask something new
+        Back to board
       </Button>
     </div>
   );
