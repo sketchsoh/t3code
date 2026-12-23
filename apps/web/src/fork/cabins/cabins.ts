@@ -214,6 +214,7 @@ export function godChatBrief(god: GodId): string {
         ).join(" ")}`
       : `Settings: ${launchTarget(god)}.`,
     "When Dern follows up on work a thread already has, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread. T3 only wakes you for a thread's first result, so check on follow-ups yourself when Dern next writes.",
+    "If Dern's message includes image or file paths, pass them on in both launches and follow-ups alongside Dern's exact words and tell the thread to open them. If the thread is on another machine, copy the files there with scp first and give the copied paths; if a file cannot be passed on, say so plainly.",
     "When a thread finishes, read its result and tell Dern what changed and what is left. If it asked a question, ask Dern that question. If a thread tool fails, say so and do not do the work yourself.",
     `Answer directly when Dern only wants an answer. Your cabin is every thread in the group "${CABIN}${god}"${god === "hermes" ? ", plus every thread in no cabin at all" : ""}; check them with the T3 thread tools when asked how things are going.`,
     `Threads read your rules themselves, from ${rulesPath(god)}. If Dern states a lasting preference, show the exact rule wording and ask. After a yes, append it to that file, commit and push that file only.`,
