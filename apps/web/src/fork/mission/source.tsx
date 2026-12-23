@@ -753,8 +753,7 @@ function plainText(markdown: string) {
 const replies = new WeakMap<object, string | null>();
 const STREAM_THROTTLE_MS = 200;
 
-/** Servers leave the latest message out of thread lists, so a visible card reads it from detail. */
-export function useMissionLatestReply(key: string | null): string | null {
+function useLatestAssistantMessage(key: string | null): { readonly text: string } | null {
   const live = useMissionMode() === "live";
   const active = live && key ? parseScopedThreadKey(key) : null;
   const atom = active ? environmentThreadDetails.stateAtom(active) : null;
@@ -800,14 +799,25 @@ export function useMissionLatestReply(key: string | null): string | null {
   };
   const getSnapshot = () => {
     const data = atom ? Option.getOrNull(appAtomRegistry.get(atom).data) : null;
-    const message = data?.messages.findLast(
-      (entry) => entry.role === "assistant" && entry.text.trim() !== "",
+    return (
+      data?.messages.findLast((entry) => entry.role === "assistant" && entry.text.trim() !== "") ??
+      null
     );
-    if (!message) return null;
-    if (!replies.has(message)) replies.set(message, plainText(message.text) || null);
-    return replies.get(message) ?? null;
   };
   return useSyncExternalStore(subscribe, getSnapshot, () => null);
+}
+
+/** Servers leave the latest message out of thread lists, so a visible card reads it from detail. */
+export function useMissionLatestReply(key: string | null): string | null {
+  const message = useLatestAssistantMessage(key);
+  if (!message) return null;
+  if (!replies.has(message)) replies.set(message, plainText(message.text) || null);
+  return replies.get(message) ?? null;
+}
+
+/** Full markdown of the latest assistant message, without flattening or truncating it. */
+export function useMissionLatestReplyMarkdown(key: string | null): string | null {
+  return useLatestAssistantMessage(key)?.text ?? null;
 }
 
 export function useMissionHistoryReader() {
