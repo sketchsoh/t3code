@@ -213,18 +213,29 @@ export function boardCardLine(thread: MissionThread | null): string | null {
   return (thread.state === "done" || thread.state === "running") && line === label ? null : line;
 }
 
+export type GodReplyMode = "job" | "god";
+
 interface GodBoardState {
   readonly openKey: Partial<Record<GodId, string | null>>;
   /** Whether the god's page shows the conversation instead of the board. */
   readonly conversation: Partial<Record<GodId, boolean>>;
+  /** Who the composer sends to while a job card is open (defaults to "job"). */
+  readonly replyMode: Partial<Record<GodId, GodReplyMode>>;
   readonly open: (god: GodId, key: string | null) => void;
   readonly setConversation: (god: GodId, shown: boolean) => void;
+  readonly setReplyMode: (god: GodId, mode: GodReplyMode) => void;
 }
 
 export const useGodBoardStore = create<GodBoardState>((set) => ({
   openKey: {},
   conversation: {},
-  open: (god, key) => set((state) => ({ openKey: { ...state.openKey, [god]: key } })),
+  replyMode: {},
+  open: (god, key) =>
+    set((state) => ({
+      openKey: { ...state.openKey, [god]: key },
+      replyMode: { ...state.replyMode, [god]: "job" },
+    })),
   setConversation: (god, shown) =>
     set((state) => ({ conversation: { ...state.conversation, [god]: shown } })),
+  setReplyMode: (god, mode) => set((state) => ({ replyMode: { ...state.replyMode, [god]: mode } })),
 }));
