@@ -408,7 +408,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useGodBoardStore } from "../fork/cabins/board";
-import { GodBoard, GodReplyTarget, useGodCabinHasCards } from "../fork/cabins/GodBoard";
+import { GodBoard, GodReplyTarget } from "../fork/cabins/GodBoard";
 import { godOfChat, isGodChatThread } from "../fork/cabins/cabins";
 import { useGodCardReply } from "../fork/cabins/useGodCardReply";
 import { resolveHomeTarget } from "../fork/cabins/cabinsHome";
@@ -3439,18 +3439,11 @@ export default function ChatView(props: ChatViewProps) {
   const godConversationShown = useGodBoardStore((state) =>
     godChatId === null ? false : state.conversation[godChatId] === true,
   );
-  const godDraftHasCards = useGodCabinHasCards(
-    embedded || !isDraftHeroState || godConversationShown ? null : godChatId,
-  );
+  // Every god shows its 5-column board immediately, including draft gods and empty cabins.
   // Find in thread searches the conversation, so it shows while find is open.
-  const godBoardId =
-    embedded ||
-    (isDraftHeroState && !godDraftHasCards) ||
-    isThreadFindActive ||
-    godConversationShown
-      ? null
-      : godChatId;
+  const godBoardId = embedded || isThreadFindActive || godConversationShown ? null : godChatId;
   const isDraftHeroLayout = isDraftHeroState && godBoardId === null;
+  const showLaunchpadLayout = showLaunchpad && godBoardId === null;
   const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
     if (threadFindEnabled && scopedThreadKey(threadRef) === activeThreadKey) {
       openThreadFind(activeThreadKey);
@@ -4294,7 +4287,7 @@ export default function ChatView(props: ChatViewProps) {
             ref={threadPanelPopoverAnchorRef}
             data-chat-header
             className={cn(
-              showLaunchpad && "z-30",
+              showLaunchpadLayout && "z-30",
               "relative bg-background [[data-fork-wallpaper]_&]:bg-transparent [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left,margin-right] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
               isElectron
                 ? cn(
@@ -4552,14 +4545,14 @@ export default function ChatView(props: ChatViewProps) {
               data-chat-composer-overlay="true"
               className={cn(
                 TIMELINE_SELECTION_DRAG_LOCK_CLASS,
-                showLaunchpad
+                showLaunchpadLayout
                   ? "pointer-events-none absolute inset-0 z-20 flex flex-col"
                   : isDraftHeroLayout
                     ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
                     : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
               )}
             >
-              {showLaunchpad ? <MeridianSky /> : null}
+              {showLaunchpadLayout ? <MeridianSky /> : null}
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full shrink-0">
                 <div
                   data-chat-composer-stack="true"

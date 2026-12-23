@@ -237,6 +237,16 @@ export function boardCardLine(thread: MissionThread | null): string | null {
   return (thread.state === "done" || thread.state === "running") && line === label ? null : line;
 }
 
+const DONE_OPEN_KEY = "dern.god-board.done-open";
+
+function readDoneOpen(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(DONE_OPEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export type GodReplyMode = "job" | "god";
 
 interface GodBoardState {
@@ -245,15 +255,19 @@ interface GodBoardState {
   readonly conversation: Partial<Record<GodId, boolean>>;
   /** Who the composer sends to while a job card is open (defaults to "job"). */
   readonly replyMode: Partial<Record<GodId, GodReplyMode>>;
+  /** Whether Done lane cards are expanded (persisted across reloads). */
+  readonly doneOpen: boolean;
   readonly open: (god: GodId, key: string | null) => void;
   readonly setConversation: (god: GodId, shown: boolean) => void;
   readonly setReplyMode: (god: GodId, mode: GodReplyMode) => void;
+  readonly setDoneOpen: (open: boolean) => void;
 }
 
 export const useGodBoardStore = create<GodBoardState>((set) => ({
   openKey: {},
   conversation: {},
   replyMode: {},
+  doneOpen: readDoneOpen(),
   open: (god, key) =>
     set((state) => ({
       openKey: { ...state.openKey, [god]: key },
@@ -262,4 +276,14 @@ export const useGodBoardStore = create<GodBoardState>((set) => ({
   setConversation: (god, shown) =>
     set((state) => ({ conversation: { ...state.conversation, [god]: shown } })),
   setReplyMode: (god, mode) => set((state) => ({ replyMode: { ...state.replyMode, [god]: mode } })),
+  setDoneOpen: (open) => {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(DONE_OPEN_KEY, open ? "true" : "false");
+      }
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+    set({ doneOpen: open });
+  },
 }));
