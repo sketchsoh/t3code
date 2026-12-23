@@ -126,6 +126,25 @@ export function findGodChatDraft(
   return stored && isGodChatThread(stored, home) === god ? stored.draftId : null;
 }
 
+/**
+ * Whether the sidebar leaves an unsent draft out because clicking its god reopens it. Once the god
+ * has a chat, a click opens that chat instead, so the draft stays listed and its text reachable.
+ */
+export function hiddenAsGodDraft(
+  draft: Parameters<typeof hiddenAsGodChat>[0],
+  threads: readonly Pick<
+    EnvironmentThreadShell,
+    "id" | "environmentId" | "projectId" | "group" | "archivedAt"
+  >[],
+  home: HomeTarget | null,
+): boolean {
+  if (!hiddenAsGodChat(draft, home)) return false;
+  const god = godOfChat(draft.group?.id);
+  return !threads.some(
+    (thread) => thread.archivedAt === null && isGodChatThread(thread, home) === god,
+  );
+}
+
 export interface CabinThreadItem {
   readonly id: EnvironmentThreadShell["id"];
   readonly environmentId: EnvironmentId;
