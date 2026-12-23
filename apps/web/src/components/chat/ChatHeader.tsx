@@ -56,6 +56,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { FamilyBreadcrumb, SiblingArrows } from "../../fork/mission/graph/FamilyBreadcrumb";
 import { missionThreadKey } from "../../fork/mission/model";
 import { GODS, type GodId } from "../../fork/cabins/cabins";
+import { GodDoneToggleButton } from "../../fork/cabins/GodBoard";
 import { GodFace } from "../../fork/cabins/GodFace";
 import { useNewCabinThread } from "../../fork/cabins/navigation";
 import { CabinRulesButton } from "../../fork/mission/overview/CabinRulesButton";
@@ -345,6 +346,7 @@ export const ChatHeader = memo(function ChatHeader({
         <div className="flex shrink-0 items-center gap-2">
           {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
           <CabinRulesButton god={godChatId} />
+          <GodDoneToggleButton god={godChatId} />
           <Button type="button" variant="ghost" size="sm" onClick={() => newCabinThread(godChatId)}>
             <PlusIcon className="size-4" />
             <T>New thread</T>
