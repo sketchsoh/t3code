@@ -22,6 +22,8 @@ import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import { ThreadDetailsUsage, type ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
+import type { GodId } from "../../fork/cabins/cabins";
+import { GodBoardPanel } from "../../fork/cabins/GodBoard";
 import { ForkCacheDiagnostics } from "../../fork/ForkCacheDiagnostics";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
@@ -56,6 +58,8 @@ interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
   "anchor" | "handle"
 > {
+  /** Set while a god's board shows: the panel keeps usage limits and the open job's neighbours. */
+  boardGod?: GodId | null;
   forceNewWorktree?: boolean;
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -362,7 +366,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items">
-              <ThreadDetailsBlocks order={order} blocks={blocks} />
+              {props.boardGod ? <GodBoardPanel god={props.boardGod} /> : null}
+              <ThreadDetailsBlocks
+                order={props.boardGod ? order.filter((id) => id === "usage") : order}
+                blocks={blocks}
+              />
 
               {/* Shown only when no section above has content, so an emptied card can be refilled.
                   `:not(:empty)` instead of `>*` makes WebKit restyle the page for each added icon. */}
