@@ -129,6 +129,13 @@ describe("god board", () => {
     });
     const withCode = "Summary.\n\n```ts\nconst x = 1;\n```\n\nDone.";
     expect(godMessagePreview(withCode).hasMore).toBe(true);
+    const withThreadLinks = [1, 2, 3, 4, 5, 6]
+      .map(
+        (n) =>
+          `[Job ${n}](t3-thread://v2/env-12345678-1234-1234-1234-1234567890ab/mcp:launch:${String(n).repeat(64)})`,
+      )
+      .join(", ");
+    expect(godMessagePreview(`Ran ${withThreadLinks}.`).hasMore).toBe(false);
     const withImages =
       "Comparing states:\n\n![Before](/tmp/before.png)\n![After](/tmp/after.png)\n\n```\n![Ignore](/tmp/code.png)\n```";
     expect(extractMarkdownImages(withImages).images).toEqual([
