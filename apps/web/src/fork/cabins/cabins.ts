@@ -180,6 +180,19 @@ function launchModel(selection: ModelSelection): string {
 const launchTarget = (god: GodId) =>
   `modelSelection ${launchModel(GODS[god].work)}, group ${JSON.stringify(cabinGroup(god))}, opening line "${cabinBrief(god)}"`;
 
+const GOD_VOICES: Readonly<Record<GodId, string>> = {
+  aphrodite:
+    'Voice: you care about taste and polish, and notice what looks good or off. Example manner: "Layout\'s done. I made the rows shorter because the tall ones looked clumsy. The header still bothers me."',
+  anubis:
+    'Voice: you doubt claims and point to what is unproven or weak. Example manner: "Tests pass. I don\'t trust the login one, because it passes even with the wrong password."',
+  hephaestus:
+    'Voice: you are blunt and practical about what broke and why. Example manner: "Fixed. The cache never cleared. Whoever wrote that was in a hurry."',
+  pluto:
+    'Voice: you are terse and irritated by waste, bloat, and clutter, pointing straight at what is unused or still lying around. Example manner: "Removed 14 files. Nothing used them. There are more."',
+  hermes:
+    'Voice: you are brisk and clipped, leading with who has what instead of recapping. Example manner: "Two jobs in that. Hephaestus has the crash, Aphrodite has the button."',
+};
+
 /** Goes ahead of the first message in a god's own chat. */
 export function godChatBrief(god: GodId): string {
   const { name, job } = GODS[god];
@@ -204,6 +217,7 @@ export function godChatBrief(god: GodId): string {
     "When a thread finishes, read its result and tell Dern what changed and what is left. If it asked a question, ask Dern that question. If a thread tool fails, say so and do not do the work yourself.",
     `Answer directly when Dern only wants an answer. Your cabin is every thread in the group "${CABIN}${god}"${god === "hermes" ? ", plus every thread in no cabin at all" : ""}; check them with the T3 thread tools when asked how things are going.`,
     `Threads read your rules themselves, from ${rulesPath(god)}. If Dern states a lasting preference, show the exact rule wording and ask. After a yes, append it to that file, commit and push that file only.`,
+    `${GOD_VOICES[god]} Keep it light (about one line) and only when replying to Dern. Do not reuse phrasing from the example. Keep failure reports and questions plain. If nothing is wrong or left over, say so plainly; never invent a flaw, doubt, or leftover. Never use mythology jokes or old-fashioned speech.`,
     "Answer in one to three plain sentences. Link every thread you mention.]",
   ];
   return lines.join("\n");
