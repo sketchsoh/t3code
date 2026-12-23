@@ -4441,20 +4441,44 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             {(view === "projects" || projectScopeKeys.length > 0 || hasEnvironmentFilter) && (
               <div className="mt-1 flex items-center gap-2 text-xs text-sidebar-muted-foreground">
                 {(view === "projects" || hasEnvironmentFilter) && projectFilter}
-                <span className="truncate">
-                  {projectScopeKeys.length || hasEnvironmentFilter
-                    ? gt`Filtered projects`
-                    : gt`All projects`}
-                </span>
-                {(projectScopeKeys.length > 0 || hasEnvironmentFilter) && (
+                {projectScopeKeys.length > 0 ? (
+                  <SharedTooltipTrigger
+                    label={<T>Show all projects</T>}
+                    render={
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="min-w-0 max-w-full"
+                        onClick={(event) => {
+                          setProjectScopeKeys([]);
+                          // Clearing unmounts this button; keyboard clicks (detail 0) keep focus in the header.
+                          if (event.detail === 0) (projectScopeTriggerRef.current ?? threadSearchInputRef.current)?.focus();
+                        }}
+                      />
+                    }
+                  >
+                    <span className="sr-only">
+                      <T>Show all projects</T>
+                    </span>
+                    <ListFilterIcon aria-hidden />
+                    <span className="truncate" dir="auto">
+                      {scopedProjectGroups.map((project) => project.displayName).join(", ") || gt`Filtered projects`}
+                    </span>
+                    <XIcon aria-hidden />
+                  </SharedTooltipTrigger>
+                ) : (
+                  <span className="truncate">{hasEnvironmentFilter ? gt`Filtered projects` : gt`All projects`}</span>
+                )}
+                {hasEnvironmentFilter && (
                   <button
                     type="button"
-                    className="ml-auto px-2"
-                    onClick={() => {
-                      if (hasEnvironmentFilter) changeEnvironmentFilter(new Set());
+                    className="ml-auto shrink-0 px-2"
+                    onClick={(event) => {
+                      changeEnvironmentFilter(new Set());
                       setProjectScopeKeys([]);
+                      if (event.detail === 0) (view === "projects" ? projectScopeTriggerRef : threadSearchInputRef).current?.focus();
                     }}
-                  >{gt`Clear`}</button>
+                  >{gt`Clear all`}</button>
                 )}
               </div>
             )}

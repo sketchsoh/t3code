@@ -4256,7 +4256,7 @@ export default function ChatView(props: ChatViewProps) {
     projectId: detailsProjectId,
     worktreePath: detailsWorktreePath,
   } = activeThread;
-  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+  const detailsTaskList = useThreadStructureValue(embedded ? null : routeThreadDetailRef, findLatestTaskList);
 
   const content = (
     <div

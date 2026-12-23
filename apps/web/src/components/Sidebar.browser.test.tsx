@@ -210,7 +210,7 @@ it("hides and restores an environment's threads and drafts from the project pick
   await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   await expect.element(remoteThread).not.toBeInTheDocument();
   await expect.element(draft).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "Clear", exact: true }).click();
+  await screen.getByRole("button", { name: "Clear all", exact: true }).click();
   await expect.element(remoteThread).toBeInTheDocument();
   await expect.element(draft).toBeInTheDocument();
 });
