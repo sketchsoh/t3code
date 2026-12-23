@@ -10,16 +10,18 @@ import {
   ClockIcon,
   CornerDownRightIcon,
   ImageIcon,
+  LayersIcon,
   LoaderCircleIcon,
   MessagesSquareIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import ChatMarkdown from "../../components/ChatMarkdown";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { cn } from "../../lib/utils";
 import { usePanelAnimationSettings } from "../../panelAnimations";
+import { createFlipController, type FlipController } from "../mission/flip";
 import { GraphPendingCard } from "../mission/graph/GraphPendingCard";
 import { agoLabel, type MissionThread } from "../mission/model";
 import {
@@ -53,15 +55,23 @@ import { GODS, type GodId } from "./cabins";
 import { GodFace } from "./GodFace";
 
 const COLUMNS = {
-  waiting: ["Waiting", ClockIcon, "text-muted-foreground"],
-  working: ["Working", LoaderCircleIcon, "text-info-foreground"],
-  needs: ["Needs you", CircleHelpIcon, "text-warning-foreground"],
-  ready: ["Ready", CircleCheckIcon, "text-success-foreground"],
-} as const satisfies Partial<Record<BoardColumn, readonly unknown[]>>;
-type OpenColumn = keyof typeof COLUMNS;
+  waiting: ["Waiting", ClockIcon, "text-muted-foreground", "No jobs queued"],
+  working: ["Working", LoaderCircleIcon, "text-info-foreground", "Idle"],
+  needs: ["Needs you", CircleHelpIcon, "text-warning-foreground", "All clear"],
+  ready: ["Ready", CircleCheckIcon, "text-success-foreground", "Nothing to review"],
+  done: ["Done", CheckIcon, "text-muted-foreground", "None today"],
+} as const satisfies Record<BoardColumn, readonly unknown[]>;
+type OpenColumn = BoardColumn;
 
 const COLUMN_PAGE = 20;
 const DRAG_TYPE = "application/x-god-card";
+const BOARD_COLUMNS_SEARCH: readonly BoardColumn[] = [
+  "waiting",
+  "working",
+  "needs",
+  "ready",
+  "done",
+];
 
 export function useGodBoard(god: GodId): Board {
   return buildBoard(god, useMissionFamilies(), useMissionThreads(), useMissionNow());
@@ -169,14 +179,18 @@ function Card({
   return (
     <article
       data-god-card={card.key}
+      data-flip-key={card.key}
+      data-flip-kind="card"
+      data-flip-group={column}
       draggable={column === "ready"}
       onDragStart={(event) => {
         event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(card.memberKeys));
         event.dataTransfer.effectAllowed = "move";
       }}
       className={cn(
-        "group relative shrink-0 overflow-hidden rounded-xl border border-border bg-card/90 hover:border-foreground/25",
-        column === "waiting" && "bg-card/60",
+        "group relative shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs hover:border-foreground/25",
+        column === "waiting" && "bg-card/65",
+        column === "done" && "bg-card/55 opacity-80",
       )}
     >
       <div className="p-3">
@@ -203,6 +217,33 @@ function Card({
             <ProviderMark driverKind={thread.driverKind} label={thread.model ?? ""} size={14} />
           ) : null}
           <span className="truncate">{thread?.environmentLabel}</span>
+          {card.helperKeys.length > 0 ? (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-2xs tabular-nums",
+                card.helperAlert === "failed"
+                  ? "bg-destructive/15 text-destructive-foreground"
+                  : card.helperAlert === "needs"
+                    ? "bg-warning/15 text-warning-foreground"
+                    : "bg-muted/60 text-muted-foreground",
+              )}
+              aria-label={
+                card.helperAlert === "failed"
+                  ? `${card.helperKeys.length} helpers, one failed`
+                  : card.helperAlert === "needs"
+                    ? `${card.helperKeys.length} helpers, one needs you`
+                    : `${card.helperKeys.length} helpers`
+              }
+            >
+              <LayersIcon aria-hidden="true" className="size-3" />
+              {card.helperKeys.length}
+              {card.helperAlert === "failed"
+                ? " failed"
+                : card.helperAlert === "needs"
+                  ? " needs you"
+                  : ""}
+            </span>
+          ) : null}
           <span className="ml-auto shrink-0 tabular-nums">{agoLabel(card.since, now)}</span>
           {column === "ready" ? (
             <span className="relative -mr-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
@@ -231,100 +272,98 @@ function Column({
   cards: readonly BoardCard[];
   onOpen: (card: BoardCard) => void;
 }) {
+  const actions = useMissionActions();
   const [shown, setShown] = useState(COLUMN_PAGE);
-  const [label, Icon, tone] = COLUMNS[column];
-  if (cards.length === 0) return null;
+  const [over, setOver] = useState(false);
+  const [label, Icon, tone, emptyText] = COLUMNS[column];
+  const active = cards.length > 0;
+  const isDone = column === "done";
   return (
     <section
       aria-label={label}
-      className="flex min-h-0 w-[18rem] min-w-0 max-w-full shrink flex-col"
+      onDragOver={
+        isDone
+          ? (event) => {
+              if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+              event.preventDefault();
+              setOver(true);
+            }
+          : undefined
+      }
+      onDragLeave={isDone ? () => setOver(false) : undefined}
+      onDrop={
+        isDone
+          ? (event) => {
+              setOver(false);
+              const keys = event.dataTransfer.getData(DRAG_TYPE);
+              if (!keys) return;
+              event.preventDefault();
+              void actions.settle(JSON.parse(keys) as string[]);
+            }
+          : undefined
+      }
+      className={cn(
+        "flex max-h-full min-h-0 min-w-0 flex-col rounded-2xl border p-2.5 shadow-sm backdrop-blur-md transition-colors duration-150",
+        active ? "border-foreground/15 bg-card/65" : "border-border/60 bg-card/45",
+        isDone && over && "border-success bg-success/15",
+      )}
     >
-      <header className="flex h-8 shrink-0 items-center gap-2 px-1 text-sm">
-        {column === "working" ? (
-          <span className="inline-flex text-info-foreground">
-            <Spinner size="md" aria-hidden="true" />
-          </span>
-        ) : (
-          <Icon aria-hidden="true" className={cn("size-4", tone)} />
-        )}
-        <h2 className="truncate font-medium text-foreground">{label}</h2>
-        <span className="text-muted-foreground tabular-nums">{cards.length}</span>
-      </header>
-      <div className="mt-1.5 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)] [scrollbar-width:none]">
-        {cards.slice(0, shown).map((card) => (
-          <Card key={card.key} card={card} column={column} onOpen={onOpen} />
-        ))}
-        {cards.length > shown ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="shrink-0"
-            onClick={() => setShown((count) => count + COLUMN_PAGE)}
-          >
-            Show {Math.min(COLUMN_PAGE, cards.length - shown)} more
-          </Button>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
-function DoneStrip({
-  cards,
-  onOpen,
-}: {
-  cards: readonly BoardCard[];
-  onOpen: (card: BoardCard) => void;
-}) {
-  const actions = useMissionActions();
-  const [expanded, setExpanded] = useState(false);
-  const [over, setOver] = useState(false);
-  return (
-    <div
-      className={cn("flex min-h-0 shrink-0 gap-2.5", expanded && "w-60")}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        setOver(false);
-        const keys = event.dataTransfer.getData(DRAG_TYPE);
-        if (!keys) return;
-        event.preventDefault();
-        void actions.settle(JSON.parse(keys) as string[]);
-      }}
-    >
-      {expanded ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto pt-10 [scrollbar-width:none]">
-          {cards.map((card) => (
-            <button
-              key={card.key}
-              type="button"
-              className="shrink-0 truncate rounded-md px-2 py-1.5 text-left text-xs text-foreground/75 hover:bg-foreground/5"
-              onClick={() => onOpen(card)}
-            >
-              {card.title}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
+      <header
         className={cn(
-          "flex w-9 shrink-0 flex-col items-center gap-2.5 self-start rounded-xl border border-border bg-card/40 py-3 text-xs text-muted-foreground hover:text-foreground",
-          over && "border-success bg-success/15 text-foreground",
+          "flex h-7 shrink-0 items-center gap-2 px-1 text-sm",
+          active && "mb-2 border-b border-border/50 pb-2",
         )}
       >
-        <CheckIcon aria-hidden="true" className="size-4" />
-        <span className="[writing-mode:vertical-rl]">Done today</span>
-        <span className="tabular-nums">{cards.length}</span>
-      </button>
-    </div>
+        {column === "working" && active ? (
+          <span className="inline-flex text-info-foreground">
+            <Spinner size="sm" aria-hidden="true" />
+          </span>
+        ) : (
+          <Icon
+            aria-hidden="true"
+            className={cn("size-4 shrink-0", active ? tone : "text-muted-foreground/60")}
+          />
+        )}
+        <h2
+          className={cn(
+            "truncate font-medium",
+            active ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {label}
+        </h2>
+        <span
+          className={cn(
+            "ml-auto rounded-full px-2 py-0.5 text-2xs tabular-nums",
+            active ? "bg-foreground/10 text-foreground" : "bg-foreground/5 text-muted-foreground",
+          )}
+        >
+          {cards.length}
+        </span>
+      </header>
+      {active ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto [scrollbar-width:none]">
+          {cards.slice(0, shown).map((card) => (
+            <Card key={card.key} card={card} column={column} onOpen={onOpen} />
+          ))}
+          {cards.length > shown ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="shrink-0"
+              onClick={() => setShown((count) => count + COLUMN_PAGE)}
+            >
+              Show {Math.min(COLUMN_PAGE, cards.length - shown)} more
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-1 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
+          {emptyText}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -341,12 +380,57 @@ function Diff({ artifact }: { artifact: MissionArtifact }) {
   ) : null;
 }
 
+function HelperStrip({
+  helperKeys,
+  threads,
+  onOpenHelper,
+}: {
+  helperKeys: readonly string[];
+  threads: ReadonlyMap<string, MissionThread>;
+  onOpenHelper: (key: string) => void;
+}) {
+  if (helperKeys.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 bg-muted/20 px-3 py-1.5 text-xs">
+      <span className="inline-flex items-center gap-1 text-muted-foreground">
+        <LayersIcon aria-hidden="true" className="size-3.5" />
+        Helpers ({helperKeys.length})
+      </span>
+      {helperKeys.map((key) => {
+        const helper = threads.get(key);
+        const failed = helper?.state === "failed";
+        const needs =
+          helper?.state === "ask" ||
+          helper?.state === "permit" ||
+          helper?.state === "plan" ||
+          helper?.state === "race";
+        return (
+          <Button
+            key={key}
+            type="button"
+            size="xs"
+            variant={failed || needs ? "secondary" : "ghost"}
+            className="max-w-56"
+            onClick={() => onOpenHelper(key)}
+          >
+            <span className="truncate">{helper?.title ?? key}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 function OpenCard({
   thread,
+  card,
+  threads,
   queue,
   onOpen,
 }: {
   thread: MissionThread;
+  card: BoardCard | null;
+  threads: ReadonlyMap<string, MissionThread>;
   queue: readonly string[];
   onOpen: (key: string | null) => void;
 }) {
@@ -423,6 +507,13 @@ function OpenCard({
           ))}
         </div>
       </header>
+      {card && card.helperKeys.length > 0 ? (
+        <HelperStrip
+          helperKeys={card.helperKeys}
+          threads={threads}
+          onOpenHelper={(key) => void actions.open(key)}
+        />
+      ) : null}
       <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
         {tab === "Preview" && picture ? (
           <Picture artifact={picture} large />
@@ -686,18 +777,52 @@ export function GodBoard({
   bottomInset: number;
 }) {
   const board = useGodBoard(god);
+  const threads = useMissionThreads();
+  const { active: animatePanels } = usePanelAnimationSettings();
   const openKey = useGodBoardStore((state) => state.openKey[god] ?? null);
   const open = useGodBoardStore((state) => state.open);
   const thread = useMissionThread(openKey);
   const actions = useMissionActions();
+  const lanesRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const flipRef = useRef<FlipController | null>(null);
+  const prevLayoutKeyRef = useRef<string | null>(null);
+  const layoutKey = (["waiting", "working", "needs", "ready", "done"] as const)
+    .map((col) => `${col}:${board[col].map((card) => card.key).join(",")}`)
+    .join("|");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Run FLIP card transitions when board layout changes on the mounted DOM overlay.
+  useLayoutEffect(() => {
+    const container = lanesRef.current;
+    const overlay = overlayRef.current;
+    if (!container || !overlay || thread) {
+      flipRef.current?.cancel();
+      flipRef.current = null;
+      prevLayoutKeyRef.current = null;
+      return;
+    }
+    if (!flipRef.current) {
+      flipRef.current = createFlipController(container, overlay);
+      flipRef.current.commit("none");
+      prevLayoutKeyRef.current = layoutKey;
+      return;
+    }
+    if (prevLayoutKeyRef.current === layoutKey) return;
+    prevLayoutKeyRef.current = layoutKey;
+    flipRef.current.commit(animatePanels ? "full" : "none");
+  }, [animatePanels, layoutKey, thread]);
   const openCard = (card: BoardCard) =>
     card.raceId === null ? open(god, card.key) : void actions.openRace(card.raceId);
   const columns = Object.keys(COLUMNS) as OpenColumn[];
-  const empty = columns.every((column) => board[column].length === 0);
+  const openCardData =
+    openKey === null
+      ? null
+      : (BOARD_COLUMNS_SEARCH.flatMap((col) => board[col]).find(
+          (card) => card.key === openKey || card.memberKeys.includes(openKey),
+        ) ?? null);
   return (
     <div
       data-god-board={god}
-      className="absolute inset-0 z-10 flex flex-col px-6 pt-3"
+      className="absolute inset-0 z-10 flex flex-col px-5 pt-3"
       style={{ paddingBottom: bottomInset + 12 }}
     >
       {thread ? (
@@ -705,22 +830,20 @@ export function GodBoard({
           <OpenCard
             key={thread.key}
             thread={thread}
+            card={openCardData}
+            threads={threads}
             queue={boardQueue(board)}
             onOpen={(key) => open(god, key)}
           />
         </div>
       ) : (
-        <div className="mx-auto flex min-h-0 w-full max-w-[1720px] flex-1 justify-start gap-4">
-          {empty ? (
-            <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-              Nothing running. Ask for something below and it shows up here.
-            </p>
-          ) : (
-            columns.map((column) => (
+        <div className="relative mx-auto flex min-h-0 w-full max-w-[1880px] flex-1 flex-col">
+          <div ref={lanesRef} className="grid min-h-0 w-full flex-1 grid-cols-5 items-start gap-3">
+            {columns.map((column) => (
               <Column key={column} column={column} cards={board[column]} onOpen={openCard} />
-            ))
-          )}
-          <DoneStrip cards={board.done} onOpen={openCard} />
+            ))}
+          </div>
+          <div ref={overlayRef} className="pointer-events-none absolute inset-0 overflow-visible" />
         </div>
       )}
       {thread ? null : <GodMessage god={god} chatKey={chatKey} cwd={cwd} working={working} />}
