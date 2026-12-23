@@ -165,17 +165,24 @@ function QuickAnswer({ threadKey, onOpen }: { threadKey: string; onOpen: () => v
 function Card({
   card,
   column,
+  threads,
   onOpen,
 }: {
   card: BoardCard;
   column: OpenColumn;
+  threads: ReadonlyMap<string, MissionThread>;
   onOpen: (card: BoardCard) => void;
 }) {
   const thread = useMissionThread(card.key);
   const now = useMissionNow();
   const actions = useMissionActions();
+  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
+  const [helpersOpen, setHelpersOpen] = useState(false);
   const asks = column === "needs" && thread?.state !== "failed" && card.raceId === null;
   const line = boardCardLine(thread);
+  const transitionStyle = animatePanels
+    ? { transitionDuration: `${durationMs}ms` }
+    : { transitionDuration: "0ms" };
   return (
     <article
       data-god-card={card.key}
@@ -218,15 +225,9 @@ function Card({
           ) : null}
           <span className="truncate">{thread?.environmentLabel}</span>
           {card.helperKeys.length > 0 ? (
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-2xs tabular-nums",
-                card.helperAlert === "failed"
-                  ? "bg-destructive/15 text-destructive-foreground"
-                  : card.helperAlert === "needs"
-                    ? "bg-warning/15 text-warning-foreground"
-                    : "bg-muted/60 text-muted-foreground",
-              )}
+            <button
+              type="button"
+              aria-expanded={helpersOpen}
               aria-label={
                 card.helperAlert === "failed"
                   ? `${card.helperKeys.length} helpers, one failed`
@@ -234,6 +235,15 @@ function Card({
                     ? `${card.helperKeys.length} helpers, one needs you`
                     : `${card.helperKeys.length} helpers`
               }
+              onClick={() => setHelpersOpen((open) => !open)}
+              className={cn(
+                "relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-2xs tabular-nums hover:bg-foreground/10",
+                card.helperAlert === "failed"
+                  ? "bg-destructive/15 text-destructive-foreground"
+                  : card.helperAlert === "needs"
+                    ? "bg-warning/15 text-warning-foreground"
+                    : "bg-muted/60 text-muted-foreground",
+              )}
             >
               <LayersIcon aria-hidden="true" className="size-3" />
               {card.helperKeys.length}
@@ -242,7 +252,14 @@ function Card({
                 : card.helperAlert === "needs"
                   ? " needs you"
                   : ""}
-            </span>
+              <ChevronRightIcon
+                aria-hidden="true"
+                className={cn(
+                  "size-3 transition-transform duration-150 motion-reduce:transition-none",
+                  helpersOpen && "rotate-90",
+                )}
+              />
+            </button>
           ) : null}
           <span className="ml-auto shrink-0 tabular-nums">{agoLabel(card.since, now)}</span>
           {column === "ready" ? (
@@ -258,6 +275,40 @@ function Card({
             </span>
           ) : null}
         </div>
+        {card.helperKeys.length > 0 ? (
+          <div
+            className={cn(
+              "relative z-10 grid ease-out motion-reduce:transition-none",
+              animatePanels && "transition-[grid-template-rows,opacity]",
+              helpersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+            )}
+            style={transitionStyle}
+            aria-hidden={!helpersOpen || undefined}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="mt-2 flex flex-col gap-0.5 border-t border-border/50 pt-2">
+                {card.helperKeys.map((helperKey) => {
+                  const helper = threads.get(helperKey);
+                  return (
+                    <button
+                      key={helperKey}
+                      type="button"
+                      tabIndex={helpersOpen ? undefined : -1}
+                      onClick={() => void actions.open(helperKey)}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs text-foreground/85 hover:bg-foreground/8"
+                    >
+                      <LayersIcon
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted-foreground"
+                      />
+                      <span className="min-w-0 flex-1 truncate">{helper?.title ?? helperKey}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </article>
   );
@@ -266,18 +317,27 @@ function Card({
 function Column({
   column,
   cards,
+  threads,
   onOpen,
 }: {
   column: OpenColumn;
   cards: readonly BoardCard[];
+  threads: ReadonlyMap<string, MissionThread>;
   onOpen: (card: BoardCard) => void;
 }) {
   const actions = useMissionActions();
+  const doneOpen = useGodBoardStore((state) => state.doneOpen);
+  const setDoneOpen = useGodBoardStore((state) => state.setDoneOpen);
+  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
   const [shown, setShown] = useState(COLUMN_PAGE);
   const [over, setOver] = useState(false);
   const [label, Icon, tone, emptyText] = COLUMNS[column];
   const active = cards.length > 0;
   const isDone = column === "done";
+  const showBody = !isDone || doneOpen;
+  const transitionStyle = animatePanels
+    ? { transitionDuration: `${durationMs}ms` }
+    : { transitionDuration: "0ms" };
   return (
     <section
       aria-label={label}
@@ -311,7 +371,7 @@ function Column({
       <header
         className={cn(
           "flex h-7 shrink-0 items-center gap-2 px-1 text-sm",
-          active && "mb-2 border-b border-border/50 pb-2",
+          active && showBody && "mb-2 border-b border-border/50 pb-2",
         )}
       >
         {column === "working" && active ? (
@@ -340,11 +400,69 @@ function Column({
         >
           {cards.length}
         </span>
+        {isDone ? (
+          <button
+            type="button"
+            aria-expanded={doneOpen}
+            aria-label={doneOpen ? "Hide done cards" : "Show done cards"}
+            onClick={() => setDoneOpen(!doneOpen)}
+            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+          >
+            <ChevronRightIcon
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
+                doneOpen && "rotate-90",
+              )}
+            />
+          </button>
+        ) : null}
       </header>
-      {active ? (
+      {isDone ? (
+        <div
+          className={cn(
+            "grid min-h-0 ease-out motion-reduce:transition-none",
+            animatePanels && "transition-[grid-template-rows,opacity]",
+            doneOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+          )}
+          style={transitionStyle}
+          aria-hidden={!doneOpen || undefined}
+        >
+          <div className="min-h-0 overflow-hidden">
+            {active ? (
+              <div className="flex max-h-[60vh] min-h-0 flex-col gap-2 overflow-y-auto [scrollbar-width:none]">
+                {cards.slice(0, shown).map((card) => (
+                  <Card
+                    key={card.key}
+                    card={card}
+                    column={column}
+                    threads={threads}
+                    onOpen={onOpen}
+                  />
+                ))}
+                {cards.length > shown ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="shrink-0"
+                    onClick={() => setShown((count) => count + COLUMN_PAGE)}
+                  >
+                    Show {Math.min(COLUMN_PAGE, cards.length - shown)} more
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-1 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
+                {emptyText}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : active ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto [scrollbar-width:none]">
           {cards.slice(0, shown).map((card) => (
-            <Card key={card.key} card={card} column={column} onOpen={onOpen} />
+            <Card key={card.key} card={card} column={column} threads={threads} onOpen={onOpen} />
           ))}
           {cards.length > shown ? (
             <Button
@@ -840,7 +958,13 @@ export function GodBoard({
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1880px] flex-1 flex-col">
           <div ref={lanesRef} className="grid min-h-0 w-full flex-1 grid-cols-5 items-start gap-3">
             {columns.map((column) => (
-              <Column key={column} column={column} cards={board[column]} onOpen={openCard} />
+              <Column
+                key={column}
+                column={column}
+                cards={board[column]}
+                threads={threads}
+                onOpen={openCard}
+              />
             ))}
           </div>
           <div ref={overlayRef} className="pointer-events-none absolute inset-0 overflow-visible" />
