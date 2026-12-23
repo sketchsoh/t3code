@@ -238,20 +238,22 @@ function Column({
   const [label, Icon, tone] = COLUMNS[column];
   if (cards.length === 0) return null;
   return (
-    <section aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label={label}
+      className="flex min-h-0 w-[18rem] min-w-0 max-w-full shrink flex-col"
+    >
       <header className="flex h-8 shrink-0 items-center gap-2 px-1 text-sm">
-        <Icon aria-hidden="true" className={cn("size-4", tone)} />
+        {column === "working" ? (
+          <span className="inline-flex text-info-foreground">
+            <Spinner size="md" aria-hidden="true" />
+          </span>
+        ) : (
+          <Icon aria-hidden="true" className={cn("size-4", tone)} />
+        )}
         <h2 className="truncate font-medium text-foreground">{label}</h2>
         <span className="text-muted-foreground tabular-nums">{cards.length}</span>
       </header>
-      <div
-        className="mt-1.5 grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)] [scrollbar-width:none]"
-        // A column with room to itself puts its cards side by side.
-        style={{
-          gridAutoRows: "max-content",
-          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 15rem), 1fr))",
-        }}
-      >
+      <div className="mt-1.5 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)] [scrollbar-width:none]">
         {cards.slice(0, shown).map((card) => (
           <Card key={card.key} card={card} column={column} onOpen={onOpen} />
         ))}
@@ -586,7 +588,7 @@ export function GodBoard({
           />
         </div>
       ) : (
-        <div className="mx-auto flex min-h-0 w-full max-w-[1720px] flex-1 gap-3.5">
+        <div className="mx-auto flex min-h-0 w-full max-w-[1720px] flex-1 justify-center gap-4">
           {empty ? (
             <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
               Nothing running. Ask for something below and it shows up here.
