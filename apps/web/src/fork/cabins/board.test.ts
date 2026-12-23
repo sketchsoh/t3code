@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { MissionFamily, MissionThread } from "../mission/model";
-import { boardCardLine, boardHasCards, boardQueue, buildBoard, stepQueue } from "./board";
+import {
+  boardCardLine,
+  boardHasCards,
+  boardQueue,
+  buildBoard,
+  godMessagePreview,
+  stepQueue,
+} from "./board";
 
 const NOW = new Date(2026, 11, 23, 18).getTime();
 const HOUR = 3_600_000;
@@ -100,6 +107,23 @@ describe("god board", () => {
     expect(boardCardLine({ state: "done", line: "Done" } as MissionThread)).toBeNull();
     expect(boardCardLine({ state: "done", line: "Fixed it" } as MissionThread)).toBe("Fixed it");
     expect(boardCardLine({ state: "limit", line: null } as MissionThread)).toBe("Limit");
+  });
+
+  it("keeps collapsed god messages on complete blocks without slicing lines", () => {
+    expect(godMessagePreview("Started 3 jobs in your cabin.")).toEqual({
+      preview: "Started 3 jobs in your cabin.",
+      hasMore: false,
+    });
+    const withList =
+      "First paragraph with **bold** text.\n\nSecond paragraph.\n\n- Item one\n- Item two";
+    expect(godMessagePreview(withList)).toEqual({
+      preview: "First paragraph with **bold** text.",
+      hasMore: true,
+    });
+    expect(godMessagePreview("- One\n- Two\n- Three")).toEqual({
+      preview: "- One\n- Two",
+      hasMore: true,
+    });
   });
 
   it("reports whether a cabin has any cards to show", () => {
