@@ -272,6 +272,7 @@ export function useSidebarDrafts(
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
   excludedEnvironmentIds?: ReadonlySet<string>,
+  isHidden?: (session: DraftSessionState) => boolean,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
   const [frozenRoute, setFrozenRoute] = useState<{
     routeDraftId: string | null;
@@ -287,8 +288,13 @@ export function useSidebarDrafts(
     useShallow((store) => {
       const listed: [string, DraftSessionState][] = [];
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
-        if (session.promotedTo != null || excludedEnvironmentIds?.has(session.environmentId))
+        if (
+          session.promotedTo != null ||
+          excludedEnvironmentIds?.has(session.environmentId) ||
+          isHidden?.(session)
+        ) {
           continue;
+        }
         if (
           scopedProjectKeys !== null &&
           !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
@@ -370,7 +376,10 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
                 key={draftId}
                 draftId={draftId}
                 composer={composer}
-                fallbackLabel={draftTerminalLabel(session, props.terminalLabels) ?? (pendingOwners.has(draftId) ? gt`API key` : null)}
+                fallbackLabel={
+                  draftTerminalLabel(session, props.terminalLabels) ??
+                  (pendingOwners.has(draftId) ? gt`API key` : null)
+                }
                 project={props.projectByKey.get(projectKey) ?? null}
                 projectIconFallbacks={
                   props.projectIconFallbacksByKey?.get(projectKey) ?? EMPTY_PROJECTS
