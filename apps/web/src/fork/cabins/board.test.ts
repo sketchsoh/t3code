@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { MissionFamily, MissionThread } from "../mission/model";
-import { boardCardLine, boardQueue, buildBoard, stepQueue } from "./board";
+import { boardCardLine, boardHasCards, boardQueue, buildBoard, stepQueue } from "./board";
 
 const NOW = new Date(2026, 11, 23, 18).getTime();
 const HOUR = 3_600_000;
@@ -100,6 +100,15 @@ describe("god board", () => {
     expect(boardCardLine({ state: "done", line: "Done" } as MissionThread)).toBeNull();
     expect(boardCardLine({ state: "done", line: "Fixed it" } as MissionThread)).toBe("Fixed it");
     expect(boardCardLine({ state: "limit", line: null } as MissionThread)).toBe("Limit");
+  });
+
+  it("reports whether a cabin has any cards to show", () => {
+    expect(boardHasCards(board("anubis", []))).toBe(false);
+    expect(boardHasCards(board("anubis", [job("a", "run")]))).toBe(true);
+    expect(boardHasCards(board("anubis", [job("a", "set", { since: NOW - HOUR })]))).toBe(true);
+    expect(boardHasCards(board("anubis", [job("a", "set", { since: NOW - 24 * HOUR })]))).toBe(
+      false,
+    );
   });
 
   it("says why a job failed", () => {

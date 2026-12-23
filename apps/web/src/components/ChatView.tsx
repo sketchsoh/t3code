@@ -408,7 +408,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useGodBoardStore } from "../fork/cabins/board";
-import { GodBoard, GodReplyTarget } from "../fork/cabins/GodBoard";
+import { GodBoard, GodReplyTarget, useGodCabinHasCards } from "../fork/cabins/GodBoard";
 import { godOfChat, isGodChatThread } from "../fork/cabins/cabins";
 import { useGodCardReply } from "../fork/cabins/useGodCardReply";
 import { resolveHomeTarget } from "../fork/cabins/cabinsHome";
@@ -3439,9 +3439,18 @@ export default function ChatView(props: ChatViewProps) {
   const godConversationShown = useGodBoardStore((state) =>
     godChatId === null ? false : state.conversation[godChatId] === true,
   );
+  const godDraftHasCards = useGodCabinHasCards(
+    embedded || !isDraftHeroState || godConversationShown ? null : godChatId,
+  );
   // Find in thread searches the conversation, so it shows while find is open.
   const godBoardId =
-    embedded || isDraftHeroState || isThreadFindActive || godConversationShown ? null : godChatId;
+    embedded ||
+    (isDraftHeroState && !godDraftHasCards) ||
+    isThreadFindActive ||
+    godConversationShown
+      ? null
+      : godChatId;
+  const isDraftHeroLayout = isDraftHeroState && godBoardId === null;
   const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
     if (threadFindEnabled && scopedThreadKey(threadRef) === activeThreadKey) {
       openThreadFind(activeThreadKey);
@@ -4391,6 +4400,7 @@ export default function ChatView(props: ChatViewProps) {
                   <GodBoard
                     god={godBoardId}
                     chatKey={isServerThread ? routeThreadKey : null}
+                    cwd={gitCwd ?? undefined}
                     working={isWorking}
                     bottomInset={composerReservedHeight}
                   />
@@ -4544,7 +4554,7 @@ export default function ChatView(props: ChatViewProps) {
                 TIMELINE_SELECTION_DRAG_LOCK_CLASS,
                 showLaunchpad
                   ? "pointer-events-none absolute inset-0 z-20 flex flex-col"
-                  : isDraftHeroState
+                  : isDraftHeroLayout
                     ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
                     : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
               )}
@@ -4555,7 +4565,7 @@ export default function ChatView(props: ChatViewProps) {
                   data-chat-composer-stack="true"
                   className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
                 >
-                  {isDraftHeroState ? (
+                  {isDraftHeroLayout ? (
                     <div className="absolute inset-x-0 bottom-full">
                       <div
                         // The dictation level pill floats in the same spot, so the headline steps up for it.
@@ -4583,7 +4593,7 @@ export default function ChatView(props: ChatViewProps) {
                         "in-data-[mobile-composer-route-transition=true]:[view-transition-name:t3-mobile-composer]",
                     )}
                   >
-                    {godChatId && !isDraftHeroState ? <GodReplyTarget god={godChatId} /> : null}
+                    {godChatId && !isDraftHeroLayout ? <GodReplyTarget god={godChatId} /> : null}
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}

@@ -26,7 +26,7 @@ import {
   useMissionArtifactPreview,
   useMissionArtifacts,
   useMissionFamilies,
-  useMissionLatestReply,
+  useMissionLatestReplyMarkdown,
   useMissionNow,
   useMissionPending,
   useMissionThread,
@@ -38,6 +38,7 @@ import {
   type BoardCard,
   boardCardLine,
   type BoardColumn,
+  boardHasCards,
   boardQueue,
   buildBoard,
   stepQueue,
@@ -59,6 +60,13 @@ const DRAG_TYPE = "application/x-god-card";
 
 export function useGodBoard(god: GodId): Board {
   return buildBoard(god, useMissionFamilies(), useMissionThreads(), useMissionNow());
+}
+
+export function useGodCabinHasCards(god: GodId | null): boolean {
+  const families = useMissionFamilies();
+  const threads = useMissionThreads();
+  const now = useMissionNow();
+  return god !== null && boardHasCards(buildBoard(god, families, threads, now));
 }
 
 function pictureOf(artifacts: readonly MissionArtifact[]): MissionArtifact | undefined {
@@ -343,7 +351,7 @@ function OpenCard({
 }) {
   const actions = useMissionActions();
   const artifacts = useMissionArtifacts(thread.key, true);
-  const reply = useMissionLatestReply(thread.key);
+  const reply = useMissionLatestReplyMarkdown(thread.key);
   const pending = useMissionPending(thread.key, true);
   const [picked, setPicked] = useState<Tab | null>(null);
   const picture = pictureOf(artifacts);
@@ -462,29 +470,53 @@ function OpenCard({
 function GodMessage({
   god,
   chatKey,
+  cwd,
   working,
 }: {
   god: GodId;
   chatKey: string | null;
+  cwd: string | undefined;
   working: boolean;
 }) {
-  const reply = useMissionLatestReply(chatKey);
+  const reply = useMissionLatestReplyMarkdown(chatKey);
   const setConversation = useGodBoardStore((state) => state.setConversation);
+  const [expanded, setExpanded] = useState(false);
+  const hasMore = reply !== null && (reply.length > 220 || reply.split("\n").length > 3);
   return (
     <div className="mx-auto mt-3 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3.5">
       <GodFace god={god} size={36} />
-      <div className="max-h-32 min-w-0 flex-1 overflow-y-auto pt-1.5 text-sm" aria-live="polite">
-        {working ? (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <LoaderCircleIcon aria-hidden="true" className="size-4 text-info-foreground" />
-            Working on your message
-          </p>
-        ) : reply ? (
-          <ChatMarkdown
-            text={reply}
-            cwd={undefined}
-            threadRef={chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined}
-          />
+      <div className="min-w-0 flex-1 pt-1.5 text-sm">
+        <div
+          className={cn(
+            "overflow-y-auto pr-1 transition-[max-height] duration-200 ease-out",
+            expanded ? "max-h-[45vh]" : "max-h-32",
+          )}
+          aria-live="polite"
+        >
+          {working ? (
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <LoaderCircleIcon aria-hidden="true" className="size-4 text-info-foreground" />
+              Working on your message
+            </p>
+          ) : reply ? (
+            <ChatMarkdown
+              text={reply}
+              cwd={cwd}
+              threadRef={chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined}
+            />
+          ) : null}
+        </div>
+        {!working && hasMore ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            className="mt-1 -ml-2"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Show less" : "Show full message"}
+          </Button>
         ) : null}
       </div>
       <Button
@@ -505,11 +537,13 @@ function GodMessage({
 export function GodBoard({
   god,
   chatKey,
+  cwd,
   working,
   bottomInset,
 }: {
   god: GodId;
   chatKey: string | null;
+  cwd?: string | undefined;
   working: boolean;
   bottomInset: number;
 }) {
@@ -551,7 +585,7 @@ export function GodBoard({
           <DoneStrip cards={board.done} onOpen={openCard} />
         </div>
       )}
-      {thread ? null : <GodMessage god={god} chatKey={chatKey} working={working} />}
+      {thread ? null : <GodMessage god={god} chatKey={chatKey} cwd={cwd} working={working} />}
     </div>
   );
 }

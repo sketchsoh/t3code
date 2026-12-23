@@ -73,6 +73,11 @@ export function buildBoard(
   return board;
 }
 
+/** Whether the god's cabin has any card to show on the board (including done today). */
+export function boardHasCards(board: Board): boolean {
+  return BOARD_COLUMNS.some((column) => board[column].length > 0);
+}
+
 /** What waits on Dern, in the order the open card steps through it. */
 export function boardQueue(board: Board): readonly string[] {
   return [...board.needs, ...board.ready].map((card) => card.key);
