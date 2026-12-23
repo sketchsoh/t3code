@@ -106,6 +106,10 @@ describe("god board", () => {
   it("leaves out a line that only repeats the column", () => {
     expect(boardCardLine({ state: "done", line: "Done" } as MissionThread)).toBeNull();
     expect(boardCardLine({ state: "done", line: "Fixed it" } as MissionThread)).toBe("Fixed it");
+    expect(boardCardLine({ state: "running", line: "Working" } as MissionThread)).toBeNull();
+    expect(boardCardLine({ state: "running", line: "Editing CSS" } as MissionThread)).toBe(
+      "Editing CSS",
+    );
     expect(boardCardLine({ state: "limit", line: null } as MissionThread)).toBe("Limit");
   });
 
