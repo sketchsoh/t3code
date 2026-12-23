@@ -116,6 +116,14 @@ export function extractMarkdownImages(text: string): {
   return { textWithoutImages, images };
 }
 
+/** Visible character count without markdown link URLs (e.g. long t3-thread:// links). */
+function visibleTextLength(markdown: string): number {
+  return markdown
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`~]/g, "")
+    .trim().length;
+}
+
 /**
  * Splits a god's markdown reply into a clean collapsed preview (never slicing a line or block in
  * half) and whether there is more to expand. Normal replies show in full by default; only very
@@ -133,7 +141,7 @@ export function godMessagePreview(text: string): {
   const hasCodeFence = source.includes("```");
   const lineCount = source === "" ? 0 : source.split("\n").length;
 
-  if (!hasCodeFence && source.length <= 700 && lineCount <= 12) {
+  if (!hasCodeFence && visibleTextLength(source) <= 700 && lineCount <= 12) {
     return { preview: source, hasMore: false, images };
   }
 
