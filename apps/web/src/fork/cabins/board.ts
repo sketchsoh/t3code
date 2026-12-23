@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork cabins feature copy */
 import { create } from "zustand";
 
 import { MISSION_STATE_META, type MissionFamily, type MissionThread } from "../mission/model";
@@ -5,6 +6,8 @@ import { type GodId, godOfThread } from "./cabins";
 
 export const BOARD_COLUMNS = ["waiting", "working", "needs", "ready", "done"] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
+export const MAX_RUNNING_JOBS = 4;
+export const START_NOW_TIMEOUT_MS = 45_000;
 
 export interface BoardCard {
   /** The thread the card opens, answers and replies to. */
@@ -35,6 +38,18 @@ function startOfDay(now: number): number {
   return day.getTime();
 }
 
+/** A queued job a god created as an idle thread, waiting for a running slot to open. */
+export function isWaitingPlaceholder(thread: MissionThread): boolean {
+  return (
+    thread.state === "stale" && thread.startedAt === null && thread.threadId.startsWith("mcp:")
+  );
+}
+
+/** Request sent to the god's chat when Dern presses Start now on a waiting card. */
+export function startWaitingJobMessage(card: BoardCard, thread: MissionThread): string {
+  return `Start waiting job "${card.title}" (${thread.threadId}) now if it has not already been started. Read Dern's exact words for it from this chat with t3_thread_read before launching, then archive the placeholder.`;
+}
+
 /** One god's cabin as columns. A race or a thread with subagents is one card. */
 export function buildBoard(
   god: GodId,
@@ -54,8 +69,10 @@ export function buildBoard(
     const lead = threads.get(family.lead);
     const front = threads.get(family.front) ?? lead;
     if (!lead || !front || godOfThread(lead.groupId) !== god) continue;
-    // An empty thread nobody sent anything to is not a job.
-    if (front.state === "stale" && front.startedAt === null) continue;
+    // An empty thread nobody sent anything to is not a job, unless a god queued it.
+    if (front.state === "stale" && front.startedAt === null && !isWaitingPlaceholder(front)) {
+      continue;
+    }
     const column = COLUMN_BY_BUCKET[family.bucket];
     // When the thread entered this state: asked, started, finished or was marked done.
     if (column === "done" && front.since < today) continue;
@@ -240,6 +257,7 @@ function shortFailureReason(error: string): string {
 
 export function boardCardLine(thread: MissionThread | null): string | null {
   if (!thread) return null;
+  if (isWaitingPlaceholder(thread)) return "Waiting for a slot";
   if (thread.state === "failed") {
     return thread.lastError
       ? shortFailureReason(thread.lastError)
@@ -273,11 +291,15 @@ interface GodBoardState {
   readonly doneOpen: boolean;
   /** Number of cards currently flying toward the hidden top-bar Done button. */
   readonly pendingDoneLanding: Partial<Record<GodId, number>>;
+  /** Waiting placeholders that Dern asked the god to start, mapped to when Start now was pressed. */
+  readonly startingKeys: Readonly<Record<string, number>>;
   readonly open: (god: GodId, key: string | null) => void;
   readonly setConversation: (god: GodId, shown: boolean) => void;
   readonly setReplyMode: (god: GodId, mode: GodReplyMode) => void;
   readonly setDoneOpen: (open: boolean) => void;
   readonly adjustPendingDoneLanding: (god: GodId, delta: number) => void;
+  readonly markStarting: (key: string, startedAt: number) => void;
+  readonly clearStarting: (key: string, expectedStartedAt?: number) => void;
 }
 
 export const useGodBoardStore = create<GodBoardState>((set) => ({
@@ -286,6 +308,7 @@ export const useGodBoardStore = create<GodBoardState>((set) => ({
   replyMode: {},
   doneOpen: readDoneOpen(),
   pendingDoneLanding: {},
+  startingKeys: {},
   open: (god, key) =>
     set((state) => ({
       openKey: { ...state.openKey, [god]: key },
@@ -311,4 +334,16 @@ export const useGodBoardStore = create<GodBoardState>((set) => ({
         [god]: Math.max(0, (state.pendingDoneLanding[god] ?? 0) + delta),
       },
     })),
+  markStarting: (key, startedAt) =>
+    set((state) => ({ startingKeys: { ...state.startingKeys, [key]: startedAt } })),
+  clearStarting: (key, expectedStartedAt) =>
+    set((state) => {
+      if (expectedStartedAt !== undefined && state.startingKeys[key] !== expectedStartedAt) {
+        return state;
+      }
+      if (!(key in state.startingKeys)) return state;
+      const next = { ...state.startingKeys };
+      delete next[key];
+      return { startingKeys: next };
+    }),
 }));

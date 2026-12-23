@@ -8,7 +8,10 @@ import {
   buildBoard,
   extractMarkdownImages,
   godMessagePreview,
+  isWaitingPlaceholder,
+  startWaitingJobMessage,
   stepQueue,
+  useGodBoardStore,
 } from "./board";
 
 const NOW = new Date(2026, 11, 23, 18).getTime();
@@ -21,6 +24,7 @@ function job(
 ) {
   const thread = {
     key,
+    threadId: key,
     groupId: options.groupId === undefined ? "cabin-anubis" : options.groupId,
     since: options.since ?? NOW,
     raceId: options.raceId ?? null,
@@ -73,10 +77,50 @@ describe("god board", () => {
     expect(board("hermes", jobs).working.map((card) => card.key)).toEqual(["loose"]);
   });
 
-  it("leaves out empty threads that never ran", () => {
+  it("leaves out empty threads that never ran, except god-queued waiting jobs", () => {
     const empty = job("empty", "wait");
-    const thread = { ...empty.thread, state: "stale", startedAt: null } as MissionThread;
-    expect(board("anubis", [{ ...empty, thread }]).waiting).toEqual([]);
+    const emptyThread = { ...empty.thread, state: "stale", startedAt: null } as MissionThread;
+    const queued = job("mcp:queued-1", "snooze");
+    const queuedThread = {
+      ...queued.thread,
+      state: "stale",
+      startedAt: null,
+    } as MissionThread;
+    expect(isWaitingPlaceholder(emptyThread)).toBe(false);
+    expect(isWaitingPlaceholder(queuedThread)).toBe(true);
+    expect(
+      board("anubis", [
+        { ...empty, thread: emptyThread },
+        { ...queued, thread: queuedThread },
+      ]).waiting.map((card) => card.key),
+    ).toEqual(["mcp:queued-1"]);
+    expect(boardCardLine(queuedThread)).toBe("Waiting for a slot");
+    expect(
+      startWaitingJobMessage(
+        {
+          key: "mcp:queued-1",
+          leadKey: "mcp:queued-1",
+          helperKeys: [],
+          helperAlert: null,
+          memberKeys: ["mcp:queued-1"],
+          raceId: null,
+          title: "Fix tests",
+          since: NOW,
+        },
+        queuedThread,
+      ),
+    ).toContain("t3_thread_read");
+  });
+
+  it("clears starting state only for the matching Start now attempt", () => {
+    const store = useGodBoardStore.getState();
+    store.markStarting("mcp:job-1", 1000);
+    expect(useGodBoardStore.getState().startingKeys["mcp:job-1"]).toBe(1000);
+    store.markStarting("mcp:job-1", 2000);
+    store.clearStarting("mcp:job-1", 1000);
+    expect(useGodBoardStore.getState().startingKeys["mcp:job-1"]).toBe(2000);
+    store.clearStarting("mcp:job-1", 2000);
+    expect(useGodBoardStore.getState().startingKeys["mcp:job-1"]).toBeUndefined();
   });
 
   it("keeps only jobs marked done today in Done", () => {
