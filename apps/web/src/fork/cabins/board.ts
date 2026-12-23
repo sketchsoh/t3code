@@ -47,7 +47,7 @@ export function isWaitingPlaceholder(thread: MissionThread): boolean {
 
 /** Request sent to the god's chat when Dern presses Start now on a waiting card. */
 export function startWaitingJobMessage(card: BoardCard, thread: MissionThread): string {
-  return `Start waiting job "${card.title}" (${thread.threadId}) now if it has not already been started. Read Dern's exact words for it from this chat with t3_thread_read before launching, then archive the placeholder.`;
+  return `Start waiting job "${card.title}" (${thread.threadId}) now, even if 4 or more jobs are already running. Do not wait for a slot: I pressed Start now, which overrides the limit for this one job only. Skip it if it has already started. Read Dern's exact words for it from this chat with t3_thread_read before launching, then archive the placeholder. Other waiting jobs still wait until fewer than 4 are running.`;
 }
 
 /** One god's cabin as columns. A race or a thread with subagents is one card. */
