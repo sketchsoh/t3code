@@ -330,7 +330,9 @@ export function GodDoneToggleButton({ god }: { god: GodId }) {
   const actions = useMissionActions();
   const doneOpen = useGodBoardStore((state) => state.doneOpen);
   const setDoneOpen = useGodBoardStore((state) => state.setDoneOpen);
+  const pendingDoneLanding = useGodBoardStore((state) => state.pendingDoneLanding[god] ?? 0);
   const [over, setOver] = useState(false);
+  const displayedCount = Math.max(0, board.done.length - pendingDoneLanding);
   return (
     <span
       className={cn(
@@ -360,7 +362,7 @@ export function GodDoneToggleButton({ god }: { god: GodId }) {
         onClick={() => setDoneOpen(!doneOpen)}
       >
         <CheckIcon aria-hidden="true" className="size-4" />
-        Done {board.done.length}
+        Done {displayedCount}
       </Button>
     </span>
   );
@@ -890,32 +892,103 @@ export function GodBoard({
   const overlayRef = useRef<HTMLDivElement>(null);
   const flipRef = useRef<FlipController | null>(null);
   const prevLayoutKeyRef = useRef<string | null>(null);
+  const prevDoneKeysRef = useRef<Set<string> | null>(null);
+  const cardSnapshotsRef = useRef<Map<string, { rect: DOMRect; title: string }>>(new Map());
   const columns = (Object.keys(COLUMNS) as OpenColumn[]).filter(
     (col) => doneOpen || col !== "done",
   );
   const layoutKey = columns
     .map((col) => `${col}:${board[col].map((card) => card.key).join(",")}`)
     .join("|");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Run FLIP card transitions when board layout changes on the mounted DOM overlay.
+  const doneKeysKey = board.done.map((card) => card.key).join(",");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Run FLIP card transitions and Done-button glide ghosts when board layout changes.
   useLayoutEffect(() => {
     const container = lanesRef.current;
     const overlay = overlayRef.current;
+    const nextDoneKeys = new Set(doneKeysKey === "" ? [] : doneKeysKey.split(","));
+    const prevDoneKeys = prevDoneKeysRef.current;
+    prevDoneKeysRef.current = nextDoneKeys;
+
     if (!container || !overlay || thread) {
       flipRef.current?.cancel();
       flipRef.current = null;
       prevLayoutKeyRef.current = null;
+      cardSnapshotsRef.current.clear();
       return;
     }
+
+    if (prevDoneKeys && !doneOpen && animatePanels && durationMs > 0) {
+      const targetEl = document.querySelector<HTMLElement>(`[data-god-done-toggle="${god}"]`);
+      if (targetEl) {
+        const targetRect = targetEl.getBoundingClientRect();
+        const targetX = targetRect.left + targetRect.width / 2;
+        const targetY = targetRect.top + targetRect.height / 2;
+        for (const key of nextDoneKeys) {
+          if (prevDoneKeys.has(key)) continue;
+          const snap = cardSnapshotsRef.current.get(key);
+          if (!snap) continue;
+          const ghost = document.createElement("div");
+          ghost.dataset.godDoneGhost = key;
+          ghost.className =
+            "pointer-events-none fixed z-50 flex items-center truncate rounded-xl border border-border/80 bg-card/90 px-3.5 py-2.5 text-sm font-medium text-foreground shadow-lg backdrop-blur-sm";
+          ghost.style.left = `${snap.rect.left}px`;
+          ghost.style.top = `${snap.rect.top}px`;
+          ghost.style.width = `${snap.rect.width}px`;
+          ghost.style.height = `${snap.rect.height}px`;
+          ghost.style.transformOrigin = "center center";
+          ghost.textContent = snap.title;
+          document.body.append(ghost);
+          useGodBoardStore.getState().adjustPendingDoneLanding(god, 1);
+          const dx = targetX - (snap.rect.left + snap.rect.width / 2);
+          const dy = targetY - (snap.rect.top + snap.rect.height / 2);
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            ghost.remove();
+            useGodBoardStore.getState().adjustPendingDoneLanding(god, -1);
+          };
+          const anim = ghost.animate(
+            [
+              { transform: "translate(0px, 0px) scale(1)", opacity: 1 },
+              {
+                transform: `translate(${dx}px, ${dy}px) scale(0.18)`,
+                opacity: 0.15,
+              },
+            ],
+            {
+              duration: durationMs,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              fill: "forwards",
+            },
+          );
+          anim.addEventListener("finish", finish, { once: true });
+          anim.addEventListener("cancel", finish, { once: true });
+        }
+      }
+    }
+
     if (!flipRef.current) {
       flipRef.current = createFlipController(container, overlay);
       flipRef.current.commit("none");
       prevLayoutKeyRef.current = layoutKey;
-      return;
+    } else if (prevLayoutKeyRef.current !== layoutKey) {
+      prevLayoutKeyRef.current = layoutKey;
+      flipRef.current.commit(animatePanels ? "full" : "none");
     }
-    if (prevLayoutKeyRef.current === layoutKey) return;
-    prevLayoutKeyRef.current = layoutKey;
-    flipRef.current.commit(animatePanels ? "full" : "none");
-  }, [animatePanels, layoutKey, thread]);
+
+    const nextSnapshots = new Map<string, { rect: DOMRect; title: string }>();
+    for (const el of container.querySelectorAll<HTMLElement>("[data-god-card]")) {
+      const key = el.getAttribute("data-god-card");
+      if (!key) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const heading = el.querySelector<HTMLElement>("h3, p, button");
+      const title = (heading?.textContent ?? el.textContent ?? "").trim().slice(0, 80);
+      nextSnapshots.set(key, { rect, title });
+    }
+    cardSnapshotsRef.current = nextSnapshots;
+  }, [animatePanels, doneKeysKey, doneOpen, durationMs, god, layoutKey, thread]);
   const openCard = (card: BoardCard) =>
     card.raceId === null ? open(god, card.key) : void actions.openRace(card.raceId);
   const openCardData =
