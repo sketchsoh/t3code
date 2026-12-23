@@ -153,8 +153,8 @@ export function boardCardLine(thread: MissionThread | null): string | null {
   if (thread.state === "failed") return thread.lastError ?? MISSION_STATE_META.failed.label;
   const label = MISSION_STATE_META[thread.state].label;
   const line = thread.line?.trim() || label;
-  // The Ready column already says it is done.
-  return thread.state === "done" && line === label ? null : line;
+  // The Ready and Working columns already say what state the card is in.
+  return (thread.state === "done" || thread.state === "running") && line === label ? null : line;
 }
 
 interface GodBoardState {
