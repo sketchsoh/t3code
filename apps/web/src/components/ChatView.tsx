@@ -361,7 +361,6 @@ import {
 } from "../state/environments";
 import {
   readProjects,
-  readThreadShell,
   resolveThreadDetailRef,
   useEnvironmentSupportsServerBrowser,
   useProject,
@@ -4309,6 +4308,11 @@ export default function ChatView(props: ChatViewProps) {
     focusComposer: scheduleComposerFocusStable,
   };
 
+  const detailsTaskList = useThreadStructureValue(
+    embedded ? null : routeThreadDetailRef,
+    findLatestTaskList,
+  );
+
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
   }
@@ -4432,7 +4436,6 @@ export default function ChatView(props: ChatViewProps) {
     projectId: detailsProjectId,
     worktreePath: detailsWorktreePath,
   } = activeThread;
-  const detailsTaskList = useThreadStructureValue(embedded ? null : routeThreadDetailRef, findLatestTaskList);
 
   const content = (
     <div
