@@ -16,6 +16,7 @@ import { type ReactNode, useState } from "react";
 
 import ChatMarkdown from "../../components/ChatMarkdown";
 import { Button } from "../../components/ui/button";
+import { Spinner } from "../../components/ui/spinner";
 import { cn } from "../../lib/utils";
 import { GraphPendingCard } from "../mission/graph/GraphPendingCard";
 import { agoLabel, type MissionThread } from "../mission/model";
@@ -41,6 +42,7 @@ import {
   boardHasCards,
   boardQueue,
   buildBoard,
+  godMessagePreview,
   stepQueue,
   useGodBoardStore,
 } from "./board";
@@ -481,54 +483,66 @@ function GodMessage({
   const reply = useMissionLatestReplyMarkdown(chatKey);
   const setConversation = useGodBoardStore((state) => state.setConversation);
   const [expanded, setExpanded] = useState(false);
-  const hasMore = reply !== null && (reply.length > 220 || reply.split("\n").length > 3);
+  const { preview, hasMore } =
+    reply !== null ? godMessagePreview(reply) : { preview: "", hasMore: false };
+  const shown = expanded || !hasMore ? (reply ?? "") : preview;
   return (
-    <div className="mx-auto mt-3 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3.5">
-      <GodFace god={god} size={36} />
-      <div className="min-w-0 flex-1 pt-1.5 text-sm">
+    <div
+      data-god-message={god}
+      data-god-message-expanded={expanded ? "true" : "false"}
+      className="mx-auto mt-3 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3"
+    >
+      <GodFace god={god} size={32} />
+      <div className="min-w-0 flex-1 pt-0.5 text-sm">
         <div
           className={cn(
-            "overflow-y-auto pr-1 transition-[max-height] duration-200 ease-out",
-            expanded ? "max-h-[45vh]" : "max-h-32",
+            "min-w-0",
+            expanded
+              ? "max-h-[40vh] overflow-y-auto rounded-xl border border-border/70 bg-card/60 px-3.5 py-2.5 pr-2 [scrollbar-width:thin]"
+              : "overflow-hidden",
           )}
           aria-live="polite"
         >
           {working ? (
             <p className="flex items-center gap-2 text-muted-foreground">
-              <LoaderCircleIcon aria-hidden="true" className="size-4 text-info-foreground" />
+              <span className="inline-flex text-info-foreground">
+                <Spinner size="md" aria-hidden="true" />
+              </span>
               Working on your message
             </p>
-          ) : reply ? (
+          ) : shown ? (
             <ChatMarkdown
-              text={reply}
+              text={shown}
               cwd={cwd}
               threadRef={chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined}
             />
           ) : null}
         </div>
-        {!working && hasMore ? (
+        <div className="mt-1.5 flex items-center gap-1">
+          {!working && hasMore ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="-ml-2"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? "Show less" : "Show full message"}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="xs"
             variant="ghost-muted"
-            className="mt-1 -ml-2"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
+            className={!working && hasMore ? undefined : "-ml-2"}
+            onClick={() => setConversation(god, true)}
           >
-            {expanded ? "Show less" : "Show full message"}
+            <MessagesSquareIcon aria-hidden="true" className="size-3.5" />
+            Conversation
           </Button>
-        ) : null}
+        </div>
       </div>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost-muted"
-        className="mt-0.5"
-        onClick={() => setConversation(god, true)}
-      >
-        <MessagesSquareIcon aria-hidden="true" className="size-4" />
-        Conversation
-      </Button>
     </div>
   );
 }
