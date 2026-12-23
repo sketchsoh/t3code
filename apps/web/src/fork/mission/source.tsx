@@ -1,3 +1,4 @@
+import type { ChatAttachment } from "@t3tools/contracts";
 import { Option } from "effect";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
@@ -440,7 +441,11 @@ export interface MissionActions {
   allow: (input: MissionAllowInput) => Promise<MissionActionResult>;
   deny: (input: MissionDenyInput) => Promise<MissionActionResult>;
   approvePlan: (input: MissionApprovePlanInput) => Promise<MissionActionResult>;
-  message: (key: string, text: string) => Promise<MissionActionResult>;
+  message: (
+    key: string,
+    text: string,
+    attachments?: readonly ChatAttachment[],
+  ) => Promise<MissionActionResult>;
   messageMany: (keys: MissionKeys, text: string) => Promise<MissionActionResult>;
   retry: (key: string, harnessId?: string) => Promise<MissionActionResult>;
   settle: (keys: MissionKeys) => Promise<MissionActionResult>;

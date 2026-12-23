@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork cabins feature copy */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ChatAttachment, EnvironmentId } from "@t3tools/contracts";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -14,12 +15,16 @@ import {
   LoaderCircleIcon,
   MessagesSquareIcon,
 } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Option } from "effect";
+import { type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
+import { useAssetUrlState } from "../../assets/assetUrls";
+import { ExpandedImageDialog } from "../../components/chat/ExpandedImageDialog";
 import ChatMarkdown from "../../components/ChatMarkdown";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { toastManager } from "../../components/ui/toast";
+import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { usePanelAnimationSettings } from "../../panelAnimations";
 import { createFlipController, type FlipController } from "../mission/flip";
@@ -32,6 +37,7 @@ import {
   useMissionArtifactPreview,
   useMissionArtifacts,
   useMissionFamilies,
+  useMissionHistory,
   useMissionLatestReplyMarkdown,
   useMissionNow,
   useMissionPending,
@@ -47,16 +53,18 @@ import {
   boardHasCards,
   boardQueue,
   buildBoard,
+  extractMarkdownImages,
   type GodMessageImage,
   godMessagePreview,
   isWaitingPlaceholder,
   MAX_RUNNING_JOBS,
+  plainFailure,
   START_NOW_TIMEOUT_MS,
   startWaitingJobMessage,
   stepQueue,
   useGodBoardStore,
 } from "./board";
-import { GODS, type GodId } from "./cabins";
+import { GODS, type GodId, withoutBrief } from "./cabins";
 import { GodFace } from "./GodFace";
 
 const COLUMNS = {
@@ -539,7 +547,7 @@ function Column({
   );
 }
 
-const TABS = ["Preview", "Changes", "Reply"] as const;
+const TABS = ["Preview", "Changes", "Conversation"] as const;
 type Tab = (typeof TABS)[number];
 
 function Diff({ artifact }: { artifact: MissionArtifact }) {
@@ -593,43 +601,251 @@ function HelperStrip({
   );
 }
 
+function JobPicture({
+  environmentId,
+  attachment,
+}: {
+  environmentId: EnvironmentId;
+  attachment: ChatAttachment;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const asset = useAssetUrlState(environmentId, {
+    _tag: "attachment",
+    attachmentId: attachment.id,
+    fileName: attachment.name,
+    mimeType: attachment.mimeType,
+  });
+  if (attachment.type !== "image" || asset._tag !== "Success") {
+    return (
+      <span className="rounded-lg border border-border/60 px-2 py-1 text-xs text-muted-foreground">
+        {attachment.name}
+      </span>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="cursor-pointer overflow-hidden rounded-lg border border-border/70"
+        aria-label={`Open ${attachment.name}`}
+        onClick={() => setExpanded(true)}
+      >
+        <img src={asset.url} alt={attachment.name} className="h-40 max-w-72 object-contain" />
+      </button>
+      {expanded ? (
+        <ExpandedImageDialog
+          preview={{ images: [{ src: asset.url, name: attachment.name }], index: 0 }}
+          onClose={() => setExpanded(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Failure({ error }: { error: string }) {
+  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      role="alert"
+      data-god-card-error=""
+      className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5"
+    >
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-foreground">{plainFailure(error)}</p>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          Details
+          <ChevronRightIcon
+            aria-hidden="true"
+            className={cn(
+              "size-3",
+              animatePanels && "transition-transform motion-reduce:transition-none",
+              open && "rotate-90",
+            )}
+          />
+        </Button>
+      </div>
+      <div
+        className={cn(
+          "grid ease-out motion-reduce:transition-none",
+          animatePanels && "transition-[grid-template-rows,opacity]",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+        style={{ transitionDuration: animatePanels ? `${durationMs}ms` : "0ms" }}
+        aria-hidden={!open || undefined}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <p className="pt-2 text-xs whitespace-pre-wrap wrap-break-word text-muted-foreground">
+            {error}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Conversation({ thread, working }: { thread: MissionThread; working: boolean }) {
+  const history = useMissionHistory(thread.key);
+  const reply = useMissionLatestReplyMarkdown(thread.key);
+  const threadRef = parseScopedThreadKey(thread.key) ?? undefined;
+  const messages = (history ? Option.getOrNull(history.data) : null)?.messages.filter(
+    (message) => message.role === "user" || message.role === "assistant",
+  );
+  const prompt = thread.prompt ? withoutBrief(thread.prompt) : "";
+  return (
+    <div className="flex w-full flex-col gap-4 px-5 py-4 text-sm">
+      {messages && messages.length > 0 ? (
+        messages.map((message) => {
+          const mine = message.role === "user";
+          const text = mine ? withoutBrief(message.text) : message.text;
+          const attachments = message.attachments ?? [];
+          if (text.trim() === "" && attachments.length === 0) return null;
+          const parsed = mine ? null : extractMarkdownImages(text);
+          return (
+            <div
+              key={message.id}
+              data-god-job-message={message.role}
+              className={cn(
+                "flex min-w-0 flex-col gap-2 text-foreground",
+                mine &&
+                  "ml-auto max-w-[80%] rounded-2xl border border-border/60 bg-muted/50 px-3.5 py-2.5",
+              )}
+            >
+              {parsed && parsed.images.length > 1 ? (
+                <>
+                  {parsed.textWithoutImages ? (
+                    <ChatMarkdown
+                      text={parsed.textWithoutImages}
+                      cwd={undefined}
+                      threadRef={threadRef}
+                    />
+                  ) : null}
+                  <GodMessageImages images={parsed.images} cwd={undefined} chatKey={thread.key} />
+                </>
+              ) : text ? (
+                <ChatMarkdown text={text} cwd={undefined} threadRef={threadRef} lineBreaks={mine} />
+              ) : null}
+              {attachments.length > 0 && threadRef ? (
+                <div className="flex flex-wrap gap-2">
+                  {attachments.map((attachment) => (
+                    <JobPicture
+                      key={attachment.id}
+                      environmentId={threadRef.environmentId}
+                      attachment={attachment}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })
+      ) : (
+        <>
+          {prompt ? (
+            <div className="ml-auto max-w-[80%] rounded-2xl border border-border/60 bg-muted/50 px-3.5 py-2.5 text-foreground">
+              <ChatMarkdown text={prompt} cwd={undefined} threadRef={threadRef} lineBreaks />
+            </div>
+          ) : null}
+          {reply ? (
+            <ChatMarkdown text={reply} cwd={undefined} threadRef={threadRef} />
+          ) : thread.state === "failed" && thread.lastError ? null : (
+            <p className="text-muted-foreground">{boardCardLine(thread)}</p>
+          )}
+        </>
+      )}
+      {thread.state === "failed" && thread.lastError ? <Failure error={thread.lastError} /> : null}
+      {working ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="inline-flex text-info-foreground">
+            <Spinner size="sm" aria-hidden="true" />
+          </span>
+          Working…
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function OpenCard({
   thread,
   card,
   threads,
   queue,
+  closing,
+  onClosed,
   onOpen,
 }: {
   thread: MissionThread;
   card: BoardCard | null;
   threads: ReadonlyMap<string, MissionThread>;
   queue: readonly string[];
+  closing: boolean;
+  onClosed: () => void;
   onOpen: (key: string | null) => void;
 }) {
   const actions = useMissionActions();
+  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
   const artifacts = useMissionArtifacts(thread.key, true);
-  const reply = useMissionLatestReplyMarkdown(thread.key);
   const pending = useMissionPending(thread.key, true);
   const [picked, setPicked] = useState<Tab | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Follows the newest message until Dern scrolls up.
+  const stickRef = useRef(true);
+  const lastTopRef = useRef(0);
   const picture = pictureOf(artifacts);
   const diffs = artifacts.filter((artifact) => artifact.kind === "diff");
-  const ready: Record<Tab, boolean> = {
-    Preview: picture !== undefined,
-    Changes: diffs.length > 0,
-    Reply: true,
-  };
-  const tab =
-    picked !== null && ready[picked]
-      ? picked
-      : pending === null && ready.Preview
-        ? "Preview"
-        : "Reply";
+  const visibleTabs = TABS.filter((label) =>
+    label === "Preview" ? picture !== undefined : label === "Changes" ? diffs.length > 0 : true,
+  );
+  const tab = picked !== null && visibleTabs.includes(picked) ? picked : "Conversation";
   const position = queue.indexOf(thread.key);
   const previous = stepQueue(queue, thread.key, -1);
   const next = stepQueue(queue, thread.key, 1);
   const finished = thread.state === "done" || thread.state === "pr" || thread.state === "stopped";
+  const toBottom = () => {
+    const node = scrollRef.current;
+    if (node && stickRef.current) node.scrollTop = node.scrollHeight;
+  };
+  const measure = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    // The scroller is watched too: a footer arriving late shrinks it under the newest message.
+    return observeResize([node, node.parentElement!], () => {
+      setHeight(node.offsetHeight);
+      toBottom();
+    });
+  };
+  const finishClose = useEffectEvent(onClosed);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Plays the panel in and out with the Web Animations API.
+  useLayoutEffect(() => {
+    const node = sectionRef.current;
+    if (!node || !animatePanels) {
+      if (closing) finishClose();
+      return;
+    }
+    const shown = { opacity: 1, transform: "translateY(0px) scale(1)" };
+    const hidden = { opacity: 0, transform: "translateY(12px) scale(0.98)" };
+    const animation = node.animate(closing ? [shown, hidden] : [hidden, shown], {
+      duration: durationMs,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: closing ? "forwards" : "none",
+    });
+    if (closing) animation.addEventListener("finish", () => finishClose(), { once: true });
+    return () => animation.cancel();
+  }, [animatePanels, closing, durationMs]);
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card/80">
+    <section
+      ref={sectionRef}
+      data-god-open-card={thread.key}
+      className="flex max-h-full min-h-0 origin-top flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/85 shadow-sm backdrop-blur-md"
+    >
       <header className="flex shrink-0 items-center gap-2 border-b border-border p-2">
         <Button type="button" size="sm" variant="ghost" onClick={() => onOpen(null)}>
           <ArrowLeftIcon aria-hidden="true" className="size-4" />
@@ -663,21 +879,26 @@ function OpenCard({
             </Button>
           </div>
         ) : null}
-        <div className="flex shrink-0 gap-1">
-          {TABS.map((label) => (
-            <Button
-              key={label}
-              type="button"
-              size="sm"
-              variant={label === tab ? "secondary" : "ghost"}
-              aria-pressed={label === tab}
-              disabled={!ready[label]}
-              onClick={() => setPicked(label)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
+        {visibleTabs.length > 1 ? (
+          <div className="flex shrink-0 gap-1">
+            {visibleTabs.map((label) => (
+              <Button
+                key={label}
+                type="button"
+                size="sm"
+                variant={label === tab ? "secondary" : "ghost"}
+                aria-pressed={label === tab}
+                onClick={() => {
+                  stickRef.current = label === "Conversation";
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                  setPicked(label);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
       </header>
       {card && card.helperKeys.length > 0 ? (
         <HelperStrip
@@ -686,27 +907,42 @@ function OpenCard({
           onOpenHelper={(key) => void actions.open(key)}
         />
       ) : null}
-      <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-        {tab === "Preview" && picture ? (
-          <Picture artifact={picture} large />
-        ) : tab === "Changes" ? (
-          diffs.map((artifact) => <Diff key={artifact.id} artifact={artifact} />)
-        ) : (
-          <div className="mx-auto max-w-3xl p-5 text-sm">
-            {thread.prompt ? (
-              <p className="mb-5 whitespace-pre-wrap text-muted-foreground">{thread.prompt}</p>
-            ) : null}
-            {reply ? (
-              <ChatMarkdown
-                text={reply}
-                cwd={undefined}
-                threadRef={parseScopedThreadKey(thread.key) ?? undefined}
-              />
-            ) : (
-              <p className="text-foreground">{boardCardLine(thread)}</p>
-            )}
-          </div>
-        )}
+      <div
+        ref={scrollRef}
+        data-god-job-scroll=""
+        className="scrollbar-gutter-both min-h-0 shrink overflow-y-auto ease-out motion-reduce:transition-none"
+        style={{
+          height: height ?? undefined,
+          transitionProperty: "height",
+          transitionDuration: animatePanels ? `${durationMs}ms` : "0ms",
+        }}
+        onScroll={(event) => {
+          const node = event.currentTarget;
+          // Only scrolling up lets go: a late scroll event can see content that has since grown.
+          const up = node.scrollTop < lastTopRef.current;
+          lastTopRef.current = node.scrollTop;
+          if (node.scrollHeight - node.scrollTop - node.clientHeight < 40) {
+            stickRef.current = tab === "Conversation";
+          } else if (up) {
+            stickRef.current = false;
+          }
+        }}
+        onTransitionEnd={toBottom}
+      >
+        <div ref={measure}>
+          {tab === "Preview" && picture ? (
+            <div className="h-[60vh]">
+              <Picture artifact={picture} large />
+            </div>
+          ) : tab === "Changes" ? (
+            diffs.map((artifact) => <Diff key={artifact.id} artifact={artifact} />)
+          ) : (
+            <Conversation
+              thread={thread}
+              working={thread.state === "running" && pending === null}
+            />
+          )}
+        </div>
       </div>
       <footer className="flex shrink-0 items-end gap-2 border-t border-border p-2 empty:hidden">
         <div className="min-w-0 flex-1">
@@ -956,7 +1192,14 @@ export function GodBoard({
   const doneOpen = useGodBoardStore((state) => state.doneOpen);
   const openKey = useGodBoardStore((state) => state.openKey[god] ?? null);
   const open = useGodBoardStore((state) => state.open);
-  const thread = useMissionThread(openKey);
+  // A closed job stays mounted until its panel has animated out.
+  const [seenKey, setSeenKey] = useState(openKey);
+  const [closingKey, setClosingKey] = useState<string | null>(null);
+  if (seenKey !== openKey) {
+    setSeenKey(openKey);
+    setClosingKey(openKey === null && animatePanels ? seenKey : null);
+  }
+  const thread = useMissionThread(openKey ?? closingKey);
   const actions = useMissionActions();
   const lanesRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -1041,6 +1284,9 @@ export function GodBoard({
     if (!flipRef.current) {
       flipRef.current = createFlipController(container, overlay);
       flipRef.current.commit("none");
+      if (animatePanels) {
+        container.animate([{ opacity: 0 }, { opacity: 1 }], { duration: durationMs });
+      }
       prevLayoutKeyRef.current = layoutKey;
     } else if (prevLayoutKeyRef.current !== layoutKey) {
       prevLayoutKeyRef.current = layoutKey;
@@ -1061,11 +1307,12 @@ export function GodBoard({
   }, [animatePanels, doneKeysKey, doneOpen, durationMs, god, layoutKey, thread]);
   const openCard = (card: BoardCard) =>
     card.raceId === null ? open(god, card.key) : void actions.openRace(card.raceId);
+  const shownKey = openKey ?? closingKey;
   const openCardData =
-    openKey === null
+    shownKey === null
       ? null
       : (BOARD_COLUMNS_SEARCH.flatMap((col) => board[col]).find(
-          (card) => card.key === openKey || card.memberKeys.includes(openKey),
+          (card) => card.key === shownKey || card.memberKeys.includes(shownKey),
         ) ?? null);
   return (
     <div
@@ -1081,6 +1328,8 @@ export function GodBoard({
             card={openCardData}
             threads={threads}
             queue={boardQueue(board)}
+            closing={openKey === null}
+            onClosed={() => setClosingKey(null)}
             onOpen={(key) => open(god, key)}
           />
         </div>
@@ -1123,7 +1372,6 @@ export function GodReplyTarget({ god }: { god: GodId }) {
   const openKey = useGodBoardStore((state) => state.openKey[god] ?? null);
   const conversation = useGodBoardStore((state) => state.conversation[god] === true);
   const replyMode = useGodBoardStore((state) => state.replyMode[god] ?? "job");
-  const open = useGodBoardStore((state) => state.open);
   const setConversation = useGodBoardStore((state) => state.setConversation);
   const setReplyMode = useGodBoardStore((state) => state.setReplyMode);
   const thread = useMissionThread(openKey);
@@ -1164,15 +1412,6 @@ export function GodReplyTarget({ god }: { god: GodId }) {
       >
         <GodFace god={god} size={14} />
         {GODS[god].name}
-      </Button>
-      <Button
-        type="button"
-        size="xs"
-        variant="ghost-muted"
-        className="ml-auto shrink-0"
-        onClick={() => open(god, null)}
-      >
-        Back to board
       </Button>
     </div>
   );
