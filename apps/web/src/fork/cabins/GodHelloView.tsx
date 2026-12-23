@@ -4,6 +4,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentId, ServerSettings } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
+import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -21,6 +22,7 @@ import { environmentSummaries } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { CabinRulesButton } from "../mission/overview/CabinRulesButton";
 import {
   DERN_CODE_REPO_KEY,
   GODS,
@@ -38,6 +40,7 @@ import {
   resolveHomeMachine,
   resolveHomeTarget,
 } from "./cabinsHome";
+import { GodBoard, GodDoneToggleButton } from "./GodBoard";
 import { GodFace } from "./GodFace";
 import { homeTargetAtom } from "./navigation";
 
@@ -208,13 +211,56 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
                 onAction: () => void navigate({ to: "/settings/providers" }),
               };
 
+  const showBlockedBoard = !home.ok && home.reason === "provider-unavailable" && !existingChat;
+
   return (
     <SidebarInset className="flex h-dvh min-h-0 flex-col overflow-hidden">
       <WorkspacePageHeader electron={isElectron}>
-        <GodFace god={god} size={20} />
-        <h1 className="truncate font-semibold text-sm text-foreground">{GODS[god].name}</h1>
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <GodFace god={god} size={20} />
+            <h1 className="truncate font-semibold text-sm text-foreground">{GODS[god].name}</h1>
+            {showBlockedBoard ? (
+              <span className="truncate text-sm text-muted-foreground">{GODS[god].job}</span>
+            ) : null}
+          </div>
+          {showBlockedBoard ? (
+            <div className="flex shrink-0 items-center gap-2">
+              <CabinRulesButton god={god} />
+              <GodDoneToggleButton god={god} />
+            </div>
+          ) : null}
+        </div>
       </WorkspacePageHeader>
-      {blocker ? (
+      {showBlockedBoard && blocker ? (
+        <div className="relative flex min-h-0 flex-1 flex-col bg-background">
+          <GodBoard god={god} chatKey={null} working={false} bottomInset={108} />
+          <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-20 px-5 pb-4">
+            <div
+              role="alert"
+              data-god-composer-blocked={god}
+              className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/85 px-4 py-3 shadow-sm backdrop-blur-md"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-sm text-foreground">{blocker.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{blocker.detail}</p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                onClick={blocker.onAction}
+              >
+                {blocker.actionLabel}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : blocker ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-6">
           <div
             role="alert"
