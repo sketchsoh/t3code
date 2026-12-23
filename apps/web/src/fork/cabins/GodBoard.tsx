@@ -325,6 +325,47 @@ function Card({
   );
 }
 
+export function GodDoneToggleButton({ god }: { god: GodId }) {
+  const board = useGodBoard(god);
+  const actions = useMissionActions();
+  const doneOpen = useGodBoardStore((state) => state.doneOpen);
+  const setDoneOpen = useGodBoardStore((state) => state.setDoneOpen);
+  const [over, setOver] = useState(false);
+  return (
+    <span
+      className={cn(
+        "inline-flex rounded-md border border-transparent transition-colors duration-150",
+        over && "border-success bg-success/15",
+      )}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        const keys = event.dataTransfer.getData(DRAG_TYPE);
+        if (!keys) return;
+        event.preventDefault();
+        void actions.settle(JSON.parse(keys) as string[]);
+      }}
+    >
+      <Button
+        type="button"
+        size="sm"
+        variant={doneOpen ? "secondary" : "ghost"}
+        aria-pressed={doneOpen}
+        data-god-done-toggle={god}
+        onClick={() => setDoneOpen(!doneOpen)}
+      >
+        <CheckIcon aria-hidden="true" className="size-4" />
+        Done {board.done.length}
+      </Button>
+    </span>
+  );
+}
+
 function Column({
   column,
   cards,
@@ -337,17 +378,11 @@ function Column({
   onOpen: (card: BoardCard) => void;
 }) {
   const actions = useMissionActions();
-  const doneOpen = useGodBoardStore((state) => state.doneOpen);
-  const setDoneOpen = useGodBoardStore((state) => state.setDoneOpen);
-  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
   const [shown, setShown] = useState(COLUMN_PAGE);
   const [over, setOver] = useState(false);
   const [label, Icon, tone, emptyText] = COLUMNS[column];
   const active = cards.length > 0;
   const isDone = column === "done";
-  const transitionStyle = animatePanels
-    ? { transitionDuration: `${durationMs}ms` }
-    : { transitionDuration: "0ms" };
   return (
     <section
       aria-label={label}
@@ -405,66 +440,8 @@ function Column({
         >
           {cards.length}
         </span>
-        {isDone ? (
-          <button
-            type="button"
-            aria-expanded={doneOpen}
-            aria-label={doneOpen ? "Hide done cards" : "Show done cards"}
-            onClick={() => setDoneOpen(!doneOpen)}
-            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-          >
-            <ChevronRightIcon
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
-                doneOpen && "rotate-90",
-              )}
-            />
-          </button>
-        ) : null}
       </header>
-      {isDone ? (
-        <div
-          className={cn(
-            "grid min-h-0 ease-out motion-reduce:transition-none",
-            animatePanels && "transition-[grid-template-rows,opacity]",
-            doneOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-          )}
-          style={transitionStyle}
-          aria-hidden={!doneOpen || undefined}
-        >
-          <div className="min-h-0 overflow-hidden">
-            {active ? (
-              <div className="mt-1.5 flex max-h-[60vh] min-h-0 flex-col gap-2 overflow-y-auto border-t border-border/50 pt-2 [scrollbar-width:none]">
-                {cards.slice(0, shown).map((card) => (
-                  <Card
-                    key={card.key}
-                    card={card}
-                    column={column}
-                    threads={threads}
-                    onOpen={onOpen}
-                  />
-                ))}
-                {cards.length > shown ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="shrink-0"
-                    onClick={() => setShown((count) => count + COLUMN_PAGE)}
-                  >
-                    Show {Math.min(COLUMN_PAGE, cards.length - shown)} more
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              <p className="mt-1.5 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
-                {emptyText}
-              </p>
-            )}
-          </div>
-        </div>
-      ) : active ? (
+      {active ? (
         <div className="mt-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-t border-border/50 pt-2 [scrollbar-width:none]">
           {cards.slice(0, shown).map((card) => (
             <Card key={card.key} card={card} column={column} threads={threads} onOpen={onOpen} />
@@ -482,7 +459,7 @@ function Column({
           ) : null}
         </div>
       ) : (
-        <p className="mt-1 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
+        <p className="mt-1.5 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
           {emptyText}
         </p>
       )}
@@ -903,7 +880,8 @@ export function GodBoard({
 }) {
   const board = useGodBoard(god);
   const threads = useMissionThreads();
-  const { active: animatePanels } = usePanelAnimationSettings();
+  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
+  const doneOpen = useGodBoardStore((state) => state.doneOpen);
   const openKey = useGodBoardStore((state) => state.openKey[god] ?? null);
   const open = useGodBoardStore((state) => state.open);
   const thread = useMissionThread(openKey);
@@ -912,7 +890,10 @@ export function GodBoard({
   const overlayRef = useRef<HTMLDivElement>(null);
   const flipRef = useRef<FlipController | null>(null);
   const prevLayoutKeyRef = useRef<string | null>(null);
-  const layoutKey = (["waiting", "working", "needs", "ready", "done"] as const)
+  const columns = (Object.keys(COLUMNS) as OpenColumn[]).filter(
+    (col) => doneOpen || col !== "done",
+  );
+  const layoutKey = columns
     .map((col) => `${col}:${board[col].map((card) => card.key).join(",")}`)
     .join("|");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Run FLIP card transitions when board layout changes on the mounted DOM overlay.
@@ -937,7 +918,6 @@ export function GodBoard({
   }, [animatePanels, layoutKey, thread]);
   const openCard = (card: BoardCard) =>
     card.raceId === null ? open(god, card.key) : void actions.openRace(card.raceId);
-  const columns = Object.keys(COLUMNS) as OpenColumn[];
   const openCardData =
     openKey === null
       ? null
@@ -963,7 +943,19 @@ export function GodBoard({
         </div>
       ) : (
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1880px] flex-1 flex-col">
-          <div ref={lanesRef} className="grid min-h-0 w-full flex-1 grid-cols-5 items-start gap-3">
+          <div
+            ref={lanesRef}
+            className={cn(
+              "grid min-h-0 w-full flex-1 items-start gap-3 ease-out motion-reduce:transition-none",
+              animatePanels && "transition-[grid-template-columns]",
+              doneOpen ? "grid-cols-5" : "grid-cols-4",
+            )}
+            style={
+              animatePanels
+                ? { transitionDuration: `${durationMs}ms` }
+                : { transitionDuration: "0ms" }
+            }
+          >
             {columns.map((column) => (
               <Column
                 key={column}
