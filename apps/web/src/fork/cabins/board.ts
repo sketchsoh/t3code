@@ -228,9 +228,23 @@ export function stepQueue(queue: readonly string[], key: string, step: 1 | -1): 
   return queue[index + step] ?? null;
 }
 
+function shortFailureReason(error: string): string {
+  return (
+    error
+      .replace(/\s*provider-session:[^\s]+/gi, "")
+      .replace(/\s*session:[^\s]+/gi, "")
+      .trim()
+      .replace(/[:.,;\s]+$/, "") || MISSION_STATE_META.failed.label
+  );
+}
+
 export function boardCardLine(thread: MissionThread | null): string | null {
   if (!thread) return null;
-  if (thread.state === "failed") return thread.lastError ?? MISSION_STATE_META.failed.label;
+  if (thread.state === "failed") {
+    return thread.lastError
+      ? shortFailureReason(thread.lastError)
+      : MISSION_STATE_META.failed.label;
+  }
   const label = MISSION_STATE_META[thread.state].label;
   const line = thread.line?.trim() || label;
   // The Ready and Working columns already say what state the card is in.

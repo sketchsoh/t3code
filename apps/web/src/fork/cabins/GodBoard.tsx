@@ -250,7 +250,9 @@ function Card({
               {card.helperAlert === "failed"
                 ? " failed"
                 : card.helperAlert === "needs"
-                  ? " needs you"
+                  ? card.helperKeys.length === 1
+                    ? " needs you"
+                    : " need you"
                   : ""}
               <ChevronRightIcon
                 aria-hidden="true"
@@ -261,19 +263,28 @@ function Card({
               />
             </button>
           ) : null}
-          <span className="ml-auto shrink-0 tabular-nums">{agoLabel(card.since, now)}</span>
-          {column === "ready" ? (
-            <span className="relative -mr-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => void actions.settle(card.memberKeys)}
-              >
-                Done
-              </Button>
+          <div className="relative ml-auto flex shrink-0 items-center">
+            <span
+              className={cn(
+                "tabular-nums",
+                column === "ready" && "group-focus-within:opacity-0 group-hover:opacity-0",
+              )}
+            >
+              {agoLabel(card.since, now)}
             </span>
-          ) : null}
+            {column === "ready" ? (
+              <span className="absolute right-0 -mr-1.5 hidden group-focus-within:inline-flex group-hover:inline-flex">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void actions.settle(card.memberKeys)}
+                >
+                  Done
+                </Button>
+              </span>
+            ) : null}
+          </div>
         </div>
         {card.helperKeys.length > 0 ? (
           <div
@@ -334,7 +345,6 @@ function Column({
   const [label, Icon, tone, emptyText] = COLUMNS[column];
   const active = cards.length > 0;
   const isDone = column === "done";
-  const showBody = !isDone || doneOpen;
   const transitionStyle = animatePanels
     ? { transitionDuration: `${durationMs}ms` }
     : { transitionDuration: "0ms" };
@@ -368,12 +378,7 @@ function Column({
         isDone && over && "border-success bg-success/15",
       )}
     >
-      <header
-        className={cn(
-          "flex h-7 shrink-0 items-center gap-2 px-1 text-sm",
-          active && showBody && "mb-2 border-b border-border/50 pb-2",
-        )}
-      >
+      <header className="flex h-7 shrink-0 items-center gap-2 px-1 text-sm">
         {column === "working" && active ? (
           <span className="inline-flex text-info-foreground">
             <Spinner size="sm" aria-hidden="true" />
@@ -430,7 +435,7 @@ function Column({
         >
           <div className="min-h-0 overflow-hidden">
             {active ? (
-              <div className="flex max-h-[60vh] min-h-0 flex-col gap-2 overflow-y-auto [scrollbar-width:none]">
+              <div className="mt-1.5 flex max-h-[60vh] min-h-0 flex-col gap-2 overflow-y-auto border-t border-border/50 pt-2 [scrollbar-width:none]">
                 {cards.slice(0, shown).map((card) => (
                   <Card
                     key={card.key}
@@ -453,14 +458,14 @@ function Column({
                 ) : null}
               </div>
             ) : (
-              <p className="mt-1 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
+              <p className="mt-1.5 rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs text-muted-foreground/80">
                 {emptyText}
               </p>
             )}
           </div>
         </div>
       ) : active ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto [scrollbar-width:none]">
+        <div className="mt-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-t border-border/50 pt-2 [scrollbar-width:none]">
           {cards.slice(0, shown).map((card) => (
             <Card key={card.key} card={card} column={column} threads={threads} onOpen={onOpen} />
           ))}
@@ -742,6 +747,8 @@ function GodMessageBody({
         : parsed.preview
       : parsed.preview;
   const showImages = !working && parsed.images.length > 0;
+  // Hide the empty row until the god is working or has sent a message, so no orphan icon sits on the composer.
+  if (!working && !reply) return null;
   const transitionStyle = animatePanels
     ? { transitionDuration: `${durationMs}ms` }
     : { transitionDuration: "0ms" };
@@ -750,7 +757,7 @@ function GodMessageBody({
       data-god-message={god}
       data-god-message-expanded={expanded ? "true" : "false"}
       data-god-message-folded={folded ? "true" : "false"}
-      className="mx-auto mt-3 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3"
+      className="mx-auto mt-3 mb-2 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3"
     >
       <GodFace god={god} size={32} />
       <div className="min-w-0 flex-1 pt-0.5 text-sm">
