@@ -6,6 +6,7 @@ import {
   boardHasCards,
   boardQueue,
   buildBoard,
+  extractMarkdownImages,
   godMessagePreview,
   stepQueue,
 } from "./board";
@@ -113,21 +114,27 @@ describe("god board", () => {
     expect(boardCardLine({ state: "limit", line: null } as MissionThread)).toBe("Limit");
   });
 
-  it("keeps collapsed god messages on complete blocks without slicing lines", () => {
+  it("shows normal replies in full by default and extracts comparison images in order", () => {
     expect(godMessagePreview("Started 3 jobs in your cabin.")).toEqual({
       preview: "Started 3 jobs in your cabin.",
       hasMore: false,
+      images: [],
     });
     const withList =
       "First paragraph with **bold** text.\n\nSecond paragraph.\n\n- Item one\n- Item two";
     expect(godMessagePreview(withList)).toEqual({
-      preview: "First paragraph with **bold** text.",
-      hasMore: true,
+      preview: withList,
+      hasMore: false,
+      images: [],
     });
-    expect(godMessagePreview("- One\n- Two\n- Three")).toEqual({
-      preview: "- One\n- Two",
-      hasMore: true,
-    });
+    const withCode = "Summary.\n\n```ts\nconst x = 1;\n```\n\nDone.";
+    expect(godMessagePreview(withCode).hasMore).toBe(true);
+    const withImages =
+      "Comparing states:\n\n![Before](/tmp/before.png)\n![After](/tmp/after.png)\n\n```\n![Ignore](/tmp/code.png)\n```";
+    expect(extractMarkdownImages(withImages).images).toEqual([
+      { alt: "Before", src: "/tmp/before.png" },
+      { alt: "After", src: "/tmp/after.png" },
+    ]);
   });
 
   it("reports whether a cabin has any cards to show", () => {
