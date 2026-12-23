@@ -19,6 +19,7 @@ import ChatMarkdown from "../../components/ChatMarkdown";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { cn } from "../../lib/utils";
+import { usePanelAnimationSettings } from "../../panelAnimations";
 import { GraphPendingCard } from "../mission/graph/GraphPendingCard";
 import { agoLabel, type MissionThread } from "../mission/model";
 import {
@@ -519,6 +520,7 @@ function GodMessageBody({
   reply: string | null;
 }) {
   const setConversation = useGodBoardStore((state) => state.setConversation);
+  const { active: animatePanels, durationMs } = usePanelAnimationSettings();
   const [expanded, setExpanded] = useState(false);
   const [folded, setFolded] = useState(false);
   const threadRef = chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined;
@@ -530,7 +532,10 @@ function GodMessageBody({
         ? (reply ?? "")
         : parsed.preview
       : parsed.preview;
-  const showImages = !working && !folded && parsed.images.length > 0;
+  const showImages = !working && parsed.images.length > 0;
+  const transitionStyle = animatePanels
+    ? { transitionDuration: `${durationMs}ms` }
+    : { transitionDuration: "0ms" };
   return (
     <div
       data-god-message={god}
@@ -547,25 +552,44 @@ function GodMessageBody({
             </span>
             Working on your message
           </p>
-        ) : folded ? (
-          <p className="truncate text-xs text-muted-foreground">
-            {parsed.preview.replace(/\s+/g, " ") || `${parsed.images.length} images`}
-          </p>
         ) : (
-          <div
-            className={cn(
-              "min-w-0",
-              expanded
-                ? "max-h-[42vh] overflow-y-auto rounded-xl border border-border/70 bg-card/60 px-3.5 py-2.5 pr-2 [scrollbar-width:thin]"
-                : "overflow-hidden",
-            )}
-            aria-live="polite"
-          >
-            {textToShow ? <ChatMarkdown text={textToShow} cwd={cwd} threadRef={threadRef} /> : null}
-            {showImages ? (
-              <GodMessageImages images={parsed.images} cwd={cwd} chatKey={chatKey} />
+          <>
+            <div
+              className={cn(
+                "grid ease-out motion-reduce:transition-none",
+                animatePanels && "transition-[grid-template-rows,opacity]",
+                folded ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+              )}
+              style={transitionStyle}
+              aria-hidden={folded || undefined}
+            >
+              <div className="min-h-0 overflow-hidden">
+                <div
+                  className={cn(
+                    "min-w-0 ease-out motion-reduce:transition-none",
+                    animatePanels && "transition-[padding,background-color,border-color]",
+                    expanded
+                      ? "max-h-[42vh] overflow-y-auto rounded-xl border border-border/70 bg-card/60 px-3.5 py-2.5 pr-2 [scrollbar-width:thin]"
+                      : "overflow-hidden",
+                  )}
+                  style={transitionStyle}
+                  aria-live="polite"
+                >
+                  {textToShow ? (
+                    <ChatMarkdown text={textToShow} cwd={cwd} threadRef={threadRef} />
+                  ) : null}
+                  {showImages ? (
+                    <GodMessageImages images={parsed.images} cwd={cwd} chatKey={chatKey} />
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            {folded ? (
+              <p className="truncate text-xs text-muted-foreground">
+                {parsed.preview.replace(/\s+/g, " ") || `${parsed.images.length} images`}
+              </p>
             ) : null}
-          </div>
+          </>
         )}
         <div className="mt-1.5 flex items-center gap-1">
           {!working && folded ? (
