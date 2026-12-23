@@ -41,6 +41,7 @@ import {
   useMissionLatestReplyMarkdown,
   useMissionNow,
   useMissionPending,
+  useMissionSource,
   useMissionThread,
   useMissionThreads,
 } from "../mission/source";
@@ -191,6 +192,7 @@ function Card({
   const thread = useMissionThread(card.key);
   const now = useMissionNow();
   const actions = useMissionActions();
+  const { getThread } = useMissionSource();
   const { active: animatePanels, durationMs } = usePanelAnimationSettings();
   const [helpersOpen, setHelpersOpen] = useState(false);
   const starting = useGodBoardStore((state) => state.startingKeys[card.key] !== undefined);
@@ -339,6 +341,8 @@ function Card({
                           const state = useGodBoardStore.getState();
                           if (state.startingKeys[card.key] !== pressedAt) return;
                           state.clearStarting(card.key, pressedAt);
+                          const latest = getThread(card.key);
+                          if (latest === null || !isWaitingPlaceholder(latest)) return;
                           toastManager.add({
                             type: "warning",
                             title: "Job is still waiting",
