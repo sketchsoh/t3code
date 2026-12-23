@@ -19,6 +19,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import ChatMarkdown from "../../components/ChatMarkdown";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
+import { toastManager } from "../../components/ui/toast";
 import { cn } from "../../lib/utils";
 import { usePanelAnimationSettings } from "../../panelAnimations";
 import { createFlipController, type FlipController } from "../mission/flip";
@@ -48,6 +49,10 @@ import {
   buildBoard,
   type GodMessageImage,
   godMessagePreview,
+  isWaitingPlaceholder,
+  MAX_RUNNING_JOBS,
+  START_NOW_TIMEOUT_MS,
+  startWaitingJobMessage,
   stepQueue,
   useGodBoardStore,
 } from "./board";
@@ -165,11 +170,13 @@ function QuickAnswer({ threadKey, onOpen }: { threadKey: string; onOpen: () => v
 function Card({
   card,
   column,
+  chatKey,
   threads,
   onOpen,
 }: {
   card: BoardCard;
   column: OpenColumn;
+  chatKey: string | null;
   threads: ReadonlyMap<string, MissionThread>;
   onOpen: (card: BoardCard) => void;
 }) {
@@ -178,7 +185,12 @@ function Card({
   const actions = useMissionActions();
   const { active: animatePanels, durationMs } = usePanelAnimationSettings();
   const [helpersOpen, setHelpersOpen] = useState(false);
+  const starting = useGodBoardStore((state) => state.startingKeys[card.key] !== undefined);
+  const markStarting = useGodBoardStore((state) => state.markStarting);
+  const clearStarting = useGodBoardStore((state) => state.clearStarting);
   const asks = column === "needs" && thread?.state !== "failed" && card.raceId === null;
+  const canStartNow =
+    column === "waiting" && thread !== null && isWaitingPlaceholder(thread) && chatKey !== null;
   const line = boardCardLine(thread);
   const transitionStyle = animatePanels
     ? { transitionDuration: `${durationMs}ms` }
@@ -268,6 +280,8 @@ function Card({
               className={cn(
                 "tabular-nums",
                 column === "ready" && "group-focus-within:opacity-0 group-hover:opacity-0",
+                canStartNow && !starting && "group-focus-within:opacity-0 group-hover:opacity-0",
+                canStartNow && starting && "opacity-0",
               )}
             >
               {agoLabel(card.since, now)}
@@ -281,6 +295,53 @@ function Card({
                   onClick={() => void actions.settle(card.memberKeys)}
                 >
                   Done
+                </Button>
+              </span>
+            ) : canStartNow && starting ? (
+              <span
+                data-god-starting={card.key}
+                className="absolute right-0 z-10 inline-flex items-center gap-1 whitespace-nowrap text-info-foreground"
+              >
+                <Spinner size="xs" aria-hidden="true" />
+                Starting
+              </span>
+            ) : canStartNow ? (
+              <span className="absolute right-0 -mr-1.5 hidden group-focus-within:inline-flex group-hover:inline-flex">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  data-god-start-now={card.key}
+                  onClick={() => {
+                    const pressedAt = Date.now();
+                    markStarting(card.key, pressedAt);
+                    void actions
+                      .message(chatKey, startWaitingJobMessage(card, thread))
+                      .then((result) => {
+                        if (!result.ok) {
+                          clearStarting(card.key, pressedAt);
+                          toastManager.add({
+                            type: "error",
+                            title: "Could not start job",
+                            ...(result.error ? { description: result.error } : {}),
+                          });
+                          return;
+                        }
+                        window.setTimeout(() => {
+                          const state = useGodBoardStore.getState();
+                          if (state.startingKeys[card.key] !== pressedAt) return;
+                          state.clearStarting(card.key, pressedAt);
+                          toastManager.add({
+                            type: "warning",
+                            title: "Job is still waiting",
+                            description:
+                              "The god has not started it yet. You can try Start now again.",
+                          });
+                        }, START_NOW_TIMEOUT_MS);
+                      });
+                  }}
+                >
+                  Start now
                 </Button>
               </span>
             ) : null}
@@ -371,11 +432,13 @@ export function GodDoneToggleButton({ god }: { god: GodId }) {
 function Column({
   column,
   cards,
+  chatKey,
   threads,
   onOpen,
 }: {
   column: OpenColumn;
   cards: readonly BoardCard[];
+  chatKey: string | null;
   threads: ReadonlyMap<string, MissionThread>;
   onOpen: (card: BoardCard) => void;
 }) {
@@ -440,13 +503,20 @@ function Column({
             active ? "bg-foreground/10 text-foreground" : "bg-foreground/5 text-muted-foreground",
           )}
         >
-          {cards.length}
+          {column === "working" ? `${cards.length}/${MAX_RUNNING_JOBS}` : cards.length}
         </span>
       </header>
       {active ? (
         <div className="mt-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-t border-border/50 pt-2 [scrollbar-width:none]">
           {cards.slice(0, shown).map((card) => (
-            <Card key={card.key} card={card} column={column} threads={threads} onOpen={onOpen} />
+            <Card
+              key={card.key}
+              card={card}
+              column={column}
+              chatKey={chatKey}
+              threads={threads}
+              onOpen={onOpen}
+            />
           ))}
           {cards.length > shown ? (
             <Button
@@ -1034,6 +1104,7 @@ export function GodBoard({
                 key={column}
                 column={column}
                 cards={board[column]}
+                chatKey={chatKey}
                 threads={threads}
                 onOpen={openCard}
               />
