@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import type { MissionFamily, MissionThread } from "../mission/model";
+import { boardCardLine, boardQueue, buildBoard, stepQueue } from "./board";
+
+const NOW = new Date(2026, 11, 23, 18).getTime();
+const HOUR = 3_600_000;
+
+function job(
+  key: string,
+  bucket: MissionFamily["bucket"],
+  options: { groupId?: string | null; since?: number; raceId?: string } = {},
+) {
+  const thread = {
+    key,
+    groupId: options.groupId === undefined ? "cabin-anubis" : options.groupId,
+    since: options.since ?? NOW,
+    raceId: options.raceId ?? null,
+  } as MissionThread;
+  const family = {
+    lead: key,
+    front: key,
+    members: [key],
+    bucket,
+    title: key,
+    since: NOW,
+  } as unknown as MissionFamily;
+  return { thread, family };
+}
+
+function board(god: "anubis" | "hermes", jobs: readonly ReturnType<typeof job>[]) {
+  return buildBoard(
+    god,
+    jobs.map((entry) => entry.family),
+    new Map(jobs.map((entry) => [entry.thread.key, entry.thread])),
+    NOW,
+  );
+}
+
+describe("god board", () => {
+  it("puts each job in the column of its state", () => {
+    const result = board("anubis", [
+      job("a", "you"),
+      job("b", "res"),
+      job("c", "run"),
+      job("d", "wait"),
+      job("e", "snooze"),
+      job("f", "set"),
+    ]);
+    const keys = Object.fromEntries(
+      Object.entries(result).map(([column, cards]) => [column, cards.map((card) => card.key)]),
+    );
+    expect(keys).toEqual({
+      needs: ["a"],
+      ready: ["b"],
+      working: ["c"],
+      waiting: ["d", "e"],
+      done: ["f"],
+    });
+  });
+
+  it("lists only the god's own cabin, and gives Hermes threads in no cabin", () => {
+    const jobs = [job("mine", "run"), job("loose", "run", { groupId: null })];
+    expect(board("anubis", jobs).working.map((card) => card.key)).toEqual(["mine"]);
+    expect(board("hermes", jobs).working.map((card) => card.key)).toEqual(["loose"]);
+  });
+
+  it("leaves out empty threads that never ran", () => {
+    const empty = job("empty", "wait");
+    const thread = { ...empty.thread, state: "stale", startedAt: null } as MissionThread;
+    expect(board("anubis", [{ ...empty, thread }]).waiting).toEqual([]);
+  });
+
+  it("keeps only jobs marked done today in Done", () => {
+    const result = board("anubis", [
+      job("today", "set", { since: NOW - HOUR }),
+      job("yesterday", "set", { since: NOW - 24 * HOUR }),
+    ]);
+    expect(result.done.map((card) => card.key)).toEqual(["today"]);
+  });
+
+  it("steps through questions first, oldest first, then results, newest first", () => {
+    const queue = boardQueue(
+      board("anubis", [
+        job("old-result", "res", { since: NOW - 2 * HOUR }),
+        job("new-question", "you", { since: NOW - HOUR }),
+        job("new-result", "res", { since: NOW - HOUR }),
+        job("old-question", "you", { since: NOW - 2 * HOUR }),
+        job("busy", "run"),
+      ]),
+    );
+    expect(queue).toEqual(["old-question", "new-question", "new-result", "old-result"]);
+    expect(stepQueue(queue, "old-question", 1)).toBe("new-question");
+    expect(stepQueue(queue, "old-question", -1)).toBeNull();
+    expect(stepQueue(queue, "old-result", 1)).toBeNull();
+    expect(stepQueue(queue, "busy", 1)).toBe("old-question");
+  });
+
+  it("leaves out a line that only repeats the column", () => {
+    expect(boardCardLine({ state: "done", line: "Done" } as MissionThread)).toBeNull();
+    expect(boardCardLine({ state: "done", line: "Fixed it" } as MissionThread)).toBe("Fixed it");
+    expect(boardCardLine({ state: "limit", line: null } as MissionThread)).toBe("Limit");
+  });
+
+  it("says why a job failed", () => {
+    const thread = { state: "failed", lastError: "Out of credits", line: "Reading" };
+    expect(boardCardLine(thread as MissionThread)).toBe("Out of credits");
+  });
+});
