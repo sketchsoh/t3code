@@ -2,8 +2,9 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { isDefaultGitBranch } from "../../fork/sidebar/sidebarMissionState";
 import { resolveThreadAttention } from "../../fork/sidebar/sidebarFork";
-import { GOD_ART } from "../../fork/cabins/GodFace";
-import type { GodId } from "../../fork/cabins/cabins";
+import { GOD_ART, GodFace } from "../../fork/cabins/GodFace";
+import { GODS, godOfThread, type GodId } from "../../fork/cabins/cabins";
+import { isCabinGroupId } from "../../fork/cabins/claim";
 import {
   ForkChildTreeToggle,
   ForkSidebarChildTree,
@@ -1645,6 +1646,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       providerEntryByInstanceId={props.providerEntryByInstanceId}
     />
   );
+  // Outside its cabin, a claimed thread names its god beside the provider icon.
+  const claimedBy =
+    !props.cabin && isCabinGroupId(thread.group?.id) ? godOfThread(thread.group?.id) : null;
   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
   const runningSubagents = thread.runningSubagentCount ?? 0;
   const subagentsLabel = gt`${plural(
@@ -1789,9 +1793,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return issueBadge;
       case "agents":
         return (
-          <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">
-            {providerIcon}
-          </span>
+          <>
+            {claimedBy ? (
+              <SharedTooltipTrigger
+                render={<span className="inline-flex shrink-0 items-center" />}
+                label={gt`In ${{ god: GODS[claimedBy].name }}'s cabin`}
+              >
+                <GodFace god={claimedBy} size={14} />
+              </SharedTooltipTrigger>
+            ) : null}
+            <span
+              aria-hidden
+              className="pointer-events-none inline-flex shrink-0 items-center gap-1"
+            >
+              {providerIcon}
+            </span>
+          </>
         );
       case "spacer":
         return (

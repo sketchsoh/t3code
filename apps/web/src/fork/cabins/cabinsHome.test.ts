@@ -21,6 +21,7 @@ import {
   findGodChatDraft,
   findGodChatThread,
   formatCabinNeedsYou,
+  hiddenAsGodDraft,
   isPreferredHomeServerLabel,
   normalizeMachineLabel,
   PENDING_GOD_CHAT_TTL_MS,
@@ -322,5 +323,34 @@ describe("findGodChatDraft", () => {
       expect(findGodChatDraft("aphrodite", { open: other, stored: other }, home)).toBeNull();
     }
     expect(findGodChatDraft("aphrodite", { open: null, stored: null }, home)).toBeNull();
+  });
+});
+
+describe("hiddenAsGodDraft", () => {
+  const home = {
+    environmentId: EnvironmentId.make("server"),
+    projectId: ProjectId.make("dern-code"),
+  };
+  const chat = (group: { id: string; name: string }, archivedAt: string | null = null) => ({
+    ...home,
+    id: ThreadId.make("chat"),
+    group,
+    archivedAt,
+  });
+  const draft = { ...home, group: godChatGroup("anubis") };
+
+  it("hides a draft its god reopens", () => {
+    expect(hiddenAsGodDraft(draft, [], home)).toBe(true);
+    expect(hiddenAsGodDraft(draft, [chat(godChatGroup("pluto"))], home)).toBe(true);
+    expect(hiddenAsGodDraft(draft, [chat(godChatGroup("anubis"), "2026-01-01")], home)).toBe(true);
+  });
+
+  it("lists a draft its god cannot reopen because the god has a chat", () => {
+    expect(hiddenAsGodDraft(draft, [chat(godChatGroup("anubis"))], home)).toBe(false);
+  });
+
+  it("lists ordinary and cabin drafts", () => {
+    expect(hiddenAsGodDraft({ ...home, group: null }, [], home)).toBe(false);
+    expect(hiddenAsGodDraft({ ...home, group: cabinGroup("anubis") }, [], home)).toBe(false);
   });
 });

@@ -235,6 +235,7 @@ import {
   runCabinClaim,
   type PendingClaimEntry,
 } from "../fork/cabins/claim";
+import { hiddenAsGodDraft } from "../fork/cabins/cabinsHome";
 import { homeTargetAtom, useNewCabinThread, useOpenGod } from "../fork/cabins/navigation";
 import { childIndexAtom } from "../fork/sidebar/forkChildThreads";
 import {
@@ -333,6 +334,7 @@ import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
   DraftId,
+  type DraftSessionState,
   useComposerDraftStore,
   usePromotingDraftThreadKeys,
 } from "../composerDraftStore";
@@ -684,7 +686,11 @@ function useSidebarThreads(input: {
             ...folder.threads.slice(0, previewCount),
             ...routeThreadOnly(tail, routeRowThreadKey),
           ];
-          const previewGroups = new Set(preview.map((t) => t.group?.id).filter(Boolean));
+          const previewGroups = new Set(
+            preview
+              .map((t) => t.group?.id)
+              .filter((groupId) => groupId && !isCabinGroupId(groupId)),
+          );
           const hidden = tail.filter(
             (t) => threadShellKey(t) !== routeRowThreadKey && !previewGroups.has(t.group?.id),
           );
@@ -1304,7 +1310,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const openGodId =
     openThreadShell && hiddenAsGodChat(openThreadShell, cabinsHome)
       ? godOfChat(openThreadShell.group?.id)
-      : null;
+      : routeDraftThread && hiddenAsGodDraft(routeDraftThread, allThreads, cabinsHome)
+        ? godOfChat(routeDraftThread.group?.id)
+        : null;
+  const isHiddenDraft = (session: DraftSessionState) =>
+    hiddenAsGodDraft(session, allThreads, cabinsHome);
   const releasedClaims = releaseMatchedClaims(pendingClaims, allThreads);
   if (releasedClaims !== pendingClaims) {
     setPendingClaims(releasedClaims);
@@ -1674,26 +1684,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     />
   );
   const setThreadGroups = useSetThreadGroups();
+  // A cabin is shown by its god's face on the row, never as a folder around it.
   const stripCabinGroup = (list: readonly EnvironmentThreadShell[]) =>
     list.map((thread) => (isCabinGroupId(thread.group?.id) ? { ...thread, group: null } : thread));
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
-      sections:
-        view === "cabins"
-          ? [
-              ["pinned", stripCabinGroup(pinnedThreads)],
-              ["active", stripCabinGroup(activeThreads)],
-              ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-              ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-              ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-            ]
-          : [
-              ["pinned", pinnedThreads],
-              ["active", activeThreads],
-              ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-              ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-              ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-            ],
+      sections: [
+        ["pinned", stripCabinGroup(pinnedThreads)],
+        ["active", stripCabinGroup(activeThreads)],
+        ["working", stripCabinGroup(workingShelfExpanded ? visibleWorkingThreads : [])],
+        ["snoozed", stripCabinGroup(snoozedShelfExpanded ? visibleSnoozedThreads : [])],
+        ["settled", stripCabinGroup(settledShelfExpanded ? renderedSettledThreads : [])],
+      ],
       routeKey: routeRowThreadKey,
       threadKeys: allOrderedThreadKeys,
       settledThreads,
@@ -1859,6 +1861,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
+    isHiddenDraft,
   );
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
@@ -2859,6 +2862,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ([draftKey, session]) =>
           session.promotedTo == null &&
           !excludedEnvironmentIds.has(session.environmentId) &&
+          !isHiddenDraft(session) &&
           (scopedProjectKeys === null ||
             scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||

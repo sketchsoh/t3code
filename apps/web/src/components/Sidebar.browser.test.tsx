@@ -1800,6 +1800,38 @@ describe("sidebar thread group rows", () => {
 
     expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
   });
+
+  it("lists a cabin thread in Projects without a folder around it", async () => {
+    localStorage.setItem("dern.meridian.view", JSON.stringify("projects"));
+    await using _view = {
+      [Symbol.asyncDispose]: async () => localStorage.removeItem("dern.meridian.view"),
+    };
+    const activeProject = project("active");
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+        id: ThreadId.make("cabin-thread"),
+        title: "Cabin thread",
+        group: { id: "cabin-anubis", name: "Anubis" },
+      }),
+    ]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(
+      new Set([activeProject.environmentId]),
+    );
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const row = () =>
+      screen.container.querySelector<HTMLElement>('[data-thread-item$="cabin-thread"]');
+    await expect.poll(row).not.toBeNull();
+
+    expect(screen.container.querySelector("[data-fork-sidebar-thread-group]")).toBeNull();
+    expect(row()!.querySelector('[data-god-face][aria-label="Anubis"]')).not.toBeNull();
+  });
 });
 
 describe("sidebar thread hover card", () => {
