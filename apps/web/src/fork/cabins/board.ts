@@ -73,6 +73,64 @@ export function buildBoard(
   return board;
 }
 
+/**
+ * Splits a god's markdown reply into a clean collapsed preview (never slicing a line or block in
+ * half) and whether there is more to expand. Keeps complete markdown links and emphasis intact.
+ */
+export function godMessagePreview(text: string): {
+  readonly preview: string;
+  readonly hasMore: boolean;
+} {
+  const trimmed = text.trim();
+  const blocks = trimmed.split(/\n{2,}/);
+  const firstBlock = blocks[0] ?? trimmed;
+  const hasMultipleBlocks = blocks.length > 1;
+  const hasCodeFence = trimmed.includes("```");
+
+  if (
+    !hasMultipleBlocks &&
+    !hasCodeFence &&
+    trimmed.length <= 240 &&
+    trimmed.split("\n").length <= 2
+  ) {
+    return { preview: trimmed, hasMore: false };
+  }
+
+  // If the first block is a list, keep up to its first two complete items.
+  const firstLines = firstBlock.split("\n");
+  if (firstLines.every((line) => /^\s*(?:[-*+]|\d+\.)\s+/.test(line))) {
+    const shown = firstLines.slice(0, 2).join("\n");
+    return { preview: shown, hasMore: hasMultipleBlocks || firstLines.length > 2 };
+  }
+
+  // If the first block is a fenced code block, close it cleanly after at most 3 content lines.
+  if (firstBlock.startsWith("```")) {
+    const closingIdx = firstLines.findIndex((line, i) => i > 0 && line.trim() === "```");
+    if (closingIdx !== -1 && closingIdx <= 4) {
+      return { preview: firstBlock, hasMore: hasMultipleBlocks };
+    }
+    const snippet = [...firstLines.slice(0, 4), "```"].join("\n");
+    return { preview: snippet, hasMore: true };
+  }
+
+  // If the first block itself is very long, keep up to its first 2 complete sentences when possible.
+  if (firstBlock.length > 240) {
+    const sentences = firstBlock.match(/[^.!?]+[.!?]+(?:\s+|$)/g);
+    if (sentences && sentences.length > 1) {
+      let acc = "";
+      for (const sentence of sentences) {
+        if (acc.length > 0 && acc.length + sentence.length > 240) break;
+        acc += sentence;
+      }
+      if (acc.trim().length > 0 && acc.trim().length < firstBlock.length) {
+        return { preview: acc.trim(), hasMore: true };
+      }
+    }
+  }
+
+  return { preview: firstBlock, hasMore: hasMultipleBlocks || hasCodeFence };
+}
+
 /** Whether the god's cabin has any card to show on the board (including done today). */
 export function boardHasCards(board: Board): boolean {
   return BOARD_COLUMNS.some((column) => board[column].length > 0);
