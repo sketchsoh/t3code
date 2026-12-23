@@ -9,6 +9,9 @@ export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 export interface BoardCard {
   /** The thread the card opens, answers and replies to. */
   readonly key: string;
+  readonly leadKey: string;
+  readonly helperKeys: readonly string[];
+  readonly helperAlert: "failed" | "needs" | null;
   readonly memberKeys: readonly string[];
   readonly raceId: string | null;
   readonly title: string;
@@ -56,8 +59,29 @@ export function buildBoard(
     const column = COLUMN_BY_BUCKET[family.bucket];
     // When the thread entered this state: asked, started, finished or was marked done.
     if (column === "done" && front.since < today) continue;
+    const helperKeys = family.members.filter((key) => key !== family.lead);
+    let helperAlert: BoardCard["helperAlert"] = null;
+    for (const helperKey of helperKeys) {
+      const helper = threads.get(helperKey);
+      if (!helper) continue;
+      if (helper.state === "failed") {
+        helperAlert = "failed";
+        break;
+      }
+      if (
+        helper.state === "ask" ||
+        helper.state === "permit" ||
+        helper.state === "plan" ||
+        helper.state === "race"
+      ) {
+        helperAlert = "needs";
+      }
+    }
     board[column].push({
       key: family.front,
+      leadKey: family.lead,
+      helperKeys,
+      helperAlert,
       memberKeys: family.members,
       raceId: front.raceId,
       title: family.title,

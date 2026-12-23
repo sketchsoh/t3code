@@ -144,6 +144,36 @@ describe("god board", () => {
     ]);
   });
 
+  it("groups helper threads onto their parent card and rolls up helper alerts", () => {
+    const parent = job("parent", "run");
+    const helper = job("helper-1", "you");
+    const helperThread = { ...helper.thread, state: "failed" } as MissionThread;
+    const family = {
+      lead: "parent",
+      front: "helper-1",
+      members: ["parent", "helper-1"],
+      bucket: "you",
+      title: "Parent job",
+      since: NOW,
+    } as unknown as MissionFamily;
+    const result = buildBoard(
+      "anubis",
+      [family],
+      new Map([
+        [parent.thread.key, parent.thread],
+        [helperThread.key, helperThread],
+      ]),
+      NOW,
+    );
+    expect(result.needs).toHaveLength(1);
+    expect(result.needs[0]).toMatchObject({
+      leadKey: "parent",
+      helperKeys: ["helper-1"],
+      helperAlert: "failed",
+      title: "Parent job",
+    });
+  });
+
   it("reports whether a cabin has any cards to show", () => {
     expect(boardHasCards(board("anubis", []))).toBe(false);
     expect(boardHasCards(board("anubis", [job("a", "run")]))).toBe(true);
