@@ -40,6 +40,7 @@ import {
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import {
+  type ChatAttachment,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   PlanId,
@@ -2132,6 +2133,7 @@ function useLiveMissionActions(): MissionActions {
       readonly interactionMode?: "default" | "plan";
       readonly sourceProposedPlan?: { readonly threadId: ThreadId; readonly planId: PlanId };
       readonly skipHistoryLoad?: boolean;
+      readonly attachments?: readonly ChatAttachment[];
     } = {},
   ): Promise<MissionActionResult> => {
     const ref = refOf(key);
@@ -2154,7 +2156,7 @@ function useLiveMissionActions(): MissionActions {
           messageId,
           role: "user",
           text: wireText,
-          attachments: [],
+          attachments: [...(options.attachments ?? [])],
         },
         ...(modelSelection ? { modelSelection } : {}),
         runtimeMode: shell.runtimeMode,
@@ -2618,14 +2620,14 @@ function useLiveMissionActions(): MissionActions {
         });
       });
     },
-    message: (key, text) => {
+    message: (key, text, attachments) => {
       const thread = getLiveMissionEngine().getThread(key);
       if (isSettledChild(thread ?? undefined)) {
         return Promise.resolve(
           missionActionFailure("Settled subagents are not reopened by messages."),
         );
       }
-      return startTurnMessage(key, text);
+      return startTurnMessage(key, text, attachments ? { attachments } : {});
     },
     messageMany: async (keys, text) => {
       const engine = getLiveMissionEngine();

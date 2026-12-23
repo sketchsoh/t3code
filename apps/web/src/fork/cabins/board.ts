@@ -255,6 +255,32 @@ function shortFailureReason(error: string): string {
   );
 }
 
+const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  antigravity: "Antigravity",
+  claude: "Claude",
+  claudeagent: "Claude",
+  codex: "Codex",
+  cursor: "Cursor",
+  grok: "Grok",
+  opencode: "OpenCode",
+};
+
+/** One plain sentence for a failed job. The raw error stays behind Details. */
+export function plainFailure(error: string): string {
+  const session = /failed to (?:open|start) (\S+) provider session/i.exec(error);
+  if (session) {
+    const name = PROVIDER_NAMES[session[1]!.toLowerCase()] ?? "The provider";
+    return `${name} couldn't start a session.`;
+  }
+  if (/rate.?limit|usage limit|quota|\b429\b/i.test(error)) {
+    return "The model's usage limit was reached.";
+  }
+  if (/unauthori[sz]ed|not logged in|authentication|\b401\b/i.test(error)) {
+    return "The provider needs you to sign in again.";
+  }
+  return "Something went wrong and this job stopped.";
+}
+
 export function boardCardLine(thread: MissionThread | null): string | null {
   if (!thread) return null;
   if (isWaitingPlaceholder(thread)) return "Waiting for a slot";

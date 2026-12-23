@@ -11,6 +11,7 @@ import {
   isWaitingPlaceholder,
   startWaitingJobMessage,
   stepQueue,
+  plainFailure,
   useGodBoardStore,
 } from "./board";
 
@@ -230,5 +231,18 @@ describe("god board", () => {
   it("says why a job failed", () => {
     const thread = { state: "failed", lastError: "Out of credits", line: "Reading" };
     expect(boardCardLine(thread as MissionThread)).toBe("Out of credits");
+  });
+});
+
+describe("plainFailure", () => {
+  it("names the provider whose session did not start", () => {
+    expect(plainFailure("Failed to open antigravity provider session provider-session:x:y.")).toBe(
+      "Antigravity couldn't start a session.",
+    );
+  });
+  it("falls back to a plain sentence for an unknown error", () => {
+    expect(plainFailure("TypeError: undefined is not a function")).toBe(
+      "Something went wrong and this job stopped.",
+    );
   });
 });
