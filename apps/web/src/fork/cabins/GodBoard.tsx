@@ -9,6 +9,7 @@ import {
   CircleHelpIcon,
   ClockIcon,
   CornerDownRightIcon,
+  ImageIcon,
   LoaderCircleIcon,
   MessagesSquareIcon,
 } from "lucide-react";
@@ -42,6 +43,7 @@ import {
   boardHasCards,
   boardQueue,
   buildBoard,
+  type GodMessageImage,
   godMessagePreview,
   stepQueue,
   useGodBoardStore,
@@ -161,7 +163,6 @@ function Card({
   const thread = useMissionThread(card.key);
   const now = useMissionNow();
   const actions = useMissionActions();
-  const picture = pictureOf(useMissionArtifacts(card.key, column === "ready"));
   const asks = column === "needs" && thread?.state !== "failed" && card.raceId === null;
   const line = boardCardLine(thread);
   return (
@@ -177,11 +178,6 @@ function Card({
         column === "waiting" && "bg-card/60",
       )}
     >
-      {picture ? (
-        <div aria-hidden="true" className="aspect-video overflow-hidden border-b border-border">
-          <Picture artifact={picture} />
-        </div>
-      ) : null}
       <div className="p-3">
         <h3 className="text-sm leading-snug font-medium text-foreground">
           <button
@@ -471,6 +467,161 @@ function OpenCard({
   );
 }
 
+function GodMessageImages({
+  images,
+  cwd,
+  chatKey,
+}: {
+  images: readonly GodMessageImage[];
+  cwd: string | undefined;
+  chatKey: string | null;
+}) {
+  if (images.length === 0) return null;
+  const threadRef = chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined;
+  const gridClass =
+    images.length === 1
+      ? "max-w-sm"
+      : images.length === 2
+        ? "grid max-w-2xl grid-cols-2 gap-2.5"
+        : "grid max-w-3xl grid-cols-2 gap-2.5 sm:grid-cols-4";
+  return (
+    <div data-god-message-images className={cn("mt-2.5", gridClass)}>
+      {images.map((image) => (
+        <figure
+          key={`${image.src}|${image.alt}`}
+          className="min-w-0 overflow-hidden rounded-lg border border-border/70 bg-card/50"
+        >
+          <div className="flex aspect-video items-center justify-center overflow-hidden bg-muted/20 p-1 [&_figure]:m-0 [&_img]:max-h-full [&_img]:w-full [&_img]:object-contain [&_p]:m-0">
+            <ChatMarkdown text={`![${image.alt}](${image.src})`} cwd={cwd} threadRef={threadRef} />
+          </div>
+          {image.alt ? (
+            <figcaption className="truncate border-t border-border/50 px-2 py-1 text-2xs text-muted-foreground">
+              {image.alt}
+            </figcaption>
+          ) : null}
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function GodMessageBody({
+  god,
+  chatKey,
+  cwd,
+  working,
+  reply,
+}: {
+  god: GodId;
+  chatKey: string | null;
+  cwd: string | undefined;
+  working: boolean;
+  reply: string | null;
+}) {
+  const setConversation = useGodBoardStore((state) => state.setConversation);
+  const [expanded, setExpanded] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const threadRef = chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined;
+  const parsed =
+    reply !== null ? godMessagePreview(reply) : { preview: "", hasMore: false, images: [] };
+  const textToShow =
+    expanded || !parsed.hasMore
+      ? parsed.hasMore
+        ? (reply ?? "")
+        : parsed.preview
+      : parsed.preview;
+  const showImages = !working && !folded && parsed.images.length > 0;
+  return (
+    <div
+      data-god-message={god}
+      data-god-message-expanded={expanded ? "true" : "false"}
+      data-god-message-folded={folded ? "true" : "false"}
+      className="mx-auto mt-3 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3"
+    >
+      <GodFace god={god} size={32} />
+      <div className="min-w-0 flex-1 pt-0.5 text-sm">
+        {working ? (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <span className="inline-flex text-info-foreground">
+              <Spinner size="md" aria-hidden="true" />
+            </span>
+            Working on your message
+          </p>
+        ) : folded ? (
+          <p className="truncate text-xs text-muted-foreground">
+            {parsed.preview.replace(/\s+/g, " ") || `${parsed.images.length} images`}
+          </p>
+        ) : (
+          <div
+            className={cn(
+              "min-w-0",
+              expanded
+                ? "max-h-[42vh] overflow-y-auto rounded-xl border border-border/70 bg-card/60 px-3.5 py-2.5 pr-2 [scrollbar-width:thin]"
+                : "overflow-hidden",
+            )}
+            aria-live="polite"
+          >
+            {textToShow ? <ChatMarkdown text={textToShow} cwd={cwd} threadRef={threadRef} /> : null}
+            {showImages ? (
+              <GodMessageImages images={parsed.images} cwd={cwd} chatKey={chatKey} />
+            ) : null}
+          </div>
+        )}
+        <div className="mt-1.5 flex items-center gap-1">
+          {!working && folded ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="-ml-2"
+              onClick={() => setFolded(false)}
+            >
+              Show message
+            </Button>
+          ) : !working && parsed.hasMore ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="-ml-2"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? "Show less" : "Show full message"}
+            </Button>
+          ) : null}
+          {!working && !folded && (parsed.preview !== "" || parsed.images.length > 0) ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost-muted"
+              className={parsed.hasMore ? undefined : "-ml-2"}
+              onClick={() => setFolded(true)}
+            >
+              Hide
+            </Button>
+          ) : null}
+          {!working && folded && parsed.images.length > 0 ? (
+            <span className="inline-flex items-center gap-1 px-1.5 text-2xs text-muted-foreground">
+              <ImageIcon aria-hidden="true" className="size-3" />
+              {parsed.images.length}
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            onClick={() => setConversation(god, true)}
+          >
+            <MessagesSquareIcon aria-hidden="true" className="size-3.5" />
+            Conversation
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function GodMessage({
   god,
   chatKey,
@@ -483,69 +634,16 @@ function GodMessage({
   working: boolean;
 }) {
   const reply = useMissionLatestReplyMarkdown(chatKey);
-  const setConversation = useGodBoardStore((state) => state.setConversation);
-  const [expanded, setExpanded] = useState(false);
-  const { preview, hasMore } =
-    reply !== null ? godMessagePreview(reply) : { preview: "", hasMore: false };
-  const shown = expanded || !hasMore ? (reply ?? "") : preview;
+  // Keying by reply resets folded/expanded automatically whenever a new message arrives.
   return (
-    <div
-      data-god-message={god}
-      data-god-message-expanded={expanded ? "true" : "false"}
-      className="mx-auto mt-3 flex w-full max-w-(--chat-content-max-width) shrink-0 items-start gap-3"
-    >
-      <GodFace god={god} size={32} />
-      <div className="min-w-0 flex-1 pt-0.5 text-sm">
-        <div
-          className={cn(
-            "min-w-0",
-            expanded
-              ? "max-h-[40vh] overflow-y-auto rounded-xl border border-border/70 bg-card/60 px-3.5 py-2.5 pr-2 [scrollbar-width:thin]"
-              : "overflow-hidden",
-          )}
-          aria-live="polite"
-        >
-          {working ? (
-            <p className="flex items-center gap-2 text-muted-foreground">
-              <span className="inline-flex text-info-foreground">
-                <Spinner size="md" aria-hidden="true" />
-              </span>
-              Working on your message
-            </p>
-          ) : shown ? (
-            <ChatMarkdown
-              text={shown}
-              cwd={cwd}
-              threadRef={chatKey ? (parseScopedThreadKey(chatKey) ?? undefined) : undefined}
-            />
-          ) : null}
-        </div>
-        <div className="mt-1.5 flex items-center gap-1">
-          {!working && hasMore ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              className="-ml-2"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((value) => !value)}
-            >
-              {expanded ? "Show less" : "Show full message"}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost-muted"
-            className={!working && hasMore ? undefined : "-ml-2"}
-            onClick={() => setConversation(god, true)}
-          >
-            <MessagesSquareIcon aria-hidden="true" className="size-3.5" />
-            Conversation
-          </Button>
-        </div>
-      </div>
-    </div>
+    <GodMessageBody
+      key={reply ?? "empty"}
+      god={god}
+      chatKey={chatKey}
+      cwd={cwd}
+      working={working}
+      reply={reply}
+    />
   );
 }
 
@@ -588,7 +686,7 @@ export function GodBoard({
           />
         </div>
       ) : (
-        <div className="mx-auto flex min-h-0 w-full max-w-[1720px] flex-1 justify-center gap-4">
+        <div className="mx-auto flex min-h-0 w-full max-w-[1720px] flex-1 justify-start gap-4">
           {empty ? (
             <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
               Nothing running. Ask for something below and it shows up here.

@@ -73,62 +73,110 @@ export function buildBoard(
   return board;
 }
 
+export interface GodMessageImage {
+  readonly alt: string;
+  readonly src: string;
+}
+
+/**
+ * Separates markdown images outside fenced code blocks from prose while preserving their order
+ * and alt text captions, so comparison images can render side by side at the same scale.
+ */
+export function extractMarkdownImages(text: string): {
+  readonly textWithoutImages: string;
+  readonly images: readonly GodMessageImage[];
+} {
+  const images: GodMessageImage[] = [];
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  let inFence = false;
+  const imagePattern = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+  for (const line of lines) {
+    if (line.trimStart().startsWith("```")) {
+      inFence = !inFence;
+      kept.push(line);
+      continue;
+    }
+    if (inFence) {
+      kept.push(line);
+      continue;
+    }
+    const stripped = line.replace(imagePattern, (_match, alt: string, src: string) => {
+      images.push({ alt: alt.trim(), src: src.trim() });
+      return "";
+    });
+    if (stripped.trim() !== "" || line.trim() === "") {
+      kept.push(stripped);
+    }
+  }
+  const textWithoutImages = kept
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { textWithoutImages, images };
+}
+
 /**
  * Splits a god's markdown reply into a clean collapsed preview (never slicing a line or block in
- * half) and whether there is more to expand. Keeps complete markdown links and emphasis intact.
+ * half) and whether there is more to expand. Normal replies show in full by default; only very
+ * long replies or ones with code blocks start collapsed.
  */
 export function godMessagePreview(text: string): {
   readonly preview: string;
   readonly hasMore: boolean;
+  readonly images: readonly GodMessageImage[];
 } {
-  const trimmed = text.trim();
-  const blocks = trimmed.split(/\n{2,}/);
-  const firstBlock = blocks[0] ?? trimmed;
-  const hasMultipleBlocks = blocks.length > 1;
-  const hasCodeFence = trimmed.includes("```");
+  const { textWithoutImages, images } = extractMarkdownImages(text.trim());
+  const source = textWithoutImages;
+  const blocks = source === "" ? [] : source.split(/\n{2,}/);
+  const firstBlock = blocks[0] ?? source;
+  const hasCodeFence = source.includes("```");
+  const lineCount = source === "" ? 0 : source.split("\n").length;
 
-  if (
-    !hasMultipleBlocks &&
-    !hasCodeFence &&
-    trimmed.length <= 240 &&
-    trimmed.split("\n").length <= 2
-  ) {
-    return { preview: trimmed, hasMore: false };
+  if (!hasCodeFence && source.length <= 700 && lineCount <= 12) {
+    return { preview: source, hasMore: false, images };
   }
 
   // If the first block is a list, keep up to its first two complete items.
   const firstLines = firstBlock.split("\n");
   if (firstLines.every((line) => /^\s*(?:[-*+]|\d+\.)\s+/.test(line))) {
     const shown = firstLines.slice(0, 2).join("\n");
-    return { preview: shown, hasMore: hasMultipleBlocks || firstLines.length > 2 };
+    return { preview: shown, hasMore: true, images };
   }
 
   // If the first block is a fenced code block, close it cleanly after at most 3 content lines.
   if (firstBlock.startsWith("```")) {
     const closingIdx = firstLines.findIndex((line, i) => i > 0 && line.trim() === "```");
     if (closingIdx !== -1 && closingIdx <= 4) {
-      return { preview: firstBlock, hasMore: hasMultipleBlocks };
+      return { preview: firstBlock, hasMore: blocks.length > 1, images };
     }
     const snippet = [...firstLines.slice(0, 4), "```"].join("\n");
-    return { preview: snippet, hasMore: true };
+    return { preview: snippet, hasMore: true, images };
   }
 
-  // If the first block itself is very long, keep up to its first 2 complete sentences when possible.
-  if (firstBlock.length > 240) {
+  // Show up to the first 2 short blocks when the opening paragraph is short.
+  if (blocks.length > 1 && firstBlock.length <= 240 && !blocks[1]!.startsWith("```")) {
+    const two = `${firstBlock}\n\n${blocks[1]}`;
+    if (two.length <= 420 && two.split("\n").length <= 8) {
+      return { preview: two, hasMore: true, images };
+    }
+  }
+
+  if (firstBlock.length > 320) {
     const sentences = firstBlock.match(/[^.!?]+[.!?]+(?:\s+|$)/g);
     if (sentences && sentences.length > 1) {
       let acc = "";
       for (const sentence of sentences) {
-        if (acc.length > 0 && acc.length + sentence.length > 240) break;
+        if (acc.length > 0 && acc.length + sentence.length > 320) break;
         acc += sentence;
       }
       if (acc.trim().length > 0 && acc.trim().length < firstBlock.length) {
-        return { preview: acc.trim(), hasMore: true };
+        return { preview: acc.trim(), hasMore: true, images };
       }
     }
   }
 
-  return { preview: firstBlock, hasMore: hasMultipleBlocks || hasCodeFence };
+  return { preview: firstBlock, hasMore: blocks.length > 1 || hasCodeFence, images };
 }
 
 /** Whether the god's cabin has any card to show on the board (including done today). */
