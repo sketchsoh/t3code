@@ -271,10 +271,13 @@ interface GodBoardState {
   readonly replyMode: Partial<Record<GodId, GodReplyMode>>;
   /** Whether Done lane cards are expanded (persisted across reloads). */
   readonly doneOpen: boolean;
+  /** Number of cards currently flying toward the hidden top-bar Done button. */
+  readonly pendingDoneLanding: Partial<Record<GodId, number>>;
   readonly open: (god: GodId, key: string | null) => void;
   readonly setConversation: (god: GodId, shown: boolean) => void;
   readonly setReplyMode: (god: GodId, mode: GodReplyMode) => void;
   readonly setDoneOpen: (open: boolean) => void;
+  readonly adjustPendingDoneLanding: (god: GodId, delta: number) => void;
 }
 
 export const useGodBoardStore = create<GodBoardState>((set) => ({
@@ -282,6 +285,7 @@ export const useGodBoardStore = create<GodBoardState>((set) => ({
   conversation: {},
   replyMode: {},
   doneOpen: readDoneOpen(),
+  pendingDoneLanding: {},
   open: (god, key) =>
     set((state) => ({
       openKey: { ...state.openKey, [god]: key },
@@ -300,4 +304,11 @@ export const useGodBoardStore = create<GodBoardState>((set) => ({
     }
     set({ doneOpen: open });
   },
+  adjustPendingDoneLanding: (god, delta) =>
+    set((state) => ({
+      pendingDoneLanding: {
+        ...state.pendingDoneLanding,
+        [god]: Math.max(0, (state.pendingDoneLanding[god] ?? 0) + delta),
+      },
+    })),
 }));
