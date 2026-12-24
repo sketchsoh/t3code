@@ -1,11 +1,11 @@
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
   type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import {
   type LimitPace,
   type LimitPoolWindow,

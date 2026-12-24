@@ -1,7 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import { Option, DateTime } from "effect";
-import type { OrchestrationV2ThreadProjection, UsageSummaryInput } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import * as DateTime from "effect/DateTime";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { UsageSummaryInput } from "@t3tools/contracts/usage";
 import { useMissionHistoryReader, useMissionThreads } from "../source";
 import { runsTests, resultState } from "./parser";
 

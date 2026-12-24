@@ -67,7 +67,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import { isProviderDriverKind } from "@t3tools/contracts";
+import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import DOMPurify from "dompurify";
 import {
   useEffect,

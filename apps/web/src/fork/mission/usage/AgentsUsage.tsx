@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
-import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
+import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import type { ModelTotals } from "@t3tools/shared/usageMerge";
 import { ChevronDownIcon } from "lucide-react";

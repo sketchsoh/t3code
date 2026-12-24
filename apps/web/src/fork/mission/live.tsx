@@ -29,7 +29,7 @@ import {
 } from "./artifacts/artifactLogic";
 import { useNavigate } from "@tanstack/react-router";
 import { useLayoutEffect, useState, type ReactNode } from "react";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -38,25 +38,27 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { type ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
-  type ChatAttachment,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+} from "@t3tools/contracts/auth";
+import {
   PlanId,
   ProjectId,
-  DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
   RuntimeRequestId,
-  type AssetResource,
   type EnvironmentId,
-  type ModelSelection,
-  type OrchestrationGetTurnDiffResult,
-  type ProviderApprovalPushHooks,
-  type ScopedThreadRef,
-  type ServerProvider,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type AssetResource } from "@t3tools/contracts/assets";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
+import { type ProviderApprovalPushHooks } from "@t3tools/contracts/providerPolicy";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import {
   approvalTextParts,
   fullAccessOverrideExplanation,
@@ -153,7 +155,7 @@ import {
 import { EMPTY_EVENTS, EMPTY_FAMILIES } from "./source";
 import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 
 const EMPTY_ARTIFACTS: readonly MissionArtifact[] = [];
 const EMPTY_THREADS_MAP: ReadonlyMap<string, MissionThread> = new Map();

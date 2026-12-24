@@ -1,12 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import * as DateTime from "effect/DateTime";
-import {
-  ProviderInstanceId,
-  type ModelSelection,
-  type ProviderApprovalDecision,
-  type RuntimeMode,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type ProviderApprovalDecision, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import type { EnvironmentThreadShell as RuntimeThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";

@@ -6,13 +6,10 @@ import {
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-  type ThreadGroup,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedProjectRef, type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { toastManager } from "../../components/ui/toast";

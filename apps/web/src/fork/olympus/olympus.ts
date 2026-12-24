@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork Olympus copy avoids upstream locale catalogs */
-import type { ModelSelection, ThreadGroup } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 
 import { randomUUID } from "../../lib/utils";
