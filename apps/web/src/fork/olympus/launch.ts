@@ -1,10 +1,5 @@
-import {
-  DEFAULT_RUNTIME_MODE,
-  type EnvironmentId,
-  type ProjectId,
-  type RuntimeMode,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { DEFAULT_RUNTIME_MODE, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { type EnvironmentId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { newMessageId, newThreadId } from "../../lib/utils";
 import type { threadEnvironment } from "../../state/threads";

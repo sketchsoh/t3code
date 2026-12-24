@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadGroup, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 import { readEnvironmentThreadGroupsEnabled } from "../../state/entities";
 import { claimGroup, GOD_IDS, GODS, type GodId } from "./cabins";

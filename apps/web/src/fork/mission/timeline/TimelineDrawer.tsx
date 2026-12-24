@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { motionMs, prefersReducedMotion } from "../motion";
 import type { LegendListRef } from "@legendapp/list/react";
-import type { MessageId } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { MessagesTimelineRow } from "../../../components/chat/MessagesTimeline.logic";
 import { useState, type RefObject } from "react";
 

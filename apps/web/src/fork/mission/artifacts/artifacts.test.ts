@@ -1,7 +1,5 @@
-import type {
-  OrchestrationGetTurnDiffResult,
-  OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+import type { OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import * as AsyncResult from "effect/reactivity/AsyncResult";

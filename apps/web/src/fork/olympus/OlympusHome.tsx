@@ -1,7 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- fork Olympus UI avoids upstream locale catalogs; mission and olympus classes live in local stylesheets */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";

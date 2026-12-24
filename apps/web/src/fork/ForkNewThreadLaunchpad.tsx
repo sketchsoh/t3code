@@ -1,4 +1,5 @@
-import type { RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { DraftId } from "../composerDraftStore";
 import { MeridianActions } from "./MeridianActions";
 import { MeridianPresets } from "./MeridianPresets";

@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
-import type { OrchestrationV2TurnItem, ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ChevronDownIcon, GlobeIcon } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { canOpenLinksInApp, resolveLinkTarget } from "../browser/browserLinkTarget";

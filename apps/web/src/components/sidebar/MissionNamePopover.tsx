@@ -1,4 +1,4 @@
-import { ThreadGroup } from "@t3tools/contracts";
+import { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { ArrowRightIcon, FolderIcon, LayersIcon } from "lucide-react";

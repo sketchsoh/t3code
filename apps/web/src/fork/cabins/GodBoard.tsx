@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork cabins feature copy */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ChatAttachment, EnvironmentId } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -15,7 +16,7 @@ import {
   LoaderCircleIcon,
   MessagesSquareIcon,
 } from "lucide-react";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";

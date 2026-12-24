@@ -1,5 +1,5 @@
-import type { ChatAttachment } from "@t3tools/contracts";
-import { Option } from "effect";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import * as Option from "effect/Option";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -9,7 +9,7 @@ import type {
   ProviderApprovalFullAccessOverride,
   ProviderApprovalPushHooks,
   RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
 import type { ApprovalTextPart } from "@t3tools/client-runtime/state/thread-requests";
 
 import type { MissionFamily, MissionThread } from "./model";

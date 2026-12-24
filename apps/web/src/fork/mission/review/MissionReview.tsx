@@ -2,7 +2,7 @@
 import { exitMs } from "../motion";
 import { useRouter } from "@tanstack/react-router";
 import { ensureLocalApi } from "~/localApi";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { create } from "zustand";
 import { useState, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 

@@ -5,7 +5,8 @@ import {
   isPickableProjectMember,
   pickableProjectGroups,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { resolveEnvironmentMachineKind, type ScopedProjectRef } from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { type ScopedProjectRef } from "@t3tools/contracts/environment";
 import { useRef, useState } from "react";
 
 import { DraftHeroProjectPicker } from "../../components/chat/DraftHeroHeadline";

@@ -1,11 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
-import type {
-  ChatAttachment,
-  OrchestrationGetTurnDiffResult,
-  OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { OrchestrationGetTurnDiffResult } from "@t3tools/contracts/checkpointDiff";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { Atom, AtomRegistry } from "effect/reactivity";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 

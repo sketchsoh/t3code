@@ -1,7 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork UI avoids touching upstream locale catalogs */
 import { useAtomValue } from "@effect/atom-react";
 import { pullRequestProjectQueries } from "@t3tools/client-runtime/pull-request-list-merge";
-import type { EnvironmentId, IssueListInput, PullRequestListInput } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueListInput } from "@t3tools/contracts/issue";
+import type { PullRequestListInput } from "@t3tools/contracts/pullRequest";
 import { AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { CheckCheckIcon } from "lucide-react";

@@ -2,7 +2,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedProjectRef } from "@t3tools/contracts/environment";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -73,13 +74,11 @@ import {
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuSource,
-  type ScopedThreadRef,
-  type ThreadGroup,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type ContextMenuSource } from "@t3tools/contracts/ipc";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
 import { ChevronDownIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
@@ -4452,7 +4451,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onClick={(event) => {
                           setProjectScopeKeys([]);
                           // Clearing unmounts this button; keyboard clicks (detail 0) keep focus in the header.
-                          if (event.detail === 0) (projectScopeTriggerRef.current ?? threadSearchInputRef.current)?.focus();
+                          if (event.detail === 0)
+                            (
+                              projectScopeTriggerRef.current ?? threadSearchInputRef.current
+                            )?.focus();
                         }}
                       />
                     }
@@ -4462,12 +4464,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     </span>
                     <ListFilterIcon aria-hidden />
                     <span className="truncate" dir="auto">
-                      {scopedProjectGroups.map((project) => project.displayName).join(", ") || gt`Filtered projects`}
+                      {scopedProjectGroups.map((project) => project.displayName).join(", ") ||
+                        gt`Filtered projects`}
                     </span>
                     <XIcon aria-hidden />
                   </SharedTooltipTrigger>
                 ) : (
-                  <span className="truncate">{hasEnvironmentFilter ? gt`Filtered projects` : gt`All projects`}</span>
+                  <span className="truncate">
+                    {hasEnvironmentFilter ? gt`Filtered projects` : gt`All projects`}
+                  </span>
                 )}
                 {hasEnvironmentFilter && (
                   <button
@@ -4476,7 +4481,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     onClick={(event) => {
                       changeEnvironmentFilter(new Set());
                       setProjectScopeKeys([]);
-                      if (event.detail === 0) (view === "projects" ? projectScopeTriggerRef : threadSearchInputRef).current?.focus();
+                      if (event.detail === 0)
+                        (view === "projects"
+                          ? projectScopeTriggerRef
+                          : threadSearchInputRef
+                        ).current?.focus();
                     }}
                   >{gt`Clear all`}</button>
                 )}

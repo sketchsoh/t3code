@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { ProjectId, type ScopedProjectRef } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedProjectRef } from "@t3tools/contracts/environment";
 import { exitMs } from "../motion";
 import { useNavigate } from "@tanstack/react-router";
 import {

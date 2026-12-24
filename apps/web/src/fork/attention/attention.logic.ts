@@ -1,10 +1,7 @@
-import type {
-  EnvironmentId,
-  IssueListEntry,
-  PullRequestListEntry,
-  WorkflowRun,
-  WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueListEntry } from "@t3tools/contracts/issue";
+import type { PullRequestListEntry } from "@t3tools/contracts/pullRequest";
+import type { WorkflowRun, WorkflowRunsSnapshot } from "@t3tools/contracts/workflow";
 
 export type AttentionKind = "workflows" | "pullRequests" | "issues";
 
