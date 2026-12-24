@@ -143,7 +143,9 @@ function fitPreviewMiniPlayerWidth(
   const pictureHeight = (width * source.height) / source.width;
   return {
     width: Math.round(width),
-    height: PREVIEW_MINI_PLAYER_HEADER_HEIGHT + Math.round(Math.min(pictureHeight + barHeight, Math.max(pictureHeight, surfaceHeight))),
+    height:
+      PREVIEW_MINI_PLAYER_HEADER_HEIGHT +
+      Math.round(Math.min(pictureHeight + barHeight, Math.max(pictureHeight, surfaceHeight))),
   };
 }
 
