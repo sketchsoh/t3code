@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork cabins feature copy */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ChatAttachment } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { useRef } from "react";
 
 import { toastManager } from "../../components/ui/toast";

@@ -1,4 +1,6 @@
-import type { EnvironmentId, ModelSelection, ProjectId, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 export const GOD_IDS = ["aphrodite", "anubis", "hephaestus", "pluto", "hermes"] as const;
 export type GodId = (typeof GOD_IDS)[number];

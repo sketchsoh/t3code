@@ -1,7 +1,8 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { KeyboardIcon, LayersIcon, PencilIcon, ZapIcon } from "lucide-react";
 import { useRef, useState } from "react";
 

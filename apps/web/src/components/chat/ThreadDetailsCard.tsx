@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   DEFAULT_DETAILS_RAIL_WIDTH,
   MAX_DETAILS_RAIL_WIDTH,

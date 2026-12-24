@@ -1,4 +1,6 @@
-import type { ModelSelection, RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 import { newMessageId, newThreadId } from "../../lib/utils";
 import type { threadEnvironment } from "../../state/threads";

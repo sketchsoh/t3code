@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useTurnItemDetail } from "../../state/queries";

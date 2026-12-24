@@ -3,7 +3,7 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type AnyRouter, useNavigate, useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 
