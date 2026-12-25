@@ -12,7 +12,7 @@ import {
   ChevronsUpDownIcon,
   SearchIcon,
 } from "lucide-react";
-import { ContextWindowTooltip } from "../components/chat/ThreadDetailsUsage";
+import { ContextWindowTooltip, useContextWindowLabel } from "../components/chat/ThreadDetailsUsage";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../components/ui/tooltip";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -274,6 +274,44 @@ function TurnGrowthChart({
   );
 }
 
+export function ContextWindowHeading({
+  usage,
+  totalTokens,
+  maxTokens,
+  onClick,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly totalTokens: number;
+  readonly maxTokens: number | null;
+  readonly onClick: () => void;
+}) {
+  const label = useContextWindowLabel({ usage });
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            onClick={onClick}
+            className="flex items-center gap-1 px-4 text-2xs text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        <span className="mr-auto font-semibold tracking-wider uppercase">Context window</span>
+        <span className="tabular-nums">
+          {formatShortTokens(totalTokens)}
+          {maxTokens ? ` / ${formatShortTokens(maxTokens)}` : " tok"}
+        </span>
+        <ChevronRightIcon className="size-3" />
+      </TooltipTrigger>
+      <TooltipPopup side="left" sideOffset={12} describesTrigger={false}>
+        <ContextWindowTooltip usage={usage} />
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 function ContextBreakdownCard({
   breakdown,
   usage,
@@ -294,27 +332,12 @@ function ContextBreakdownCard({
 
   return (
     <div data-fork-ctx-card="true" className="flex flex-col gap-2 py-2.5">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              onClick={() => onOpenInspector("tools")}
-              className="flex items-center gap-1 px-4 text-2xs text-muted-foreground hover:text-foreground"
-            />
-          }
-        >
-          <span className="mr-auto font-semibold tracking-wider uppercase">Context window</span>
-          <span className="tabular-nums">
-            {formatShortTokens(breakdown.totalTokens)}
-            {breakdown.maxTokens ? ` / ${formatShortTokens(breakdown.maxTokens)}` : " tok"}
-          </span>
-          <ChevronRightIcon className="size-3" />
-        </TooltipTrigger>
-        <TooltipPopup side="left" sideOffset={12}>
-          <ContextWindowTooltip usage={usage} />
-        </TooltipPopup>
-      </Tooltip>
+      <ContextWindowHeading
+        usage={usage}
+        totalTokens={breakdown.totalTokens}
+        maxTokens={breakdown.maxTokens}
+        onClick={() => onOpenInspector("tools")}
+      />
       <div className="flex items-center pl-4">
         <button
           type="button"

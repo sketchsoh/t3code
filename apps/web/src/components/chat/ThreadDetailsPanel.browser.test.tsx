@@ -225,7 +225,7 @@ import { toastManager } from "../ui/toast";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
-import { ThreadDetailsContext } from "./ThreadDetailsUsage";
+import { ContextWindowHeading } from "../../fork/ForkCacheDiagnostics";
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("environment"),
@@ -573,7 +573,10 @@ it("lists a linked issue when the project root is not a repository", async () =>
 
 it("gives screen readers the context row's details in its name, on an element with a role", async () => {
   await using _screen = await render(
-    <ThreadDetailsContext
+    <ContextWindowHeading
+      totalTokens={91_325}
+      maxTokens={1_000_000}
+      onClick={() => {}}
       usage={{
         usedTokens: 91_325,
         maxTokens: 1_000_000,
@@ -589,8 +592,6 @@ it("gives screen readers the context row's details in its name, on an element wi
     />,
   );
 
-  const row = page.getByLabelText(/^Context: 9% used/);
-  // NVDA browse mode ignores the name of an element without a role.
-  await expect.element(row).toHaveAttribute("role");
+  const row = page.getByRole("button", { name: /Context window.*Context: 9% used/ });
   await expect.element(row).toHaveAccessibleName(/cached.*output.*compact/i);
 });
