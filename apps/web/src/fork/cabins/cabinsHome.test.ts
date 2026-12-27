@@ -259,7 +259,11 @@ describe("cabin brief-once and handoff logic", () => {
       expect(send("Now do it", ["Hello"])).toBe(withBrief(godChatBrief(god), "Now do it"));
       expect(send("/compact", [])).toBe("/compact");
       // Older instructions are replaced, and a launched thread not yet moved keeps its cabin brief.
-      const older = first.replace("starting it is your first move", "start it");
+      const older = first.replace(
+        god === "hermes" ? "routing it is your first move" : "starting it is your first move",
+        "start it",
+      );
+      expect(older).not.toBe(first);
       expect(send("Now do it", [older])).toBe(withBrief(godChatBrief(god), "Now do it"));
       expect(send("Slower", [withBrief(cabinBrief("anubis"), "Check it")])).toBe("Slower");
     }
