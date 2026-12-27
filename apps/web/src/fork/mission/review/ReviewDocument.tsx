@@ -1,7 +1,7 @@
 /* oxlint-disable shadcn/no-unknown-classes -- personal fork UI avoids touching upstream locale catalogs; mission surface classes live in local stylesheets */
 import { lazy, Suspense, useEffect, useState } from "react";
 
-import { DelimitedTablePreview } from "../../../components/files/DelimitedTablePreview";
+import { LargeTextPreview } from "../../../components/files/LargeTextPreview";
 import { OfficeFilePreview } from "../../../components/files/OfficeFilePreview";
 import { extensionOf, TEXT } from "../artifacts/TilePicture";
 
@@ -39,7 +39,8 @@ function TextFile({ url, name }: { readonly url: string; readonly name: string }
   if (content === null) return null;
   if (TEXT.has(extensionOf(url))) return <pre className="mission-review-text">{content.text}</pre>;
   return (
-    <DelimitedTablePreview
+    <LargeTextPreview
+      key={name}
       name={name}
       text={content.text}
       truncated={content.truncated}
