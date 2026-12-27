@@ -9,6 +9,7 @@ import {
   GODS,
   godChatBrief,
   godChatGroup,
+  HERMES_FORWARD_PREFIX,
   godOfChat,
   godOfThread,
   hiddenAsGodChat,
@@ -97,16 +98,38 @@ describe("cabin ownership", () => {
 
   it("gives each god the exact settings its new threads need", () => {
     for (const god of GOD_IDS.filter((id) => id !== "hermes")) {
-      for (const brief of [godChatBrief(god), godChatBrief("hermes")]) {
-        expect(brief).toContain("t3_thread_launch");
-        expect(brief).toContain(`"model":"${GODS[god].work.model}"`);
-        expect(brief).toContain(JSON.stringify(cabinGroup(god)));
-        expect(brief).toContain(cabinBrief(god));
-      }
+      const brief = godChatBrief(god);
+      expect(brief).toContain("t3_thread_launch");
+      expect(brief).toContain("notifyOnCompletion true");
+      expect(brief).toContain(`"model":"${GODS[god].work.model}"`);
+      expect(brief).toContain(JSON.stringify(cabinGroup(god)));
+      expect(brief).toContain(cabinBrief(god));
+      expect(brief).toContain(HERMES_FORWARD_PREFIX);
     }
     expect(godChatBrief("aphrodite")).toContain(
       '{"instanceId":"antigravity","model":"gemini-helium","options":{"thought_level":"medium"}}',
     );
+  });
+
+  it("has Hermes forward other cabins' work to their god chat instead of launching it", () => {
+    const brief = godChatBrief("hermes");
+    expect(brief).toContain("t3_thread_send");
+    expect(brief).toContain(HERMES_FORWARD_PREFIX);
+    expect(brief).toContain("god-<id>");
+    expect(brief).toContain("mcp:");
+    expect(brief).toContain("t3_thread_list");
+    expect(brief).toContain(`"model":"${GODS.hermes.work.model}"`);
+    expect(brief).toContain("no opening line");
+    expect(brief).toContain("t3_thread_group ungroup call");
+    expect(brief).not.toContain(`"model":"${GODS.aphrodite.work.model}"`);
+    for (const god of GOD_IDS.filter((id) => id !== "hermes")) {
+      expect(brief).toContain(`"${godChatGroup(god).id}"`);
+      expect(brief).not.toContain(JSON.stringify(cabinGroup(god)));
+      expect(brief).not.toContain(cabinBrief(god));
+      if (GODS[god].work.model !== GODS.hermes.work.model) {
+        expect(brief).not.toContain(`"model":"${GODS[god].work.model}"`);
+      }
+    }
   });
 
   it("hides a chat brief in search excerpts, whole or cut", () => {
