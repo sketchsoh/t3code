@@ -658,14 +658,14 @@ describe("sidebar render isolation", () => {
     vi.mocked(projectFaviconUrlAtom).mockClear();
     await userEvent.click(screen.getByRole("combobox", { name: "Projects: project-095" }));
     const reopenedSearch = page.getByPlaceholder("Search projects...");
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "project-095" })).toBeVisible();
     await vi.waitFor(() => expect(requestedMenuProjectCwds().size).toBeGreaterThan(0));
     expect(requestedMenuProjectCwds().has("/projects/project-002")).toBe(false);
 
     await userEvent.type(reopenedSearch, "project-001");
     await expect.element(page.getByText("project-001")).toBeVisible();
     await userEvent.clear(reopenedSearch);
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "project-095" })).toBeVisible();
 
     await userEvent.keyboard("{ArrowDown}{Shift>}{Enter}{/Shift}");
     await vi.waitFor(() =>
@@ -1023,7 +1023,8 @@ describe("sidebar rename", () => {
     await userEvent.keyboard("er");
     await expect.element(title).toHaveValue("Newer");
     await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(row(idle)).toBeNull());
+    await expect.element(title).not.toBeInTheDocument();
+    expect(row(idle)?.getAttribute("aria-label")).toContain("Working");
 
     await rename(other);
     await screen.rerender(show(running, { ...other, archivedAt: "2026-01-02T00:00:00.000Z" }));
