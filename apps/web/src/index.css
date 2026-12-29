@@ -2501,6 +2501,11 @@ code {
   border-radius: 0.75rem;
 }
 
+:root .chat-markdown .chat-markdown-codeblock {
+  /* Theme CSS can set overflow: hidden, which traps the sticky header inside the block. */
+  overflow: clip;
+}
+
 .chat-markdown .chat-markdown-codeblock-header {
   padding-bottom: 0.375rem;
   border-bottom: 1px solid var(--border);
