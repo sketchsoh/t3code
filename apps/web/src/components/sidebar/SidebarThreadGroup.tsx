@@ -456,12 +456,6 @@ export function SidebarThreadGroup(props: {
       <div
         className={cn(
           "relative group/hook-heading flex min-h-8 items-center gap-1 rounded-md hover:bg-sidebar-row-hover pointer-coarse:min-h-11",
-          props.tint &&
-            cn(
-              "isolate before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:rounded-t-md",
-              collapsed && "before:rounded-b-md",
-              projectIconTintClassName(props.tint),
-            ),
         )}
         onPointerDown={(event) => {
           if (event.currentTarget.contains(event.target as Node)) listeners?.onPointerDown?.(event);
