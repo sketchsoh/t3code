@@ -4919,16 +4919,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 <ul
                   data-space-list=""
                   ref={attachTreeRef}
+                  // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
+                  // controls.
+                  role="presentation"
                   onKeyDown={(event) => {
                     // The browser would select the transcript even with focus on a sidebar row.
                     if (isScopedSelectAllEvent(event) && !isEditableFocused(event.target)) {
                       event.preventDefault();
                     }
-                  }}
-                  // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
-                  // controls.
-                  role="presentation"
-                  onKeyDown={(event) => {
                     if (
                       event.defaultPrevented ||
                       event.key !== "Enter" ||
