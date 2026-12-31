@@ -76,6 +76,7 @@ export interface EditingQueuedRun {
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly originalText: string;
+  readonly cabinBriefPrefix: string | null;
   readonly originalModelSelection?: ModelSelection;
   readonly followsThreadSelection: boolean;
   readonly originalAttachments: ReadonlyArray<ChatAttachment>;
