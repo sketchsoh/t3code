@@ -147,9 +147,7 @@ export interface GodThreadIndex {
 export const godThreadKey = (environmentId: string, threadId: string) =>
   `${environmentId}:${threadId}`;
 
-export function isGodCaptainThread(
-  thread: Pick<GodThreadLike, "captain" | "group">,
-): boolean {
+export function isGodCaptainThread(thread: Pick<GodThreadLike, "captain" | "group">): boolean {
   return thread.captain != null && godOfChat(thread.group?.id) !== null;
 }
 
@@ -170,14 +168,59 @@ function directGodOfGroup(groupId: string | null | undefined): GodId | null {
   if (!groupId) return null;
   const chatGod = godOfChat(groupId);
   if (chatGod !== null) return chatGod;
-  if (
-    groupId.startsWith(CABIN) ||
-    groupId.startsWith(RACE) ||
-    groupId.startsWith(OLYMPUS_CABIN)
-  ) {
+  if (groupId.startsWith(CABIN) || groupId.startsWith(RACE) || groupId.startsWith(OLYMPUS_CABIN)) {
     return godOfThread(groupId);
   }
   return null;
+}
+
+/** True for groups that carry a god cabin tag (`cabin-*`, `race-cabin_*`, `olympus-cabin_*`). */
+export function isCabinTaggedGroupId(groupId: string | null | undefined): boolean {
+  if (!groupId) return false;
+  if (groupId.startsWith(CABIN)) return isGodId(groupId.slice(CABIN.length));
+  if (groupId.startsWith(RACE)) return isGodId(groupId.slice(RACE.length).split("-")[0] ?? "");
+  if (groupId.startsWith(OLYMPUS_CABIN)) {
+    return isGodId(groupId.slice(OLYMPUS_CABIN.length).split("-")[0] ?? "");
+  }
+  return false;
+}
+
+/** The god whose native captain thread this ref points to, or null. */
+export function godOfCaptainThread(
+  ref: { readonly environmentId: string; readonly threadId: string },
+  threads: readonly GodThreadLike[],
+): GodId | null {
+  const match = threads.find(
+    (thread) => thread.environmentId === ref.environmentId && thread.id === ref.threadId,
+  );
+  if (!match || !isGodCaptainThread(match)) return null;
+  return godOfChat(match.group?.id);
+}
+
+/** The native god captain that directly runs this thread, if any. */
+export function godCaptainOfThread(
+  thread: GodThreadLike,
+  index: GodThreadIndex,
+): { readonly environmentId: string; readonly threadId: string; readonly god: GodId } | null {
+  const parent =
+    thread.delegatedFrom ??
+    (thread.lineage?.relationshipToParent === "subagent" && thread.lineage.parentThreadId
+      ? { environmentId: thread.environmentId, threadId: thread.lineage.parentThreadId }
+      : null);
+  if (parent === null) return null;
+  const god = index.captainGodByKey.get(godThreadKey(parent.environmentId, parent.threadId));
+  if (god === undefined) return null;
+  return { environmentId: parent.environmentId, threadId: parent.threadId, god };
+}
+
+/** Filters out native god captain threads so separate captain lists do not duplicate gods. */
+export function filterNonGodCaptains<
+  Captain extends { readonly environmentId: string; readonly id: string },
+>(captains: readonly Captain[], threads: readonly GodThreadLike[]): readonly Captain[] {
+  const godCaptainKeys = buildGodThreadIndex(threads).captainGodByKey;
+  return captains.filter(
+    (captain) => !godCaptainKeys.has(godThreadKey(captain.environmentId, captain.id)),
+  );
 }
 
 /** The god whose native captain owns this thread, if any, by captain ancestry or a linked claim. */
@@ -193,7 +236,8 @@ export function nativeCaptainGodOfThread(
     seen.add(key);
     const own = index.captainGodByKey.get(key);
     if (own !== undefined) return own;
-    const parent = current.delegatedFrom ??
+    const parent =
+      current.delegatedFrom ??
       (current.lineage?.parentThreadId
         ? { environmentId: current.environmentId, threadId: current.lineage.parentThreadId }
         : null);
@@ -297,9 +341,7 @@ export const HERMES_FORWARD_PREFIX = "[From Dern via Hermes]";
 /** A model choice in the shape `delegate_task` target takes, where options are an object. */
 function delegateTarget(god: GodId): string {
   const selection = GODS[god].work;
-  const options = Object.fromEntries(
-    (selection.options ?? []).map(({ id, value }) => [id, value]),
-  );
+  const options = Object.fromEntries((selection.options ?? []).map(({ id, value }) => [id, value]));
   return JSON.stringify({
     providerInstanceId: selection.instanceId,
     model: selection.model,

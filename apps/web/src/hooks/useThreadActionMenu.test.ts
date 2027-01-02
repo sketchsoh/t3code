@@ -149,6 +149,7 @@ vi.mock("./useSettings", () => ({
 vi.mock("./useMoveToCaptain", () => ({
   captainRefOf: vi.fn(),
   readCaptainsFor: () => [],
+  readNonGodCaptainsFor: () => [],
   useMoveToCaptain: () => vi.fn(),
 }));
 vi.mock("./useThreadActions", () => ({

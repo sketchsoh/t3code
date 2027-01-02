@@ -379,3 +379,72 @@ export function releaseMatchedClaims(
 export function cabinName(god: GodId): string {
   return GODS[god].name;
 }
+
+export interface CabinAndCaptainMenuItem {
+  readonly id: "cabins";
+  readonly label: string;
+  readonly detail?: string;
+  readonly disabled?: boolean;
+  readonly children?: ReadonlyArray<{
+    readonly id: `cabin:${GodId}` | `captain:${string}`;
+    readonly label: string;
+    readonly checked?: boolean;
+    readonly separatorBefore?: boolean;
+    readonly disabled?: boolean;
+  }>;
+}
+
+export function buildCabinAndCaptainMenuItem(options: {
+  readonly label: string;
+  readonly availability: CabinClaimAvailability;
+  readonly disabled: boolean;
+  readonly checkedGod: (god: GodId) => boolean;
+  readonly nonGodCaptains: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  readonly captainsDisabled?: boolean;
+}): CabinAndCaptainMenuItem {
+  const captainsDisabled = options.captainsDisabled ?? options.disabled;
+  const captainChildren = options.nonGodCaptains.map((captain, index) => ({
+    id: `captain:${captain.id}` as const,
+    label: captain.title,
+    ...(index === 0 ? { separatorBefore: true } : {}),
+    ...(captainsDisabled ? { disabled: true } : {}),
+  }));
+  if (!options.availability.ok) {
+    if (captainChildren.length === 0) {
+      return {
+        id: "cabins",
+        label: options.label,
+        detail: options.availability.label,
+        disabled: true,
+      };
+    }
+    return {
+      id: "cabins",
+      label: options.label,
+      disabled: false,
+      children: [
+        ...GOD_IDS.map((god) => ({
+          id: `cabin:${god}` as const,
+          label: GODS[god].name,
+          checked: options.checkedGod(god),
+          disabled: true,
+        })),
+        ...captainChildren,
+      ],
+    };
+  }
+  return {
+    id: "cabins",
+    label: options.label,
+    disabled: options.disabled && captainChildren.length === 0,
+    children: [
+      ...GOD_IDS.map((god) => ({
+        id: `cabin:${god}` as const,
+        label: GODS[god].name,
+        checked: options.checkedGod(god),
+        ...(options.disabled ? { disabled: true } : {}),
+      })),
+      ...captainChildren,
+    ],
+  };
+}

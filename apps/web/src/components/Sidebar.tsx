@@ -147,6 +147,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import {
+  canRemoveFromCaptain,
   captainMenuState,
   captainOfMenu,
   groupThreadsFor,
@@ -157,6 +158,7 @@ import {
   readCaptainClaims,
   readCaptains,
   readCaptainsFor,
+  readNonGodCaptainsFor,
   threadRefsOf,
   useMoveToCaptain,
 } from "../hooks/useMoveToCaptain";
@@ -236,16 +238,18 @@ import {
   cabinGroup,
   GOD_IDS,
   GODS,
+  godCaptainOfThread,
   godOfChat,
-  godOfThread,
   hiddenAsGodChat,
   isGodCaptainThread,
   isOlympusGroup,
   nativeCaptainGodOfThread,
+  resolveGodOfThread,
   type GodId,
   type GodThreadLike,
 } from "../fork/cabins/cabins";
 import {
+  buildCabinAndCaptainMenuItem,
   buildCabinClaimChanges,
   checkCabinClaimAvailability,
   CLAIM_OVERRIDE_TTL_MS,
@@ -274,7 +278,6 @@ import {
 import { useMissionStore } from "../fork/mission/stores";
 import {
   buildDraftActionMenuItems,
-  buildCaptainMoveItems,
   buildGroupMenuItems,
   buildSidebarThreadMenuItems,
   canMarkLatestRunUnread,
@@ -1406,8 +1409,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     )
     .map((thread) => {
       const override = pendingClaims.get(threadShellKey(thread));
-      const withClaim =
-        override === undefined ? thread : { ...thread, group: override.to };
+      const withClaim = override === undefined ? thread : { ...thread, group: override.to };
       if (isGodCaptainThread(withClaim)) return withClaim;
       const captainGod = nativeCaptainGodOfThread(
         withClaim as unknown as GodThreadLike,
@@ -1420,8 +1422,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         godThreadIndex.captainGodByKey.has(
           `${withClaim.environmentId}:${withClaim.lineage.parentThreadId}`,
         );
-      const group =
-        withClaim.group ?? (captainGod === "hermes" ? null : cabinGroup(captainGod));
+      const group = withClaim.group ?? (captainGod === "hermes" ? null : cabinGroup(captainGod));
       if (!parentIsGodCaptain && group === withClaim.group) return withClaim;
       return {
         ...withClaim,
@@ -2409,29 +2410,122 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const claimThreadsForGod = useStableCallback(
     async (rawTargets: readonly EnvironmentThreadShell[], god: GodId) => {
-      const targets = expandRaceMembers(rawTargets, readThreadShells());
+      const allShells = readThreadShells();
+      const rawByKey = new Map(allShells.map((shell) => [threadShellKey(shell), shell]));
+      const targets = expandRaceMembers(rawTargets, allShells).map(
+        (target) => rawByKey.get(threadShellKey(target)) ?? target,
+      );
       if (targets.length === 0) return false;
-      const captainThread = readThreadShells().find(
+      const godIndex = buildGodThreadIndex(allShells as unknown as readonly GodThreadLike[]);
+      const captainThread = allShells.find(
         (thread) => isGodCaptainThread(thread) && godOfChat(thread.group?.id) === god,
       );
       if (captainThread) {
         if (!checkThreadOperations(targets, false, messages)) return false;
-        lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[god].name }}'s cabin.`;
-        const first = targets[0];
-        if (first) {
-          const key = threadShellKey(first);
-          requestAnimationFrame(() => {
-            const rowEl = document.querySelector<HTMLElement>(
-              `[data-thread-item="${CSS.escape(key)}"]`,
-            );
-            playClaimAnimation(god, rowEl);
-          });
+        const claims = readCaptainClaims();
+        const captainEligible: EnvironmentThreadShell[] = [];
+        const groupOnly: EnvironmentThreadShell[] = [];
+        for (const target of targets) {
+          const oldGodCaptain = godCaptainOfThread(target as unknown as GodThreadLike, godIndex);
+          const sameGodCaptain =
+            oldGodCaptain !== null &&
+            oldGodCaptain.environmentId === captainThread.environmentId &&
+            oldGodCaptain.threadId === captainThread.id;
+          const canReachCaptain =
+            captainThread.environmentId === target.environmentId ||
+            (claims.has(captainThread.environmentId) && claims.has(target.environmentId));
+          const isTopLevelEligible =
+            target.captain == null &&
+            target.archivedAt === null &&
+            target.handoff == null &&
+            target.workflowRun == null &&
+            canReachCaptain &&
+            (oldGodCaptain !== null ||
+              (target.delegatedFrom == null && target.lineage.parentThreadId === null));
+          if (sameGodCaptain) {
+            groupOnly.push(target);
+          } else if (isTopLevelEligible) {
+            captainEligible.push(target);
+          } else {
+            groupOnly.push(target);
+          }
         }
-        void moveToCaptain(
-          targets.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-          { to: captainRefOf(captainThread) },
+        if (captainEligible.length > 0) {
+          lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[god].name }}'s cabin.`;
+          const first = captainEligible[0];
+          if (first) {
+            const key = threadShellKey(first);
+            requestAnimationFrame(() => {
+              const rowEl = document.querySelector<HTMLElement>(
+                `[data-thread-item="${CSS.escape(key)}"]`,
+              );
+              playClaimAnimation(god, rowEl);
+            });
+          }
+          void moveToCaptain(
+            captainEligible.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
+            { to: captainRefOf(captainThread) },
+          );
+          if (groupOnly.length === 0) return true;
+        }
+        const groupChanges = buildCabinClaimChanges(groupOnly, god);
+        if (groupChanges.length === 0) return captainEligible.length > 0;
+        const groupAvailability = checkCabinClaimAvailability(
+          groupOnly,
+          new Set(connectedEnvironmentIdsRef.current),
         );
-        return true;
+        if (!groupAvailability.ok) {
+          if (captainEligible.length === 0) {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: groupAvailability.title,
+                description: groupAvailability.description,
+              }),
+            );
+          }
+          return captainEligible.length > 0;
+        }
+        const outcome = await runCabinClaim(
+          groupChanges,
+          async (input) => {
+            const result = await setThreadGroup({
+              environmentId: input.environmentId,
+              input: {
+                threadId: input.threadId,
+                group: input.group,
+                expectedGroup: input.expectedGroup,
+              },
+            });
+            return result._tag === "Success"
+              ? { _tag: "Success" }
+              : { _tag: "Failure", error: squashAtomCommandFailure(result) };
+          },
+          {
+            onOptimisticStart: (started) => {
+              setPendingClaims((current) => {
+                const next = new Map(current);
+                for (const change of started) {
+                  next.set(threadShellKey(change.thread), {
+                    fromGroupId: change.thread.group?.id ?? null,
+                    to: change.group,
+                    settledAtMs: null,
+                    settledUpdatedAt: null,
+                  });
+                }
+                return next;
+              });
+            },
+            onRollback: (reverted) => {
+              setPendingClaims((current) => {
+                const next = new Map(current);
+                for (const change of reverted) next.delete(threadShellKey(change.thread));
+                return next;
+              });
+            },
+          },
+        );
+        return outcome.status === "succeeded" || captainEligible.length > 0;
       }
       const availability = checkCabinClaimAvailability(
         targets,
@@ -2448,8 +2542,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return false;
       }
       if (!checkThreadOperations(targets, false, messages)) return false;
+      const toDetach = targets.flatMap((target) => {
+        const oldGodCaptain = godCaptainOfThread(target as unknown as GodThreadLike, godIndex);
+        if (oldGodCaptain === null) return [];
+        return [
+          {
+            thread: scopeThreadRef(target.environmentId, target.id),
+            from: scopeThreadRef(
+              oldGodCaptain.environmentId as EnvironmentId,
+              oldGodCaptain.threadId as ThreadId,
+            ),
+          },
+        ];
+      });
+      for (const entry of toDetach) {
+        void moveToCaptain([entry.thread], { from: entry.from });
+      }
       const changes = buildCabinClaimChanges(targets, god);
-      if (changes.length === 0) return false;
+      if (changes.length === 0) {
+        if (toDetach.length > 0) {
+          lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[god].name }}'s cabin.`;
+          return true;
+        }
+        return false;
+      }
       const outcome = await runCabinClaim(
         changes,
         async (input) => {
@@ -3728,27 +3844,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         messages,
       );
       const groups = joinableGroups(selectedThreads);
+      const allMenuShells = readThreadShells();
+      const menuGodIndex = buildGodThreadIndex(
+        allMenuShells as unknown as readonly GodThreadLike[],
+      );
+      const rawSelectedByKey = new Map(
+        allMenuShells.map((shell) => [threadShellKey(shell), shell]),
+      );
+      const rawSelectedThreads = selectedThreads.map(
+        (thread) => rawSelectedByKey.get(threadShellKey(thread)) ?? thread,
+      );
+      const nonGodCaptains = readNonGodCaptainsFor(rawSelectedThreads);
       const cabinAvailability = checkCabinClaimAvailability(
-        selectedThreads,
+        rawSelectedThreads,
         new Set(connectedEnvironmentIdsRef.current),
       );
-      const cabinMenuItem = cabinAvailability.ok
-        ? {
-            id: "cabins",
-            label: gt`Move to cabin`,
-            disabled: !canOperateThreads(selectedThreads),
-            children: GOD_IDS.map((god) => ({
-              id: `cabin:${god}`,
-              label: GODS[god].name,
-              checked: selectedThreads.every((thread) => godOfThread(thread.group?.id) === god),
-            })),
-          }
-        : {
-            id: "cabins",
-            label: gt`Move to cabin`,
-            detail: cabinAvailability.label,
-            disabled: true,
-          };
+      const cabinMenuItem = buildCabinAndCaptainMenuItem({
+        label: gt`Move to cabin`,
+        availability: cabinAvailability,
+        disabled: !canOperateThreads(selectedThreads),
+        checkedGod: (god) =>
+          rawSelectedThreads.every(
+            (thread) =>
+              resolveGodOfThread(thread as unknown as GodThreadLike, menuGodIndex) === god,
+          ),
+        nonGodCaptains,
+      });
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           // Same groups as the single-thread menu: status, edit and organize, remove.
@@ -3816,9 +3937,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     messages,
                   )
                 : []),
-              ...(canOperateThreads(selectedThreads)
-                ? buildCaptainMoveItems(readCaptainsFor(selectedThreads), messages)
-                : []),
             ],
             [
               {
@@ -3865,7 +3983,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const joined = joinableGroups(selectedThreads)?.find(
         (g) => clicked.value === `group:${g.id}`,
       );
-      const captain = captainOfMenu(clicked.value, readCaptainsFor(selectedThreads));
+      const captain = captainOfMenu(clicked.value, readNonGodCaptainsFor(rawSelectedThreads));
       if (captain) {
         clearSelection();
         void moveToCaptain(threadRefsOf(selectedThreads), { to: captainRefOf(captain) });
@@ -4111,29 +4229,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           threadRef.environmentId,
           AuthOrchestrationOperateScope,
         );
-        const cabinTargets = expandRaceMembers([thread], readThreadShells());
+        const allMenuShells = readThreadShells();
+        const menuGodIndex = buildGodThreadIndex(
+          allMenuShells as unknown as readonly GodThreadLike[],
+        );
+        const rawThread = readThreadShell(threadRef) ?? thread;
+        const cabinTargets = expandRaceMembers([rawThread], allMenuShells);
         const cabinAvailability = checkCabinClaimAvailability(
           cabinTargets,
           new Set(connectedEnvironmentIdsRef.current),
         );
-        const currentCabin = godOfThread(thread.group?.id);
-        const singleCabinMenuItem = cabinAvailability.ok
-          ? {
-              id: "cabins",
-              label: gt`Move to cabin`,
-              disabled: !canOperateSingle,
-              children: GOD_IDS.map((god) => ({
-                id: `cabin:${god}`,
-                label: GODS[god].name,
-                checked: currentCabin === god,
-              })),
-            }
-          : {
-              id: "cabins",
-              label: gt`Move to cabin`,
-              detail: cabinAvailability.label,
-              disabled: true,
-            };
+        const currentCabin = resolveGodOfThread(
+          rawThread as unknown as GodThreadLike,
+          menuGodIndex,
+        );
+        const nonGodCaptains = readNonGodCaptainsFor([rawThread]);
+        const singleCabinMenuItem = buildCabinAndCaptainMenuItem({
+          label: gt`Move to cabin`,
+          availability: cabinAvailability,
+          disabled: !canOperateSingle,
+          checkedGod: (god) => currentCabin === god,
+          nonGodCaptains,
+        });
+        const parentThreadId = rawThread.lineage.parentThreadId;
+        const currentCaptainRef =
+          linkedCaptainOf(rawThread) ??
+          (parentThreadId != null &&
+          canRemoveFromCaptain(rawThread.source, parentThreadId) &&
+          readThreadShell(scopeThreadRef(threadRef.environmentId, parentThreadId))?.captain
+            ? scopeThreadRef(threadRef.environmentId, parentThreadId)
+            : null);
         const builtItems = buildSidebarThreadMenuItems(
           {
             canOperate: canOperateSingle,
@@ -4141,9 +4266,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
               ? { grouped: !!thread.group }
               : {}),
-            captain: captainMenuState(thread, readEnvironmentCaptainsEnabled(thread.environmentId)),
-            captains: readCaptainsFor([thread]),
-            canLeaveCaptain: linkedCaptainOf(thread) !== null,
+            captain: captainMenuState(
+              rawThread,
+              readEnvironmentCaptainsEnabled(thread.environmentId),
+            ),
+            captains: [],
+            canLeaveCaptain: currentCaptainRef !== null,
             branch: thread.branch ?? null,
             isPinned,
             isSettled,
@@ -4218,7 +4346,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           if (preset) attemptSnooze(threadRef, preset);
           return;
         }
-        const captain = captainOfMenu(clicked.value, readCaptainsFor([thread]));
+        const captain = captainOfMenu(clicked.value, readNonGodCaptainsFor([rawThread]));
         if (captain) {
           void moveToCaptain([threadRef], { to: captainRefOf(captain) });
           return;
@@ -4234,8 +4362,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             void setThreadGroups(ungrouped([thread]));
             return;
           case "leave-captain": {
-            const captain = linkedCaptainOf(thread);
-            if (captain) void moveToCaptain([threadRef], { from: captain });
+            if (currentCaptainRef) void moveToCaptain([threadRef], { from: currentCaptainRef });
             return;
           }
           case "make-captain":
@@ -4734,7 +4861,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           (thread) => threadShellKey(thread) === scopedThreadKey(targetRef),
                         );
                         if (targetThread) {
-                          const god = godOfThread(targetThread.group?.id);
+                          const allShells = readThreadShells();
+                          const god = resolveGodOfThread(
+                            targetThread as unknown as GodThreadLike,
+                            buildGodThreadIndex(allShells as unknown as readonly GodThreadLike[]),
+                          );
                           setFoldedCabinsList((current) =>
                             current.includes(god) ? current.filter((id) => id !== god) : current,
                           );
