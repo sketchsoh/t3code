@@ -46,6 +46,7 @@ import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
+import { useAtomCommand } from "../state/use-atom-command";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
 import {
@@ -54,8 +55,9 @@ import {
   readEnvironmentCaptainsEnabled,
   readProjects,
   readThreadShell,
+  readThreadShells,
 } from "../state/entities";
-import { usePrimaryEnvironmentId } from "../state/environments";
+import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "../state/environments";
 import { readLocalApi } from "../localApi";
 import { settleAndAdvance, snoozeAndAdvance } from "../settleAndAdvance";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -77,7 +79,29 @@ import {
   captainOfMenu,
   linkedCaptainOf,
 } from "@t3tools/client-runtime/state/captain";
-import { captainRefOf, readNonGodCaptainsFor, useMoveToCaptain } from "./useMoveToCaptain";
+import {
+  buildGodThreadIndex,
+  GOD_IDS,
+  godCaptainOfThread,
+  godOfChat,
+  isGodCaptainThread,
+  resolveGodOfThread,
+  type GodId,
+  type GodThreadLike,
+} from "../fork/cabins/cabins";
+import {
+  buildCabinAndCaptainMenuItem,
+  buildCabinClaimChanges,
+  checkCabinClaimAvailability,
+  expandRaceMembers,
+  runCabinClaim,
+} from "../fork/cabins/claim";
+import {
+  captainRefOf,
+  readCaptainClaims,
+  readNonGodCaptainsFor,
+  useMoveToCaptain,
+} from "./useMoveToCaptain";
 import { useSetThreadCaptain } from "./useSetThreadCaptain";
 import { useClientSettings } from "./useSettings";
 import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
@@ -150,7 +174,9 @@ export function useThreadActionMenu(input: {
     markThreadUnread,
     turnThreadIntoProject,
   } = useThreadActions();
+  const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const setThreadGroups = useSetThreadGroups();
+  const setThreadGroup = useAtomCommand(threadEnvironment.setGroup, { reportFailure: false });
   const setThreadCaptain = useSetThreadCaptain();
   const moveToCaptain = useMoveToCaptain();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
@@ -212,7 +238,23 @@ export function useThreadActionMenu(input: {
       (thread.lastVisitedAt === undefined || canOperate);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
     const wasPoppedOut = isThreadPoppedOut(threadRef);
-    const items = buildThreadActionMenuItems(
+    const allShells = readThreadShells();
+    const godIndex = buildGodThreadIndex(allShells as unknown as readonly GodThreadLike[]);
+    const cabinTargets = expandRaceMembers([thread], allShells);
+    const cabinAvailability = checkCabinClaimAvailability(
+      cabinTargets,
+      new Set(connectedEnvironmentIds),
+    );
+    const currentCabin = resolveGodOfThread(thread as unknown as GodThreadLike, godIndex);
+    const nonGodCaptains = readNonGodCaptainsFor([thread]);
+    const cabinMenuItem = buildCabinAndCaptainMenuItem({
+      label: m(msg("Move to cabin")),
+      availability: cabinAvailability,
+      disabled: !canOperate,
+      checkedGod: (god) => currentCabin === god,
+      nonGodCaptains,
+    });
+    const builtItems = buildThreadActionMenuItems(
       {
         canOperate,
         canTriage: threadTriagePermitted(threadRef.environmentId),
@@ -223,7 +265,7 @@ export function useThreadActionMenu(input: {
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
         captain: captainMenuState(thread, readEnvironmentCaptainsEnabled(thread.environmentId)),
-        captains: readNonGodCaptainsFor([thread]),
+        captains: [],
         canLeaveCaptain: runBy !== null,
         branch: thread.branch ?? null,
         isPinned: thread.pinnedAt != null,
@@ -246,11 +288,26 @@ export function useThreadActionMenu(input: {
       },
       m,
     );
-    const run = async (action: ThreadActionMenuId) => {
+    const insertCabinIndex = (() => {
+      const idx = builtItems.findIndex(
+        (item) =>
+          item.id === "leave-captain" || item.id === "make-captain" || item.id === "end-captain",
+      );
+      if (idx >= 0) return idx;
+      const renameIdx = builtItems.findIndex((item) => item.id === "rename");
+      return renameIdx >= 0 ? renameIdx : builtItems.length;
+    })();
+    const items = [
+      ...builtItems.slice(0, insertCabinIndex),
+      cabinMenuItem,
+      ...builtItems.slice(insertCabinIndex),
+    ];
+    const run = async (action: ThreadActionMenuId | `cabin:${GodId}`) => {
       const api = readLocalApi();
       if (!api) return;
       if (
-        threadActionRequiresOperate(action) &&
+        (action.startsWith("cabin:") ||
+          threadActionRequiresOperate(action as ThreadActionMenuId)) &&
         !(isThreadTriageAction(action)
           ? threadTriagePermitted(threadRef.environmentId)
           : readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope))
@@ -286,6 +343,84 @@ export function useThreadActionMenu(input: {
         // Read again: a group can be renamed or removed while the menu is open.
         const group = joinableGroups([thread])?.find((g) => g.id === action.slice("group:".length));
         if (group) void setThreadGroups([{ thread, group }]);
+        return;
+      }
+      if (action.startsWith("cabin:")) {
+        const god = GOD_IDS.find((id) => action === `cabin:${id}`);
+        if (!god) return;
+        const shells = readThreadShells();
+        const rawTargets = expandRaceMembers([thread], shells);
+        const index = buildGodThreadIndex(shells as unknown as readonly GodThreadLike[]);
+        const captainThread = shells.find(
+          (candidate) => isGodCaptainThread(candidate) && godOfChat(candidate.group?.id) === god,
+        );
+        if (captainThread) {
+          const claims = readCaptainClaims();
+          const eligible = rawTargets.filter((target) => {
+            const oldGodCaptain = godCaptainOfThread(target as unknown as GodThreadLike, index);
+            const sameGodCaptain =
+              oldGodCaptain !== null &&
+              oldGodCaptain.environmentId === captainThread.environmentId &&
+              oldGodCaptain.threadId === captainThread.id;
+            if (sameGodCaptain) return false;
+            const canReach =
+              captainThread.environmentId === target.environmentId ||
+              (claims.has(captainThread.environmentId) && claims.has(target.environmentId));
+            return (
+              target.captain == null &&
+              target.archivedAt === null &&
+              target.handoff == null &&
+              target.workflowRun == null &&
+              canReach &&
+              (oldGodCaptain !== null ||
+                (target.delegatedFrom == null && target.lineage.parentThreadId === null))
+            );
+          });
+          if (eligible.length > 0) {
+            void moveToCaptain(
+              eligible.map((t) => scopeThreadRef(t.environmentId, t.id)),
+              { to: captainRefOf(captainThread) },
+            );
+            return;
+          }
+        } else {
+          for (const target of rawTargets) {
+            const oldGodCaptain = godCaptainOfThread(target as unknown as GodThreadLike, index);
+            if (oldGodCaptain !== null) {
+              void moveToCaptain([scopeThreadRef(target.environmentId, target.id)], {
+                from: scopeThreadRef(
+                  oldGodCaptain.environmentId as typeof target.environmentId,
+                  oldGodCaptain.threadId as typeof target.id,
+                ),
+              });
+            }
+          }
+        }
+        const changes = buildCabinClaimChanges(rawTargets, god);
+        if (changes.length > 0) {
+          const outcome = await runCabinClaim(changes, async (input) => {
+            const result = await setThreadGroup({
+              environmentId: input.environmentId,
+              input: {
+                threadId: input.threadId,
+                group: input.group,
+                expectedGroup: input.expectedGroup,
+              },
+            });
+            return result._tag === "Success"
+              ? { _tag: "Success" }
+              : { _tag: "Failure", error: squashAtomCommandFailure(result) };
+          });
+          if (outcome.status === "rolled-back") {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: outcome.title,
+                description: outcome.description,
+              }),
+            );
+          }
+        }
         return;
       }
       if (action.startsWith("captain:")) {
@@ -543,7 +678,9 @@ export function useThreadActionMenu(input: {
         return;
       }
       const clicked = await settlePromise(() => api.contextMenu.show(menu.items, position, source));
-      if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked._tag === "Failure" || clicked.value === null || clicked.value === "cabins") {
+        return;
+      }
       await menu.run(clicked.value);
     })();
   };

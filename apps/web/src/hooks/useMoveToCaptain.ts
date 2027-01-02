@@ -142,14 +142,20 @@ export function useMoveToCaptain() {
       });
     const directBatch = moving.filter((entry) => entry.previousCaptainRef === null);
     const switchingBatch = moving.filter((entry) => entry.previousCaptainRef !== null);
-    const resultsByKey = new Map<string, Awaited<ReturnType<typeof send>>[number]>();
+    const resultsByKey = new Map<
+      string,
+      {
+        readonly result: Awaited<ReturnType<typeof send>>[number];
+        readonly rollbackFailed?: boolean;
+      }
+    >();
     if (directBatch.length > 0) {
       const directResults = await send(
         directBatch.map(({ thread }) => thread),
         move,
       );
       directBatch.forEach(({ thread }, index) => {
-        resultsByKey.set(scopedThreadKey(thread), directResults[index]!);
+        resultsByKey.set(scopedThreadKey(thread), { result: directResults[index]! });
       });
     }
     if (switchingBatch.length > 0 && moves) {
@@ -157,21 +163,26 @@ export function useMoveToCaptain() {
         switchingBatch.map(async ({ thread, previousCaptainRef }) => {
           const [detached] = await send([thread], { from: previousCaptainRef! });
           if (detached!._tag !== "Success") {
-            resultsByKey.set(scopedThreadKey(thread), detached!);
+            resultsByKey.set(scopedThreadKey(thread), { result: detached! });
             return;
           }
           const [attached] = await send([thread], move);
           if (attached!._tag !== "Success") {
-            await send([thread], { to: previousCaptainRef! });
+            const [restored] = await send([thread], { to: previousCaptainRef! });
+            resultsByKey.set(scopedThreadKey(thread), {
+              result: attached!,
+              rollbackFailed: restored!._tag !== "Success",
+            });
+            return;
           }
-          resultsByKey.set(scopedThreadKey(thread), attached!);
+          resultsByKey.set(scopedThreadKey(thread), { result: attached! });
         }),
       );
     }
     await Promise.all(
       moving.map(
         async ({ claim, thread, previousGroup, nextGroup, changesGroup, previousCaptainRef }) => {
-          const result = resultsByKey.get(scopedThreadKey(thread))!;
+          const { result, rollbackFailed } = resultsByKey.get(scopedThreadKey(thread))!;
           if (result._tag === "Success") {
             if (changesGroup) {
               await updateGroup(thread, nextGroup, previousGroup);
@@ -204,6 +215,20 @@ export function useMoveToCaptain() {
             return;
           }
           claim.finish();
+          if (rollbackFailed) {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: m(msg("Could not move the thread to the new captain")),
+                description: m(
+                  msg(
+                    "The thread was removed from its previous captain and could not be restored. It currently has no captain.",
+                  ),
+                ),
+              }),
+            );
+            return;
+          }
           if (result._tag === "Declined" || isAtomCommandInterrupted(result)) return;
           toastManager.add(
             stackedThreadToast({
