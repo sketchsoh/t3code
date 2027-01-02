@@ -62,6 +62,7 @@ vi.mock("../state/entities", () => ({
   readEnvironmentCaptainsEnabled: () => false,
   readEnvironmentServerConfigLoaded: () => true,
   readEnvironmentSupportsAutoSettleOptOut: () => true,
+  readEnvironmentThreadGroupsEnabled: () => true,
   readThreadShell: () => ({
     id: "thread",
     environmentId: "secondary",
@@ -73,6 +74,7 @@ vi.mock("../state/entities", () => ({
     runtime: null,
     latestRun: state.latestRun,
   }),
+  readThreadShells: () => [],
   readProjects: () => [{ id: "project", environmentId: "secondary" }],
 }));
 vi.mock("../state/threadWorkspace", () => ({
@@ -84,8 +86,13 @@ vi.mock("../state/threadHandoff", () => ({
   openThreadHandoffDialog: () => {},
   readCanMoveThreads: () => false,
 }));
-vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
-vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
+vi.mock("../state/environments", () => ({
+  useConnectedEnvironmentIds: () => ["secondary"],
+  usePrimaryEnvironmentId: () => "primary",
+}));
+vi.mock("../state/threads", () => ({
+  threadEnvironment: { setGroup: "setGroup", updateMetadata: "metadata" },
+}));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => {
     recordEffect("metadata");
@@ -148,6 +155,7 @@ vi.mock("./useSettings", () => ({
 }));
 vi.mock("./useMoveToCaptain", () => ({
   captainRefOf: vi.fn(),
+  readCaptainClaims: () => new Set(),
   readCaptainsFor: () => [],
   readNonGodCaptainsFor: () => [],
   useMoveToCaptain: () => vi.fn(),
