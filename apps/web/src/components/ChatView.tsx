@@ -4215,9 +4215,7 @@ export default function ChatView(props: ChatViewProps) {
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns &&
-    missingWorkspace === null ? (
-      null
-    ) : (
+    missingWorkspace === null ? null : (
       <>
         {mergeBackPending ? (
           <div className="chat-content-lane">
@@ -4648,7 +4646,10 @@ export default function ChatView(props: ChatViewProps) {
                     footer={timelineFooter}
                     footerStatus={
                       shownThreadSyncPhase === null ? null : (
-                        <ThreadSyncStatus phase={shownThreadSyncPhase} loadError={threadLoadError} />
+                        <ThreadSyncStatus
+                          phase={shownThreadSyncPhase}
+                          loadError={threadLoadError}
+                        />
                       )
                     }
                     listRef={legendListRef}

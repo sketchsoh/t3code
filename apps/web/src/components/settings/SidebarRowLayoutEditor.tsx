@@ -52,6 +52,7 @@ import {
 } from "../../state/environments";
 import { projectGroupsSpanEnvironments } from "../../sidebarProjectGrouping";
 import { sidebarProviderEntriesAtom } from "../../state/sidebarProviderEntries";
+import { isPressMove } from "~/lib/pressPointer";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
 import {
@@ -572,7 +573,13 @@ function PreviewWidthHandle(props: {
   onReset: () => void;
 }) {
   const gt = useGT();
-  const dragRef = useRef<{ x: number; width: number; nextWidth: number } | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    pointerType: string;
+    x: number;
+    width: number;
+    nextWidth: number;
+  } | null>(null);
   // The column cannot outgrow the preview box, so neither can the width it is given.
   const clamp = (handle: HTMLElement, width: number) => {
     const box = handle.parentElement?.parentElement;
@@ -590,25 +597,27 @@ function PreviewWidthHandle(props: {
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        dragRef.current = { x: event.clientX, width: props.width, nextWidth: props.width };
+        dragRef.current = {
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+          x: event.clientX,
+          width: props.width,
+          nextWidth: props.width,
+        };
       }}
       onPointerMove={(event) => {
         const drag = dragRef.current;
-        if (!drag) return;
+        if (!drag || !isPressMove(drag, event)) return;
         const nextWidth = clamp(event.currentTarget, drag.width + (event.clientX - drag.x) * 2);
         drag.nextWidth = nextWidth;
         const container = event.currentTarget.parentElement;
         if (container) container.style.width = `${nextWidth}px`;
       }}
-      onPointerUp={() => {
+      onLostPointerCapture={(event) => {
         const drag = dragRef.current;
+        if (drag?.pointerId !== event.pointerId) return;
         dragRef.current = null;
-        if (drag) props.onWidthChange(drag.nextWidth);
-      }}
-      onPointerCancel={() => {
-        const drag = dragRef.current;
-        dragRef.current = null;
-        if (drag) props.onWidthChange(drag.nextWidth);
+        props.onWidthChange(drag.nextWidth);
       }}
       onDoubleClick={props.onReset}
       onKeyDown={(event) => {

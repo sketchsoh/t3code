@@ -1982,7 +1982,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return hasForkChildren ? <ForkChildTreeToggle parentRef={threadRef} /> : subagentsBadge;
+        return hasForkChildren && !isCaptain ? (
+          <ForkChildTreeToggle parentRef={threadRef} />
+        ) : (
+          subagentsBadge
+        );
       case "pullRequest":
         return prBadge;
       case "issues":
@@ -2191,9 +2195,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     );
   const forkChildToggleOutsideLines =
     props.section === "settled" ||
-    (["top", "middle", "bottom"] as const).some((line) =>
-      tokensFor(line).some((token) => token.id === "subagents"),
-    ) ? null : (
+    (!isCaptain &&
+      (["top", "middle", "bottom"] as const).some((line) =>
+        tokensFor(line).some((token) => token.id === "subagents"),
+      )) ? null : (
       <ForkChildTreeToggle parentRef={threadRef} />
     );
 

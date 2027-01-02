@@ -3137,21 +3137,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return items;
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
-  const sidebarListItemsKey = view + ":" + sidebarListItemsFresh
-    .map((item) =>
-      item.kind === "marker"
-        ? item.marker
-        : item.section +
-          ":" +
-          item.key +
-          (item.kind === "thread" && item.group
-            ? ":" + item.group + (item.hidden ? ":hidden" : "")
-            : item.kind === "group" && item.collapsed
-              ? ":collapsed"
-              : "") +
-          (item.kind === "thread" && item.captain ? ":captain" : ""),
-    )
-    .join("\n");
+  const sidebarListItemsKey =
+    view +
+    ":" +
+    sidebarListItemsFresh
+      .map((item) =>
+        item.kind === "marker"
+          ? item.marker
+          : item.section +
+            ":" +
+            item.key +
+            (item.kind === "thread" && item.group
+              ? ":" + item.group + (item.hidden ? ":hidden" : "")
+              : item.kind === "group" && item.collapsed
+                ? ":collapsed"
+                : "") +
+            (item.kind === "thread" && item.captain ? ":captain" : ""),
+      )
+      .join("\n");
   const [sidebarListItemsState, setSidebarListItems] = useState(sidebarListItemsFresh);
   const [sidebarListItemsKeyState, setSidebarListItemsKeyState] = useState(sidebarListItemsKey);
   let sidebarListItems = sidebarListItemsState;
@@ -5171,7 +5174,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onPin={pinThreadGroup}
                           contextDrag={rowsAtRest}
                           draggable={
-                            optimisticDrop === null && (outline.section === "pinned" || outline.section === "active" || readCaptains().some((captain) => canOperateThreads([captain]) && groupThreadsFor(outline.members, captain, readCaptainClaims()).length > 0))
+                            optimisticDrop === null &&
+                            (outline.section === "pinned" ||
+                              outline.section === "active" ||
+                              readCaptains().some(
+                                (captain) =>
+                                  canOperateThreads([captain]) &&
+                                  groupThreadsFor(outline.members, captain, readCaptainClaims())
+                                    .length > 0,
+                              ))
                           }
                           timestampFormat={timestampFormat}
                           onSnooze={(choice) => void snoozeThreads(outline.members, choice)}

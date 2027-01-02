@@ -44,10 +44,7 @@ import {
   resolveProviderInstanceInitials,
   sortProviderInstanceEntries,
 } from "../../providerInstances";
-import {
-  formatDateTimeTimestamp,
-    formatUpcomingTimestamp,
-} from "../../timestampFormat";
+import { formatDateTimeTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -892,31 +889,31 @@ function PoolSection({
             {links.map((link) => (
               <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
             ))}
-        {hasOtherModels ? (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  className="-my-0.5 ms-auto"
-                  aria-label={gt`More actions for ${{ label }}`}
-                />
-              }
-            >
-              <EllipsisIcon className="size-3.5" />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuCheckboxItem
-                variant="switch"
-                checked={showOtherModels}
-                onCheckedChange={onShowOtherModelsChange}
-              >
-                {gt`Other models`}
-              </MenuCheckboxItem>
-            </MenuPopup>
-          </Menu>
-        ) : null}
+            {hasOtherModels ? (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      variant="ghost-muted"
+                      size="icon-xs"
+                      className="-my-0.5 ms-auto"
+                      aria-label={gt`More actions for ${{ label }}`}
+                    />
+                  }
+                >
+                  <EllipsisIcon className="size-3.5" />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuCheckboxItem
+                    variant="switch"
+                    checked={showOtherModels}
+                    onCheckedChange={onShowOtherModelsChange}
+                  >
+                    {gt`Other models`}
+                  </MenuCheckboxItem>
+                </MenuPopup>
+              </Menu>
+            ) : null}
           </div>
           {sourceSummary ? (
             sourceTooltip ? (
