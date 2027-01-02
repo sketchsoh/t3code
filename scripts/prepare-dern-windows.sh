@@ -6,6 +6,10 @@ tag=v0.1.19-nightly.20270102.7157
 t3="${T3_BIN:-$HOME/.t3/bin/t3.cmd}"
 theme="${1:?Pass the dern-code themes/one-dark-glass directory}"
 head=$(git rev-parse HEAD)
+if [[ "$(git rev-parse HEAD:apps/web)" != aadf97b8c746467edff7f4a54bc4a9fb328fdfd7 ]]; then
+  echo "This web tree differs from the verified $tag fork." >&2
+  exit 1
+fi
 check_version() {
   local version
   version=$("$t3" --version | tr -d '\r')
@@ -26,8 +30,13 @@ check_version
 check_source
 (
   cd "$theme"
+  # Git for Windows may have checked the JSON out with CRLF.
+  hash=$(sed 's/\r$//' one-dark-glass.json | sha256sum)
+  if [[ "${hash%% *}" != 2be4d0aed93c68a5ca4bf91e4ecb6485620e0c9012a0464656dfe8d811644741 ]]; then
+    echo "One Dark Glass JSON differs from the verified theme." >&2
+    exit 1
+  fi
   sha256sum -c - <<'HASHES'
-2be4d0aed93c68a5ca4bf91e4ecb6485620e0c9012a0464656dfe8d811644741  one-dark-glass.json
 3133771b7cd258c630bfb6c1e39d5549361c650844f42bb6d3989bdf01f29488  one-dark-glass.webp
 HASHES
 )
