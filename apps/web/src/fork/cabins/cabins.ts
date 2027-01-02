@@ -223,6 +223,31 @@ export function filterNonGodCaptains<
   );
 }
 
+/**
+ * Normalizes threads currently under a native god captain so `captainsFor` keeps offering
+ * non-god captains (`useMoveToCaptain` detaches from the god captain before reattaching).
+ */
+export function normalizeForGodCaptainMove<Thread extends GodThreadLike>(
+  threads: readonly Thread[],
+  allThreads: readonly GodThreadLike[],
+): readonly Thread[] {
+  const godIndex = buildGodThreadIndex(allThreads);
+  return threads.map((thread) =>
+    godCaptainOfThread(thread, godIndex) !== null
+      ? {
+          ...thread,
+          delegatedFrom: null,
+          lineage: {
+            ...thread.lineage,
+            relationshipToParent: null,
+            parentThreadId: null,
+            rootThreadId: thread.id,
+          },
+        }
+      : thread,
+  );
+}
+
 /** The god whose native captain owns this thread, if any, by captain ancestry or a linked claim. */
 export function nativeCaptainGodOfThread(
   thread: GodThreadLike,

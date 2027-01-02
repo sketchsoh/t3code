@@ -26,6 +26,7 @@ import {
   godCaptainOfThread,
   godOfCaptainThread,
   isCabinTaggedGroupId,
+  normalizeForGodCaptainMove,
   type GodThreadLike,
 } from "../fork/cabins/cabins";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -56,7 +57,11 @@ export const readCaptainsFor = (threads: ReadonlyArray<EnvironmentThreadShell>) 
 /** Non-god captains these threads can move to now, the newest first. */
 export const readNonGodCaptainsFor = (threads: ReadonlyArray<EnvironmentThreadShell>) => {
   const allThreads = readThreadShells() as unknown as readonly GodThreadLike[];
-  return filterNonGodCaptains(readCaptainsFor(threads), allThreads);
+  const normalized = normalizeForGodCaptainMove(
+    threads as unknown as readonly GodThreadLike[],
+    allThreads,
+  ) as ReadonlyArray<EnvironmentThreadShell>;
+  return filterNonGodCaptains(readCaptainsFor(normalized), allThreads);
 };
 
 /**
