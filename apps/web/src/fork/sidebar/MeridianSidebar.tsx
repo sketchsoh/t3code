@@ -13,7 +13,15 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { usePanelAnimationSettings } from "../../panelAnimations";
-import { GOD_IDS, GODS, godOfThread, type GodId } from "../cabins/cabins";
+import {
+  buildGodThreadIndex,
+  GOD_IDS,
+  GODS,
+  resolveGodOfThread,
+  type GodId,
+  type GodThreadIndex,
+  type GodThreadLike,
+} from "../cabins/cabins";
 import { isCabinGroupId } from "../cabins/claim";
 import { GOD_ART, GodFace } from "../cabins/GodFace";
 import { visibleSpaceRows } from "./spaceNavigation";
@@ -78,6 +86,9 @@ export function cabinThreads(
   threads: readonly EnvironmentThreadShell[],
   children: ReadonlyMap<string, readonly ScopedThreadRef[]>,
   latest: boolean,
+  godIndex: GodThreadIndex = buildGodThreadIndex(
+    [...roots, ...threads] as unknown as readonly GodThreadLike[],
+  ),
 ): CabinsViewData {
   const byId = new Map(threads.map((t) => [threadKey(refOf(t)), t]));
   const bucketsByGod = new Map<
@@ -99,7 +110,10 @@ export function cabinThreads(
 
   for (const root of roots) {
     const ref = refOf(root);
-    const god = godOfThread(root.group?.id);
+    const god = resolveGodOfThread(
+      root as unknown as GodThreadLike,
+      godIndex,
+    );
     const godMap = bucketsByGod.get(god)!;
     // Plain cabin-<god> threads sort individually so pinned and needs-you rows rise within the cabin.
     // Race and ordinary mission groups stay together under their own group header.

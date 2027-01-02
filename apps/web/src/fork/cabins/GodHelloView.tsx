@@ -52,6 +52,9 @@ const godHelloQuietShellsAtom = Atom.make((get) =>
     projectId: thread.projectId,
     title: thread.title,
     group: thread.group,
+    captain: thread.captain,
+    lineage: thread.lineage,
+    delegatedFrom: thread.delegatedFrom,
     archivedAt: thread.archivedAt,
     settledOverride: thread.settledOverride,
     createdAt: thread.createdAt,
@@ -137,7 +140,13 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
   const existingChat = findGodChatThread(god, quietShells, connectedSet, homeTarget);
   const serverSettingsByEnvironment = new Map<
     EnvironmentId,
-    Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides" | "threadGroupsEnabled">
+    Pick<
+      ServerSettings,
+      | "providerInstances"
+      | "projectSettingsOverrides"
+      | "threadGroupsEnabled"
+      | "captainsEnabled"
+    >
   >();
   for (const [envId, config] of serverConfigs.entries()) {
     serverSettingsByEnvironment.set(envId, config.settings);
@@ -166,9 +175,12 @@ export function GodHelloView({ god }: { readonly god: GodId }) {
     if (!home.ok) return;
     openedFor.current = god;
     const model = home.model;
+    const captainsEnabled =
+      serverSettingsByEnvironment.get(home.environment.environmentId)?.captainsEnabled === true;
     void openNewThread(scopeProjectRef(home.environment.environmentId, home.project.id), {
       envMode: "local",
       group: godChatGroup(god),
+      ...(captainsEnabled ? { captain: true } : {}),
       replace: true,
     }).then((opened) => {
       if (!opened) return;

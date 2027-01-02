@@ -234,13 +234,18 @@ import {
   type MeridianView,
 } from "../fork/sidebar/MeridianSidebar";
 import {
+  buildGodThreadIndex,
+  cabinGroup,
   GOD_IDS,
   GODS,
   godOfChat,
   godOfThread,
   hiddenAsGodChat,
+  isGodCaptainThread,
   isOlympusGroup,
+  nativeCaptainGodOfThread,
   type GodId,
+  type GodThreadLike,
 } from "../fork/cabins/cabins";
 import {
   buildCabinClaimChanges,
@@ -1394,15 +1399,46 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return () => window.clearTimeout(timer);
   }, [pendingClaims]);
   // God chats never show as rows in any view, shelf, search result, or count.
+  // Threads a native god captain runs stay listed in that god's cabin, as cabins did before.
+  const godThreadIndex = buildGodThreadIndex(allThreads as unknown as readonly GodThreadLike[]);
   const threads = allThreads
     .filter(
       (thread) =>
         !excludedEnvironmentIds.has(thread.environmentId) && !hiddenAsGodChat(thread, cabinsHome),
     )
     .map((thread) => {
-      if (pendingClaims.size === 0) return thread;
       const override = pendingClaims.get(threadShellKey(thread));
-      return override === undefined ? thread : { ...thread, group: override.to };
+      const withClaim =
+        override === undefined ? thread : { ...thread, group: override.to };
+      if (isGodCaptainThread(withClaim)) return withClaim;
+      const captainGod = nativeCaptainGodOfThread(
+        withClaim as unknown as GodThreadLike,
+        godThreadIndex,
+      );
+      if (captainGod === null) return withClaim;
+      const parentIsGodCaptain =
+        withClaim.lineage.relationshipToParent === "subagent" &&
+        withClaim.lineage.parentThreadId !== null &&
+        godThreadIndex.captainGodByKey.has(
+          `${withClaim.environmentId}:${withClaim.lineage.parentThreadId}`,
+        );
+      const group =
+        withClaim.group ?? (captainGod === "hermes" ? null : cabinGroup(captainGod));
+      if (!parentIsGodCaptain && group === withClaim.group) return withClaim;
+      return {
+        ...withClaim,
+        ...(group === withClaim.group ? {} : { group }),
+        ...(parentIsGodCaptain
+          ? {
+              lineage: {
+                ...withClaim.lineage,
+                relationshipToParent: null,
+                parentThreadId: null,
+                rootThreadId: withClaim.id,
+              },
+            }
+          : {}),
+      };
     });
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
@@ -2375,6 +2411,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     async (rawTargets: readonly EnvironmentThreadShell[], god: GodId) => {
       const targets = expandRaceMembers(rawTargets, readThreadShells());
       if (targets.length === 0) return false;
+      const captainThread = readThreadShells().find(
+        (thread) => isGodCaptainThread(thread) && godOfChat(thread.group?.id) === god,
+      );
+      if (captainThread) {
+        if (!checkThreadOperations(targets, false, messages)) return false;
+        lastClaimAnnouncementRef.current = gt`Moved to ${{ name: GODS[god].name }}'s cabin.`;
+        const first = targets[0];
+        if (first) {
+          const key = threadShellKey(first);
+          requestAnimationFrame(() => {
+            const rowEl = document.querySelector<HTMLElement>(
+              `[data-thread-item="${CSS.escape(key)}"]`,
+            );
+            playClaimAnimation(god, rowEl);
+          });
+        }
+        void moveToCaptain(
+          targets.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
+          { to: captainRefOf(captainThread) },
+        );
+        return true;
+      }
       const availability = checkCabinClaimAvailability(
         targets,
         new Set(connectedEnvironmentIdsRef.current),

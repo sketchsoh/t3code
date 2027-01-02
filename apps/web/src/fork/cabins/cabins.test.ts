@@ -2,6 +2,7 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import {
   cabinBrief,
+  buildGodThreadIndex,
   cabinBriefGodOfText,
   cabinGroup,
   claimGroup,
@@ -14,6 +15,8 @@ import {
   godOfThread,
   hiddenAsGodChat,
   isGodChatThread,
+  nativeCaptainGodOfThread,
+  resolveGodOfThread,
   isOlympusGroup,
   isReservedGodChatGroup,
   modelName,
@@ -99,19 +102,22 @@ describe("cabin ownership", () => {
   it("gives each god the exact settings its new threads need", () => {
     for (const god of GOD_IDS.filter((id) => id !== "hermes")) {
       const brief = godChatBrief(god);
-      expect(brief).toContain("t3_thread_launch");
-      expect(brief).toContain("notifyOnCompletion true");
+      expect(brief).toContain("native T3 captain");
+      expect(brief).toContain("delegate_task");
+      expect(brief).not.toContain("t3_thread_launch");
+      expect(brief).not.toContain("t3_thread_group");
+      expect(brief).toContain("Start at most 4 jobs at once");
       expect(brief).toContain(`"model":"${GODS[god].work.model}"`);
-      expect(brief).toContain(JSON.stringify(cabinGroup(god)));
       expect(brief).toContain(cabinBrief(god));
       expect(brief).toContain(HERMES_FORWARD_PREFIX);
     }
     expect(godChatBrief("aphrodite")).toContain(
-      '{"instanceId":"antigravity","model":"gemini-helium","options":{"thought_level":"medium"}}',
+      '{"providerInstanceId":"antigravity","model":"gemini-helium","options":{"thought_level":"medium"}}',
     );
   });
 
   it("has Hermes forward other cabins' work to their god chat instead of launching it", () => {
+    const hermes = GODS.hermes;
     const brief = godChatBrief("hermes");
     expect(brief).toContain("t3_thread_send");
     expect(brief).toContain(HERMES_FORWARD_PREFIX);
@@ -119,14 +125,14 @@ describe("cabin ownership", () => {
     expect(brief).toContain("mcp:");
     expect(brief).toContain("t3_thread_list");
     expect(brief).toContain(`"model":"${GODS.hermes.work.model}"`);
-    expect(brief).toContain("no opening line");
-    expect(brief).toContain("t3_thread_group ungroup call");
+    expect(brief).toContain("delegate_task");
+    expect(brief).not.toContain("t3_thread_launch");
+    expect(brief).not.toContain("t3_thread_group");
     expect(brief).not.toContain(`"model":"${GODS.aphrodite.work.model}"`);
     for (const god of GOD_IDS.filter((id) => id !== "hermes")) {
       expect(brief).toContain(`"${godChatGroup(god).id}"`);
       expect(brief).not.toContain(JSON.stringify(cabinGroup(god)));
-      expect(brief).not.toContain(cabinBrief(god));
-      if (GODS[god].work.model !== GODS.hermes.work.model) {
+      if (GODS[god].work.model !== hermes.work.model) {
         expect(brief).not.toContain(`"model":"${GODS[god].work.model}"`);
       }
     }
@@ -186,6 +192,39 @@ describe("cabin ownership", () => {
     expect(modelName("custom/unknown-model")).toBe("custom/unknown-model");
     expect(providerDisplayName("opencode")).toBe("OpenCode");
     expect(providerDisplayName("claudeAgent")).toBe("Claude");
+  });
+
+  it("maps native captain threads and their assigned workers back to their god", () => {
+    const captain = {
+      environmentId: "server",
+      id: "captain-aphrodite",
+      group: { id: "god-aphrodite", name: "Aphrodite" },
+      captain: { promotedAt: "2027-01-01T00:00:00Z" },
+      lineage: { parentThreadId: null, rootThreadId: "captain-aphrodite" },
+    };
+    const child = {
+      environmentId: "server",
+      id: "child",
+      group: { id: "work", name: "Work" },
+      lineage: { parentThreadId: "captain-aphrodite", rootThreadId: "captain-aphrodite", relationshipToParent: "subagent" },
+    };
+    const claimed = {
+      environmentId: "desktop",
+      id: "claimed",
+      delegatedFrom: { environmentId: "server", threadId: "captain-aphrodite" },
+      lineage: { parentThreadId: null, rootThreadId: "claimed" },
+    };
+    const unclaimed = {
+      environmentId: "desktop",
+      id: "unclaimed",
+      lineage: { parentThreadId: null, rootThreadId: "unclaimed" },
+    };
+    const index = buildGodThreadIndex([captain, child, claimed, unclaimed]);
+    expect(nativeCaptainGodOfThread(child, index)).toBe("aphrodite");
+    expect(nativeCaptainGodOfThread(claimed, index)).toBe("aphrodite");
+    expect(resolveGodOfThread(child, index)).toBe("aphrodite");
+    expect(resolveGodOfThread(claimed, index)).toBe("aphrodite");
+    expect(resolveGodOfThread(unclaimed, index)).toBe("hermes");
   });
 
   it("keeps olympus groups across repeated cabin claims and hands back to Hermes", () => {

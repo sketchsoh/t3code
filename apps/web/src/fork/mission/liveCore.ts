@@ -41,7 +41,14 @@ import type {
 import { missionActionFailure, missionActionSuccess, missionActionUnsupported } from "./source";
 import { classifyThreadGroupKind } from "../sidebar/sidebarMissionState";
 import type { HomeTarget } from "../cabins/cabinsHome";
-import { hiddenAsGodChat, withoutBrief } from "../cabins/cabins";
+import {
+  buildGodThreadIndex,
+  GODS,
+  hiddenAsGodChat,
+  nativeCaptainGodOfThread,
+  resolveGodOfThread,
+  withoutBrief,
+} from "../cabins/cabins";
 import { canonicalRaceId, orderRaceRuns } from "./mist";
 
 export interface LivePresentationInfo {
@@ -260,6 +267,7 @@ function isShellWorking(shell: RuntimeThreadShell): boolean {
 function resolveParentKey(
   shell: RuntimeThreadShell,
   keySet: ReadonlySet<string>,
+  godIndex: ReturnType<typeof buildGodThreadIndex>,
 ): { readonly parentKey: string | null; readonly requiredParent: boolean } {
   const env = String(shell.environmentId);
   if (shell.lineage.sideChat === true) {
@@ -273,8 +281,13 @@ function resolveParentKey(
   if (shell.lineage.relationshipToParent === "subagent") {
     const parentId = shell.lineage.parentThreadId;
     if (parentId === null) return { parentKey: null, requiredParent: true };
+    const parentKey = missionThreadKey(env, String(parentId));
+    // A god captain is hidden from Mission Control, so its assigned threads are listed on their own.
+    if (godIndex.captainGodByKey.has(`${env}:${String(parentId)}`)) {
+      return { parentKey: null, requiredParent: false };
+    }
     return {
-      parentKey: missionThreadKey(env, String(parentId)),
+      parentKey,
       requiredParent: true,
     };
   }
@@ -337,6 +350,8 @@ function buildLiveThread(
     readonly state: MissionState;
     readonly won: boolean;
     readonly groupKind: MissionGroupKind | null;
+    readonly groupId?: string | null;
+    readonly groupTitle?: string | null;
     readonly raceId: string | null;
     readonly now: number;
     readonly nowIso: string;
@@ -387,9 +402,10 @@ function buildLiveThread(
     unread,
     snoozedUntil: snoozeExpired ? null : (shell.snoozedUntil ?? null),
     parentKey: input.parentKey,
-    groupId: shell.group?.id ?? null,
+    groupId: input.groupId !== undefined ? input.groupId : (shell.group?.id ?? null),
     groupKind: input.groupKind,
-    groupTitle: shell.group?.name ?? null,
+    groupTitle:
+      input.groupTitle !== undefined ? input.groupTitle : (shell.group?.name ?? null),
     changes: pickChangeCounts(primaryLink),
     pullRequest,
     lastError,
@@ -772,6 +788,7 @@ export function formatTimelinePromptTitle(detail: string): string {
 export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnapshot): LiveSnapshot {
   const now = input.now;
   const nowIso = new Date(now).toISOString();
+  const godIndex = buildGodThreadIndex(input.shells);
   const candidateShells: RuntimeThreadShell[] = [];
   const seenKeys = new Set<string>();
   for (const shell of input.shells) {
@@ -807,7 +824,7 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
   for (const shell of baseShells) {
     const key = missionThreadKey(String(shell.environmentId), String(shell.id));
     shellByKey.set(key, shell);
-    const parent = resolveParentKey(shell, baseKeys);
+    const parent = resolveParentKey(shell, baseKeys, godIndex);
     parentByKey.set(key, parent.parentKey);
     if (parent.requiredParent) requiredParentKeys.add(key);
   }
@@ -839,6 +856,10 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
   );
 
   const baseStates = new Map<string, MissionState>();
+  const shellVirtualGroup = new Map<
+    string,
+    { readonly id: string | null; readonly title: string | null }
+  >();
   const raceGroups = new Map<string, string[]>();
   const shellRace = new Map<string, string | null>();
   const shellGroupKind = new Map<string, MissionGroupKind | null>();
@@ -853,11 +874,30 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
       presentation?.connectionPhase === "unsupported";
     const state = ownState(shell, { now, environmentOffline });
     baseStates.set(key, state);
-    const groupKind: MissionGroupKind | null = shell.group
-      ? classifyThreadGroupKind(shell.group.id)
+    const captainGod = nativeCaptainGodOfThread(shell, godIndex);
+    const displayGod = resolveGodOfThread(shell, godIndex);
+    const explicitGroup =
+      shell.group &&
+      !shell.group.id.startsWith("god-") &&
+      !shell.group.id.startsWith("cabin-")
+        ? shell.group
+        : null;
+    const virtualGroupId =
+      explicitGroup?.id ??
+      (captainGod !== null
+        ? displayGod === "hermes"
+          ? null
+          : `cabin-${displayGod}`
+        : shell.group?.id ?? null);
+    const virtualGroupTitle =
+      explicitGroup?.name ??
+      (captainGod !== null ? GODS[displayGod].name : (shell.group?.name ?? null));
+    const groupKind: MissionGroupKind | null = virtualGroupId
+      ? classifyThreadGroupKind(virtualGroupId)
       : null;
     shellGroupKind.set(key, groupKind);
-    const raceId = groupKind === "race" && shell.group ? shell.group.id : null;
+    shellVirtualGroup.set(key, { id: virtualGroupId, title: virtualGroupTitle });
+    const raceId = groupKind === "race" && virtualGroupId ? virtualGroupId : null;
     shellRace.set(key, raceId);
     if (raceId !== null) {
       const group = raceGroups.get(raceId);
@@ -956,6 +996,8 @@ export function buildLiveSnapshot(input: LiveSnapshotInput, previous?: LiveSnaps
       state: finalStates.get(key) ?? "stale",
       won: wonKeys.has(key),
       groupKind: shellGroupKind.get(key) ?? null,
+      groupId: shellVirtualGroup.get(key)?.id ?? null,
+      groupTitle: shellVirtualGroup.get(key)?.title ?? null,
       raceId: shellRace.get(key) ?? null,
       now,
       nowIso,
