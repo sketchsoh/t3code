@@ -77,7 +77,7 @@ import {
   captainOfMenu,
   linkedCaptainOf,
 } from "@t3tools/client-runtime/state/captain";
-import { captainRefOf, readCaptainsFor, useMoveToCaptain } from "./useMoveToCaptain";
+import { captainRefOf, readNonGodCaptainsFor, useMoveToCaptain } from "./useMoveToCaptain";
 import { useSetThreadCaptain } from "./useSetThreadCaptain";
 import { useClientSettings } from "./useSettings";
 import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
@@ -223,7 +223,7 @@ export function useThreadActionMenu(input: {
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
         captain: captainMenuState(thread, readEnvironmentCaptainsEnabled(thread.environmentId)),
-        captains: readCaptainsFor([thread]),
+        captains: readNonGodCaptainsFor([thread]),
         canLeaveCaptain: runBy !== null,
         branch: thread.branch ?? null,
         isPinned: thread.pinnedAt != null,
@@ -289,7 +289,7 @@ export function useThreadActionMenu(input: {
         return;
       }
       if (action.startsWith("captain:")) {
-        const captain = captainOfMenu(action, readCaptainsFor([thread]));
+        const captain = captainOfMenu(action, readNonGodCaptainsFor([thread]));
         if (captain) void moveToCaptain([threadRef], { to: captainRefOf(captain) });
         return;
       }

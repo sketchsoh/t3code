@@ -6,14 +6,18 @@ import {
   cabinBriefGodOfText,
   cabinGroup,
   claimGroup,
+  filterNonGodCaptains,
   GOD_IDS,
   GODS,
+  godCaptainOfThread,
   godChatBrief,
   godChatGroup,
   HERMES_FORWARD_PREFIX,
+  godOfCaptainThread,
   godOfChat,
   godOfThread,
   hiddenAsGodChat,
+  isCabinTaggedGroupId,
   isGodChatThread,
   nativeCaptainGodOfThread,
   resolveGodOfThread,
@@ -25,6 +29,7 @@ import {
   withBrief,
   withoutBrief,
 } from "./cabins";
+import { buildCabinAndCaptainMenuItem } from "./claim";
 
 describe("cabin ownership", () => {
   it("falls back to Hermes for anything unclaimed", () => {
@@ -206,7 +211,11 @@ describe("cabin ownership", () => {
       environmentId: "server",
       id: "child",
       group: { id: "work", name: "Work" },
-      lineage: { parentThreadId: "captain-aphrodite", rootThreadId: "captain-aphrodite", relationshipToParent: "subagent" },
+      lineage: {
+        parentThreadId: "captain-aphrodite",
+        rootThreadId: "captain-aphrodite",
+        relationshipToParent: "subagent",
+      },
     };
     const claimed = {
       environmentId: "desktop",
@@ -252,5 +261,82 @@ describe("cabin ownership", () => {
     const backToHermes = claimGroup(claimed2, "hermes");
     expect(backToHermes).toEqual(start);
     expect(godOfThread(backToHermes?.id)).toBe("hermes");
+  });
+
+  it("identifies cabin-tagged groups, native god captains, and non-god captains", () => {
+    expect(isCabinTaggedGroupId("cabin-aphrodite")).toBe(true);
+    expect(isCabinTaggedGroupId("race-cabin_anubis-123")).toBe(true);
+    expect(isCabinTaggedGroupId("olympus-cabin_pluto-123")).toBe(true);
+    expect(isCabinTaggedGroupId("race-123")).toBe(false);
+    expect(isCabinTaggedGroupId("custom-group")).toBe(false);
+    expect(isCabinTaggedGroupId(null)).toBe(false);
+
+    const godCaptain = {
+      environmentId: "server",
+      id: "captain-aphrodite",
+      group: { id: "god-aphrodite", name: "Aphrodite" },
+      captain: { promotedAt: "2027-01-01T00:00:00Z" },
+      lineage: { parentThreadId: null, rootThreadId: "captain-aphrodite" },
+    };
+    const otherCaptain = {
+      environmentId: "server",
+      id: "captain-custom",
+      group: null,
+      captain: { promotedAt: "2027-01-01T00:00:00Z" },
+      lineage: { parentThreadId: null, rootThreadId: "captain-custom" },
+    };
+    const worker = {
+      environmentId: "server",
+      id: "worker-1",
+      group: { id: "cabin-aphrodite", name: "Aphrodite" },
+      lineage: {
+        parentThreadId: "captain-aphrodite",
+        rootThreadId: "captain-aphrodite",
+        relationshipToParent: "subagent",
+      },
+    };
+    const threads = [godCaptain, otherCaptain, worker];
+    const index = buildGodThreadIndex(threads);
+    expect(
+      godOfCaptainThread({ environmentId: "server", threadId: "captain-aphrodite" }, threads),
+    ).toBe("aphrodite");
+    expect(
+      godOfCaptainThread({ environmentId: "server", threadId: "captain-custom" }, threads),
+    ).toBeNull();
+    expect(godCaptainOfThread(worker, index)).toEqual({
+      environmentId: "server",
+      threadId: "captain-aphrodite",
+      god: "aphrodite",
+    });
+    expect(
+      filterNonGodCaptains(
+        [
+          { environmentId: "server", id: "captain-aphrodite", title: "Aphrodite" },
+          { environmentId: "server", id: "captain-custom", title: "Release Captain" },
+        ],
+        threads,
+      ),
+    ).toEqual([{ environmentId: "server", id: "captain-custom", title: "Release Captain" }]);
+  });
+
+  it("builds one menu with gods and non-god captains separated by a divider", () => {
+    const item = buildCabinAndCaptainMenuItem({
+      label: "Move to cabin",
+      availability: { ok: true },
+      disabled: false,
+      checkedGod: (god) => god === "aphrodite",
+      nonGodCaptains: [{ id: "captain-custom", title: "Release Captain" }],
+    });
+    expect(item.disabled).toBe(false);
+    expect(item.children?.map((child) => child.id)).toEqual([
+      "cabin:aphrodite",
+      "cabin:anubis",
+      "cabin:hephaestus",
+      "cabin:pluto",
+      "cabin:hermes",
+      "captain:captain-custom",
+    ]);
+    expect(item.children?.[0]?.checked).toBe(true);
+    expect(item.children?.[5]?.separatorBefore).toBe(true);
   });
 });
