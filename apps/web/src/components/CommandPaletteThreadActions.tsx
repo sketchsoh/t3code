@@ -27,6 +27,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
+import type { GodId } from "../fork/cabins/cabins";
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { closeMobileSidebar } from "../mobileSidebar";
 import {
@@ -73,6 +74,8 @@ const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> =
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
 };
 
+type PaletteThreadActionId = ThreadActionMenuId | "cabins" | `cabin:${GodId}`;
+
 /** The open thread's menu actions (settle, pin, snooze, archive...) as palette rows. */
 export function useCommandPaletteThreadActions(input: {
   readonly threadRef: ScopedThreadRef | null;
@@ -87,13 +90,13 @@ export function useCommandPaletteThreadActions(input: {
   if (!menu) return [];
 
   const toPaletteItem = (
-    item: ContextMenuItem<ThreadActionMenuId>,
+    item: ContextMenuItem<PaletteThreadActionId>,
   ): CommandPaletteActionItem | CommandPaletteSubmenuItem | null => {
-    if (SKIPPED.has(item.id)) return null;
+    if (SKIPPED.has(item.id as ThreadActionMenuId)) return null;
     const Icon = item.icon ? ICONS[item.icon] : undefined;
     const shared = {
       value: `thread-action:${item.id}`,
-      searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
+      searchTerms: [...(SEARCH_TERMS[item.id as ThreadActionMenuId] ?? [])],
       title: item.label,
       icon: Icon ? <Icon className={ITEM_ICON_CLASS} /> : null,
       ...(item.detail ? { description: item.detail } : {}),
@@ -115,7 +118,7 @@ export function useCommandPaletteThreadActions(input: {
     const shortcutCommand =
       item.id === "mark-unread" && !menu.canToggleUnread
         ? undefined
-        : THREAD_ACTION_SHORTCUTS[item.id];
+        : THREAD_ACTION_SHORTCUTS[item.id as ThreadActionMenuId];
     return {
       ...shared,
       kind: "action",
@@ -128,9 +131,11 @@ export function useCommandPaletteThreadActions(input: {
             ),
           }
         : {}),
-      run: () => menu.run(item.id),
+      run: () => menu.run(item.id as ThreadActionMenuId | `cabin:${GodId}`),
     };
   };
 
-  return menu.items.flatMap((item) => toPaletteItem(item) ?? []);
+  return menu.items.flatMap(
+    (item) => toPaletteItem(item as ContextMenuItem<PaletteThreadActionId>) ?? [],
+  );
 }
