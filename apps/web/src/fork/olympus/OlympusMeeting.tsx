@@ -32,6 +32,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { toastManager } from "../../components/ui/toast";
 import { cabinGroup, GOD_IDS, GODS, withoutBrief, type GodId, modelName } from "../cabins/cabins";
+import { resolveCabinJobModel } from "../cabins/cabinAgents";
 import { GodFace } from "../cabins/GodFace";
 import {
   GhostButton,
@@ -447,10 +448,12 @@ export function OlympusMeeting({
       ...(group ? { group } : {}),
     });
     if (opened && god !== null) {
-      useComposerDraftStore.getState().setModelSelection(opened.draftId, GODS[god].work, {
-        explicit: true,
-        replaceOptions: true,
-      });
+      useComposerDraftStore
+        .getState()
+        .setModelSelection(opened.draftId, resolveCabinJobModel(god), {
+          explicit: true,
+          replaceOptions: true,
+        });
     }
   };
 

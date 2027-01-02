@@ -17,7 +17,11 @@ import { isThreadWorking, resolveThreadAttention } from "../sidebar/sidebarFork"
 import {
   cabinBrief,
   cabinBriefGodOfText,
+  cabinBriefLineOfText,
   godChatBrief,
+  isGodChatBriefText,
+  isPreferredHomeServerLabel,
+  normalizeMachineLabel,
   DERN_CODE_REPO_KEY,
   GODS,
   buildGodThreadIndex,
@@ -28,26 +32,16 @@ import {
   resolveGodOfThread,
   withBrief,
   withoutBrief,
+  type CabinAgentChoice,
   type GodId,
 } from "./cabins";
+import { readCabinAgentsConfig } from "./cabinAgents";
 
-const PREFERRED_SERVER_LABEL = "dern's server";
+export { isPreferredHomeServerLabel, normalizeMachineLabel };
 
 export interface HomeTarget {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
-}
-
-export function normalizeMachineLabel(label: string): string {
-  return label
-    .replace(/[\u2018\u2019]/g, "'")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-}
-
-export function isPreferredHomeServerLabel(label: string): boolean {
-  return normalizeMachineLabel(label) === PREFERRED_SERVER_LABEL;
 }
 
 export function resolveHomeTarget(input: {
@@ -295,10 +289,7 @@ export function resolveHomeMachine(input: {
     EnvironmentId,
     Pick<
       ServerSettings,
-      | "providerInstances"
-      | "projectSettingsOverrides"
-      | "threadGroupsEnabled"
-      | "captainsEnabled"
+      "providerInstances" | "projectSettingsOverrides" | "threadGroupsEnabled" | "captainsEnabled"
     >
   >;
 }): HomeMachineResolution {
@@ -507,6 +498,7 @@ export function needsCabinBrief(
   userMessageTexts: readonly string[] | null,
   outgoingText: string,
   hasAttachments = false,
+  cabinAgents?: Partial<Record<GodId, CabinAgentChoice>>,
 ): string | null {
   const groupId = thread.group?.id;
   if (!groupId) return null;
@@ -520,32 +512,44 @@ export function needsCabinBrief(
     return null;
   }
 
+  const choice = (cabinAgents ?? readCabinAgentsConfig())[god];
   const sent = userMessageTexts ?? [];
   if (chatGod !== null) {
     // A thread the god launched keeps this group until it is moved, but already has its cabin brief.
     if (sent.some((text) => cabinBriefGodOfText(text) !== null)) return null;
-    // Matching the exact wording updates chats that began under older instructions.
-    const brief = godChatBrief(god);
-    return sent.some((text) => text.startsWith(withBrief(brief, ""))) ? null : brief;
+    // Compare against the most recent god chat brief so A -> B -> A updates existing chats too.
+    const brief = godChatBrief(god, choice);
+    const prefix = withBrief(brief, "");
+    for (const text of sent.toReversed()) {
+      if (isGodChatBriefText(text)) {
+        return text.startsWith(prefix) ? null : brief;
+      }
+    }
+    return brief;
   }
+  const desired = cabinBrief(god, choice?.subagent);
   for (const text of sent.toReversed()) {
     const briefGod = cabinBriefGodOfText(text);
-    if (briefGod !== null) return briefGod === god ? null : cabinBrief(god);
+    if (briefGod !== null) {
+      if (briefGod !== god) return desired;
+      return cabinBriefLineOfText(text) === desired ? null : desired;
+    }
   }
-  return cabinBrief(god);
+  return desired;
 }
 
 /**
  * Prefixes `outgoingText` with the current cabin's brief when the most recent brief in
- * `userMessageTexts` is missing or belongs to a different cabin. Pass `null` when history is not
- * loaded yet so the brief is still sent.
+ * `userMessageTexts` is missing, belongs to a different cabin, or reflects older agent settings.
+ * Pass `null` when history is not loaded yet so the brief is still sent.
  */
 export function briefForCabinMessage(
   thread: { readonly group?: { readonly id: string } | null | undefined },
   userMessageTexts: readonly string[] | null,
   outgoingText: string,
+  cabinAgents?: Partial<Record<GodId, CabinAgentChoice>>,
 ): string {
-  const brief = needsCabinBrief(thread, userMessageTexts, outgoingText, false);
+  const brief = needsCabinBrief(thread, userMessageTexts, outgoingText, false, cabinAgents);
   return brief === null ? outgoingText : withBrief(brief, outgoingText);
 }
 
@@ -554,12 +558,14 @@ export function resolveCabinBriefForSend(input: {
   readonly messageText: string;
   readonly hasAttachments: boolean;
   readonly existingUserMessageTexts: readonly string[] | null;
+  readonly cabinAgents?: Partial<Record<GodId, CabinAgentChoice>>;
 }): string | null {
   return needsCabinBrief(
     { group: input.threadGroupId ? { id: input.threadGroupId } : null },
     input.existingUserMessageTexts,
     input.messageText,
     input.hasAttachments,
+    input.cabinAgents,
   );
 }
 
@@ -568,6 +574,7 @@ export function applyCabinBriefForSend(input: {
   readonly messageText: string;
   readonly hasAttachments: boolean;
   readonly existingUserMessageTexts: readonly string[] | null;
+  readonly cabinAgents?: Partial<Record<GodId, CabinAgentChoice>>;
 }): string {
   const brief = resolveCabinBriefForSend(input);
   return brief === null ? input.messageText : withBrief(brief, input.messageText);

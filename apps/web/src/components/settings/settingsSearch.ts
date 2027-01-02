@@ -1223,6 +1223,17 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
   },
   {
+    id: "cabin-agents",
+    title: msg("Cabin agents"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg(
+        "cabin god aphrodite anubis hephaestus pluto hermes job thread subagent model provider effort routing",
+      ),
+    ],
+  },
+  {
     id: "app-version",
     title: msg("Version"),
     to: "/settings/about",

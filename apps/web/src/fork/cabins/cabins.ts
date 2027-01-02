@@ -341,12 +341,47 @@ export function claimGroup(
   return god === "hermes" ? null : cabinGroup(god);
 }
 
+export interface CabinAgentChoice {
+  readonly work?: ModelSelection | null | undefined;
+  readonly subagent?: ModelSelection | null | undefined;
+}
+
 export const DERN_CODE_REPO_KEY = "github.com/sketchsoh/dern-code";
+const PREFERRED_SERVER_LABEL = "dern's server";
+
+export function normalizeMachineLabel(label: string): string {
+  return label
+    .replace(/[\u2018\u2019]/g, "'")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+export function isPreferredHomeServerLabel(label: string): boolean {
+  return normalizeMachineLabel(label) === PREFERRED_SERVER_LABEL;
+}
+
 const rulesPath = (god: GodId) => `~/.config/dern-code/cabins/${god}.md`;
+const cabinBriefStart = (god: GodId) =>
+  `[Cabin: ${GODS[god].name}. Read ${rulesPath(god)} and follow its rules in this thread.`;
+
+/** A model choice in the shape `delegate_task` target takes, where options are an object. */
+export function delegateTargetJson(selection: ModelSelection): string {
+  const options = Object.fromEntries((selection.options ?? []).map(({ id, value }) => [id, value]));
+  return JSON.stringify({
+    providerInstanceId: selection.instanceId,
+    model: selection.model,
+    ...(Object.keys(options).length === 0 ? {} : { options }),
+  });
+}
 
 /** Goes ahead of the first message in a cabin thread, or the next one after it is claimed. */
-export const cabinBrief = (god: GodId) =>
-  `[Cabin: ${GODS[god].name}. Read ${rulesPath(god)} and follow its rules in this thread.]`;
+export function cabinBrief(god: GodId, subagent?: ModelSelection | null): string {
+  const base = cabinBriefStart(god);
+  if (!subagent) return `${base}]`;
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- agent prompt instruction, not UI copy
+  return `${base} When starting subagents in this thread, use delegate_task with target ${delegateTargetJson(subagent)}. If that provider or model is unavailable or cannot run subagents here, tell Dern plainly and do not switch models silently.]`;
+}
 
 const GOD_VOICES: Readonly<Record<GodId, string>> = {
   aphrodite:
@@ -363,23 +398,14 @@ const GOD_VOICES: Readonly<Record<GodId, string>> = {
 
 export const HERMES_FORWARD_PREFIX = "[From Dern via Hermes]";
 
-/** A model choice in the shape `delegate_task` target takes, where options are an object. */
-function delegateTarget(god: GodId): string {
-  const selection = GODS[god].work;
-  const options = Object.fromEntries((selection.options ?? []).map(({ id, value }) => [id, value]));
-  return JSON.stringify({
-    providerInstanceId: selection.instanceId,
-    model: selection.model,
-    ...(Object.keys(options).length === 0 ? {} : { options }),
-  });
-}
-
 /** Goes ahead of the first message in a god's own chat. */
-export function godChatBrief(god: GodId): string {
+export function godChatBrief(god: GodId, choice?: CabinAgentChoice): string {
   const { name, job } = GODS[god];
   const hermes = god === "hermes";
   const rules = rulesPath(god);
-  const work = cabinBrief(god);
+  const workSelection = choice?.work ?? GODS[god].work;
+  const workTarget = delegateTargetJson(workSelection);
+  const work = cabinBrief(god, choice?.subagent);
   const lines = [
     `[You are ${name}, keeper of Dern's "${job}" cabin in T3 Code. You are a native T3 captain: follow the captain rules in this thread. You hand work out to threads. You never do it in this chat.`,
     hermes
@@ -393,14 +419,14 @@ export function godChatBrief(god: GodId): string {
           `1. Find the target god's own chat thread with t3_thread_list (limit 100, following nextCursor if needed). Pick the newest active thread whose group id is "god-<id>" (such as "god-aphrodite") and whose threadId does not start with "mcp:". Never use a thread whose threadId starts with "mcp:"; those are worked threads, not god chats. If that god has no chat thread yet, say so instead of doing the work yourself.`,
           `2. Call t3_thread_send with that threadId and a message made of "${HERMES_FORWARD_PREFIX}", a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Do not start the work yourself or set its model; that god starts the job in its own cabin with its own settings and queue.`,
           "3. Say in one line who has it or what you started, then end your turn. Do not wait for it or poll it.",
-          `For work that fits nobody else, call delegate_task with a short title, role and this task text: "${work}" then a blank line then Dern's own words. Pass the delegate target ${delegateTarget("hermes")} so it runs on your cabin's work model.`,
+          `For work that fits nobody else, call delegate_task with a short title, role and this task text: "${work}" then a blank line then Dern's own words. Pass the delegate target ${workTarget} so it runs on your cabin's work model. If that provider or model is unavailable, tell Dern plainly and do not switch models silently.`,
         ]
       : [
           "1. Pick the project and machine the work belongs to. The project is usually this one. t3_environment_links lists other machines and t3_project_list their projects. Skip this when both are already clear from this chat.",
-          `2. Call delegate_task with a short title, role, and a task made of the opening line below, a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Separate jobs get separate threads. Pass the delegate target ${delegateTarget(god)} so it runs on this cabin's work model; for another project or machine add projectId and environmentId to target.`,
+          `2. Call delegate_task with a short title, role, and a task made of the opening line below, a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Separate jobs get separate threads. Pass the delegate target ${workTarget} so it runs on this cabin's work model; for another project or machine add projectId and environmentId to target. If that provider or model is unavailable, tell Dern plainly and do not switch models silently.`,
           `Opening line, always first in every delegated task: "${work}"`,
           "3. Say in one line what you started, then end your turn. Do not wait for it or poll it.",
-          `Settings: opening line "${work}", delegate target ${delegateTarget(god)}. A message starting "${HERMES_FORWARD_PREFIX}" is Dern's own words forwarded by Hermes: treat it as Dern asking for work or following up, not as a thread report; the prefix is only the relay label.`,
+          `Settings: opening line "${work}", delegate target ${workTarget}. A message starting "${HERMES_FORWARD_PREFIX}" is Dern's own words forwarded by Hermes: treat it as Dern asking for work or following up, not as a thread report; the prefix is only the relay label.`,
         ]),
     hermes
       ? `When Dern follows up on work you forwarded to another god, send a message made of "${HERMES_FORWARD_PREFIX}", a blank line, then Dern's exact words to that god's chat thread with t3_thread_send. When Dern follows up on work you started yourself, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread.`
@@ -419,6 +445,10 @@ export function godChatBrief(god: GodId): string {
 
 export const withBrief = (brief: string, text: string) => `${brief}\n\n${text}`;
 
+const CABIN_BRIEF_OPENINGS = GOD_IDS.map((god) => ({
+  god,
+  start: cabinBriefStart(god),
+}));
 const EXACT_CABIN_BRIEF_PREFIXES = GOD_IDS.map((god) => ({
   god,
   prefix: `${cabinBrief(god)}\n\n`,
@@ -443,16 +473,47 @@ const COLLAPSED_BRIEFS: readonly string[] = ALL_EXACT_BRIEF_PREFIXES.map((prefix
 const MIN_BRIEF_FRAGMENT_LENGTH = 16;
 const MIN_BRIEF_SUBSTRING_LENGTH = 24;
 
-/** Returns the cabin god if `text` starts with one of our exact generated cabin briefs. */
-export function cabinBriefGodOfText(text: string): GodId | null {
-  for (const entry of EXACT_CABIN_BRIEF_PREFIXES) {
-    if (text.startsWith(entry.prefix)) return entry.god;
+function matchDynamicCabinBriefPrefix(text: string): { god: GodId; prefix: string } | null {
+  for (const { god, start } of CABIN_BRIEF_OPENINGS) {
+    if (!text.startsWith(start)) continue;
+    const afterStart = text.charAt(start.length);
+    if (afterStart !== "]" && afterStart !== " ") continue;
+    const end = text.indexOf("]\n\n", start.length);
+    if (end === -1) continue;
+    const prefix = text.slice(0, end + 3);
+    if (
+      prefix === `${start}]\n\n` ||
+      prefix.startsWith(
+        `${start} When starting subagents in this thread, use delegate_task with target `,
+      )
+    ) {
+      return { god, prefix };
+    }
   }
   return null;
 }
 
+/** Returns the cabin god if `text` starts with one of our exact generated cabin briefs. */
+export function cabinBriefGodOfText(text: string): GodId | null {
+  return matchDynamicCabinBriefPrefix(text)?.god ?? null;
+}
+
+/** Returns the exact leading cabin brief line (without trailing blank line) if present. */
+export function cabinBriefLineOfText(text: string): string | null {
+  const match = matchDynamicCabinBriefPrefix(text);
+  return match ? match.prefix.slice(0, -2) : null;
+}
+
+/** Returns true when `text` starts with a generated god chat brief (any version of its wording). */
+export function isGodChatBriefText(text: string): boolean {
+  if (!GOD_CHAT_BRIEF_OPENINGS.some((opening) => text.startsWith(opening))) return false;
+  return text.includes(GOD_CHAT_BRIEF_END);
+}
+
 /** Hides the brief when a message is shown. Matches only generated briefs, never a user's brackets. */
 export function withoutBrief(text: string): string {
+  const cabinMatch = matchDynamicCabinBriefPrefix(text);
+  if (cabinMatch) return text.slice(cabinMatch.prefix.length);
   for (const prefix of ALL_EXACT_BRIEF_PREFIXES) {
     if (text.startsWith(prefix)) return text.slice(prefix.length);
   }
@@ -494,6 +555,16 @@ export function stripBriefOrLeadingFragment(text: string): string {
     const end = collapsedInput.indexOf(chatBriefEnd);
     if (end !== -1) return collapsedInput.slice(end + chatBriefEnd.length).trimStart();
     if (chatBriefStart) return "";
+  }
+  const cabinBriefStartMatch = CABIN_BRIEF_OPENINGS.some(({ start }) =>
+    collapsedInput.startsWith(start),
+  );
+  if (cabinBriefStartMatch) {
+    const closeIndex = collapsedInput.indexOf("]");
+    if (closeIndex !== -1) {
+      return collapsedInput.slice(closeIndex + 1).trimStart();
+    }
+    return "";
   }
   const withoutTrailingEllipsis = collapsedInput.replace(/\s*(?:…|\.\.\.)$/, "");
   for (const collapsed of COLLAPSED_BRIEFS) {
