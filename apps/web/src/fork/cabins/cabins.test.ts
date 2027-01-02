@@ -20,6 +20,7 @@ import {
   isCabinTaggedGroupId,
   isGodChatThread,
   nativeCaptainGodOfThread,
+  normalizeForGodCaptainMove,
   resolveGodOfThread,
   isOlympusGroup,
   isReservedGodChatGroup,
@@ -338,5 +339,50 @@ describe("cabin ownership", () => {
     ]);
     expect(item.children?.[0]?.checked).toBe(true);
     expect(item.children?.[5]?.separatorBefore).toBe(true);
+  });
+
+  it("normalizes threads under a native god captain so non-god captains remain listed", () => {
+    const godCaptain = {
+      environmentId: "server",
+      id: "captain-anubis",
+      group: { id: "god-anubis", name: "Anubis" },
+      captain: { promotedAt: "2027-01-01T00:00:00Z" },
+      lineage: { parentThreadId: null, rootThreadId: "captain-anubis" },
+    };
+    const underGod = {
+      environmentId: "server",
+      id: "worker-1",
+      group: null,
+      lineage: {
+        parentThreadId: "captain-anubis",
+        rootThreadId: "captain-anubis",
+        relationshipToParent: "subagent",
+      },
+    };
+    const underRegular = {
+      environmentId: "server",
+      id: "worker-2",
+      group: null,
+      lineage: {
+        parentThreadId: "captain-custom",
+        rootThreadId: "captain-custom",
+        relationshipToParent: "subagent",
+      },
+    };
+    const otherCaptain = {
+      environmentId: "server",
+      id: "captain-custom",
+      group: null,
+      captain: { promotedAt: "2027-01-01T00:00:00Z" },
+      lineage: { parentThreadId: null, rootThreadId: "captain-custom" },
+    };
+    const normalized = normalizeForGodCaptainMove(
+      [underGod, underRegular],
+      [godCaptain, otherCaptain, underGod, underRegular],
+    );
+    expect(normalized[0]?.lineage?.relationshipToParent).toBeNull();
+    expect(normalized[0]?.lineage?.parentThreadId).toBeNull();
+    expect(normalized[1]?.lineage?.relationshipToParent).toBe("subagent");
+    expect(normalized[1]?.lineage?.parentThreadId).toBe("captain-custom");
   });
 });
