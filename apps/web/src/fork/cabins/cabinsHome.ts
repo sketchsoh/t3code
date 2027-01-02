@@ -20,10 +20,12 @@ import {
   godChatBrief,
   DERN_CODE_REPO_KEY,
   GODS,
+  buildGodThreadIndex,
   godOfChat,
   godOfThread,
   hiddenAsGodChat,
   isGodChatThread,
+  resolveGodOfThread,
   withBrief,
   withoutBrief,
   type GodId,
@@ -170,6 +172,9 @@ export function getCabinThreads(
     | "projectId"
     | "title"
     | "group"
+    | "captain"
+    | "lineage"
+    | "delegatedFrom"
     | "archivedAt"
     | "settledOverride"
     | "createdAt"
@@ -184,13 +189,14 @@ export function getCabinThreads(
   >[],
   home: HomeTarget | null = null,
 ): CabinThreadSummary {
+  const godIndex = buildGodThreadIndex(threads);
   const own: CabinThreadItem[] = threads
     .filter(
       (thread) =>
         thread.archivedAt === null &&
         thread.settledOverride !== "settled" &&
         !hiddenAsGodChat(thread, home) &&
-        godOfThread(thread.group?.id) === god,
+        resolveGodOfThread(thread, godIndex) === god,
     )
     .toSorted(compareNewestFirst)
     .map((thread) => {
@@ -287,7 +293,13 @@ export function resolveHomeMachine(input: {
   readonly providersByEnvironment: ReadonlyMap<EnvironmentId, readonly ServerProvider[]>;
   readonly serverSettingsByEnvironment: ReadonlyMap<
     EnvironmentId,
-    Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides" | "threadGroupsEnabled">
+    Pick<
+      ServerSettings,
+      | "providerInstances"
+      | "projectSettingsOverrides"
+      | "threadGroupsEnabled"
+      | "captainsEnabled"
+    >
   >;
 }): HomeMachineResolution {
   const model = GODS[input.god].chat;

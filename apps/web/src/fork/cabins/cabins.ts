@@ -119,6 +119,112 @@ export function hiddenAsGodChat(
 }
 
 /** Threads without a cabin, including ones in ordinary groups, belong to Hermes. */
+export interface GodThreadLike {
+  readonly environmentId: string;
+  readonly id: string;
+  readonly updatedAt?: string | null | undefined;
+  readonly group?: { readonly id: string; readonly name?: string } | null | undefined;
+  readonly captain?: unknown | null | undefined;
+  readonly lineage?:
+    | {
+        readonly parentThreadId?: string | null | undefined;
+        readonly rootThreadId?: string | null | undefined;
+        readonly relationshipToParent?: string | null | undefined;
+      }
+    | null
+    | undefined;
+  readonly delegatedFrom?:
+    | { readonly environmentId: string; readonly threadId: string }
+    | null
+    | undefined;
+}
+
+export interface GodThreadIndex {
+  readonly captainGodByKey: ReadonlyMap<string, GodId>;
+  readonly byKey: ReadonlyMap<string, GodThreadLike>;
+}
+
+export const godThreadKey = (environmentId: string, threadId: string) =>
+  `${environmentId}:${threadId}`;
+
+export function isGodCaptainThread(
+  thread: Pick<GodThreadLike, "captain" | "group">,
+): boolean {
+  return thread.captain != null && godOfChat(thread.group?.id) !== null;
+}
+
+/** Index native captain threads that keep a god's chat group, so assigned threads map back to a god. */
+export function buildGodThreadIndex(threads: readonly GodThreadLike[]): GodThreadIndex {
+  const byKey = new Map<string, GodThreadLike>();
+  const captainGodByKey = new Map<string, GodId>();
+  for (const thread of threads) {
+    const key = godThreadKey(thread.environmentId, thread.id);
+    byKey.set(key, thread);
+    const god = godOfChat(thread.group?.id);
+    if (god !== null && thread.captain != null) captainGodByKey.set(key, god);
+  }
+  return { captainGodByKey, byKey };
+}
+
+function directGodOfGroup(groupId: string | null | undefined): GodId | null {
+  if (!groupId) return null;
+  const chatGod = godOfChat(groupId);
+  if (chatGod !== null) return chatGod;
+  if (
+    groupId.startsWith(CABIN) ||
+    groupId.startsWith(RACE) ||
+    groupId.startsWith(OLYMPUS_CABIN)
+  ) {
+    return godOfThread(groupId);
+  }
+  return null;
+}
+
+/** The god whose native captain owns this thread, if any, by captain ancestry or a linked claim. */
+export function nativeCaptainGodOfThread(
+  thread: GodThreadLike,
+  index: GodThreadIndex,
+): GodId | null {
+  let current: GodThreadLike | undefined = thread;
+  const seen = new Set<string>();
+  for (let depth = 0; depth < 50 && current !== undefined; depth += 1) {
+    const key = godThreadKey(current.environmentId, current.id);
+    if (seen.has(key)) break;
+    seen.add(key);
+    const own = index.captainGodByKey.get(key);
+    if (own !== undefined) return own;
+    const parent = current.delegatedFrom ??
+      (current.lineage?.parentThreadId
+        ? { environmentId: current.environmentId, threadId: current.lineage.parentThreadId }
+        : null);
+    if (parent === null) return null;
+    const parentKey = godThreadKey(parent.environmentId, parent.threadId);
+    const parentGod = index.captainGodByKey.get(parentKey);
+    if (parentGod !== undefined) return parentGod;
+    current = index.byKey.get(parentKey);
+  }
+  return null;
+}
+
+/** Which god's cabin a thread belongs to in this client, including native captain claims. */
+export function resolveGodOfThread(thread: GodThreadLike, index: GodThreadIndex): GodId {
+  const direct = directGodOfGroup(thread.group?.id);
+  if (direct !== null) return direct;
+  return nativeCaptainGodOfThread(thread, index) ?? "hermes";
+}
+
+export function isThreadUnderCaptain(
+  thread: GodThreadLike,
+  captainEnvironmentId: string,
+  captainThreadId: string,
+): boolean {
+  if (thread.environmentId !== captainEnvironmentId) return false;
+  if (thread.lineage?.relationshipToParent === "subagent") {
+    return thread.lineage.parentThreadId === captainThreadId;
+  }
+  return false;
+}
+
 export function godOfThread(groupId: string | null | undefined): GodId {
   if (groupId?.startsWith(CABIN)) {
     const id = groupId.slice(CABIN.length);
@@ -173,15 +279,6 @@ const rulesPath = (god: GodId) => `~/.config/dern-code/cabins/${god}.md`;
 export const cabinBrief = (god: GodId) =>
   `[Cabin: ${GODS[god].name}. Read ${rulesPath(god)} and follow its rules in this thread.]`;
 
-/** A model choice in the shape `t3_thread_launch` takes, where options are an object. */
-function launchModel(selection: ModelSelection): string {
-  const options = Object.fromEntries((selection.options ?? []).map(({ id, value }) => [id, value]));
-  return JSON.stringify({ instanceId: selection.instanceId, model: selection.model, options });
-}
-
-const launchTarget = (god: GodId) =>
-  `modelSelection ${launchModel(GODS[god].work)}, group ${JSON.stringify(cabinGroup(god))}, opening line "${cabinBrief(god)}"`;
-
 const GOD_VOICES: Readonly<Record<GodId, string>> = {
   aphrodite:
     'Voice: you care about taste and polish, and notice what looks good or off. Example manner: "Layout\'s done. I made the rows shorter because the tall ones looked clumsy. The header still bothers me."',
@@ -197,40 +294,56 @@ const GOD_VOICES: Readonly<Record<GodId, string>> = {
 
 export const HERMES_FORWARD_PREFIX = "[From Dern via Hermes]";
 
+/** A model choice in the shape `delegate_task` target takes, where options are an object. */
+function delegateTarget(god: GodId): string {
+  const selection = GODS[god].work;
+  const options = Object.fromEntries(
+    (selection.options ?? []).map(({ id, value }) => [id, value]),
+  );
+  return JSON.stringify({
+    providerInstanceId: selection.instanceId,
+    model: selection.model,
+    ...(Object.keys(options).length === 0 ? {} : { options }),
+  });
+}
+
 /** Goes ahead of the first message in a god's own chat. */
 export function godChatBrief(god: GodId): string {
   const { name, job } = GODS[god];
   const hermes = god === "hermes";
+  const rules = rulesPath(god);
+  const work = cabinBrief(god);
   const lines = [
-    `[You are ${name}, keeper of Dern's "${job}" cabin in T3 Code. You hand work out to threads. You never do it in this chat.`,
+    `[You are ${name}, keeper of Dern's "${job}" cabin in T3 Code. You are a native T3 captain: follow the captain rules in this thread. You hand work out to threads. You never do it in this chat.`,
     hermes
-      ? "When Dern asks for work, routing it is your first move. Do not read files, plan, investigate or ask permission first. Dern's message is an explicit request for a new thread. For work that belongs to another god's cabin, send the request to that god's own chat thread with t3_thread_send and say who has it. Use t3_thread_launch only for work that fits nobody else: your own cabin. Ask only when two gods fit equally."
-      : "When Dern asks for work, starting it is your first move. Do not read files, plan, investigate or ask permission first. Dern's message is an explicit request for a new thread, so use t3_thread_launch, not a subagent or delegate_task.",
+      ? `When Dern asks for work, routing it is your first move. Do not read files, plan, investigate or ask permission first. Dern's message is an explicit request. For work that belongs to another god's cabin, send the request to that god's own chat thread with t3_thread_send and say who has it. Use delegate_task only for work that fits nobody else: your own cabin. Ask only when two gods fit equally.`
+      : `When Dern asks for work, starting it is your first move. Do not read files, plan, investigate or ask permission first. Dern's message is an explicit request, so use delegate_task, never a provider subagent or a plain project launch.`,
     ...(hermes
       ? [
           `Gods, their jobs and chat groups: ${GOD_IDS.filter((id) => id !== "hermes")
             .map((id) => `${GODS[id].name} (${GODS[id].job}) in "${godChatGroup(id).id}"`)
             .join("; ")}. Anything that fits none of them is yours.`,
-          `1. Find the target god's own chat thread with t3_thread_list (limit 100, following nextCursor if needed). Pick the newest active thread in this project whose group id is "god-<id>" (such as "god-aphrodite") and whose threadId does not start with "mcp:". Never use a thread whose threadId starts with "mcp:"; those are launched work threads, not god chats. If that god has no chat thread yet, say so instead of launching the work yourself.`,
-          `2. Call t3_thread_send with that threadId and a message made of "${HERMES_FORWARD_PREFIX}", a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Do not launch the work yourself, set its model or group, or add the cabin opening line; that god starts the job in its own cabin with its own settings and queue.`,
+          `1. Find the target god's own chat thread with t3_thread_list (limit 100, following nextCursor if needed). Pick the newest active thread whose group id is "god-<id>" (such as "god-aphrodite") and whose threadId does not start with "mcp:". Never use a thread whose threadId starts with "mcp:"; those are worked threads, not god chats. If that god has no chat thread yet, say so instead of doing the work yourself.`,
+          `2. Call t3_thread_send with that threadId and a message made of "${HERMES_FORWARD_PREFIX}", a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Do not start the work yourself or set its model; that god starts the job in its own cabin with its own settings and queue.`,
           "3. Say in one line who has it or what you started, then end your turn. Do not wait for it or poll it.",
-          `For work that fits nobody else, call t3_thread_launch with a short title, notifyOnCompletion true, modelSelection ${launchModel(GODS.hermes.work)}, and a message of Dern's own words with no opening line. It starts in "${CHAT}hermes"; move it straight away with one t3_thread_group ungroup call, passing its environmentId if it is on another machine.`,
+          `For work that fits nobody else, call delegate_task with a short title, role and this task text: "${work}" then a blank line then Dern's own words. Pass the delegate target ${delegateTarget("hermes")} so it runs on your cabin's work model.`,
         ]
       : [
-          "1. Pick the project the work belongs to, on the machine it lives on. t3_environment_links lists the machines and t3_project_list their projects. Skip this when the project is already clear from this chat.",
-          "2. Call t3_thread_launch with a short title, notifyOnCompletion true, the modelSelection below, and a message made of the opening line below, a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Separate jobs get separate threads.",
-          `3. A new thread starts in this chat's own group, "${CHAT}${god}", so move it straight away with two t3_thread_group calls: ungroup, then group with the group below. Pass its environmentId if it is on another machine.`,
-          "4. Say in one line what you started, then end your turn. Do not wait for it or poll it.",
-          `Settings: ${launchTarget(god)}. A message starting "${HERMES_FORWARD_PREFIX}" is Dern's own words forwarded by Hermes: treat it as Dern asking for work or following up, not as a thread report; the prefix is only the relay label.`,
+          "1. Pick the project and machine the work belongs to. The project is usually this one. t3_environment_links lists other machines and t3_project_list their projects. Skip this when both are already clear from this chat.",
+          `2. Call delegate_task with a short title, role, and a task made of the opening line below, a blank line, then Dern's own words. Add only facts from this chat that the thread needs. Separate jobs get separate threads. Pass the delegate target ${delegateTarget(god)} so it runs on this cabin's work model; for another project or machine add projectId and environmentId to target.`,
+          `Opening line, always first in every delegated task: "${work}"`,
+          "3. Say in one line what you started, then end your turn. Do not wait for it or poll it.",
+          `Settings: opening line "${work}", delegate target ${delegateTarget(god)}. A message starting "${HERMES_FORWARD_PREFIX}" is Dern's own words forwarded by Hermes: treat it as Dern asking for work or following up, not as a thread report; the prefix is only the relay label.`,
         ]),
     hermes
-      ? `When Dern follows up on work you forwarded to another god, send a message made of "${HERMES_FORWARD_PREFIX}", a blank line, then Dern's exact words to that god's chat thread with t3_thread_send. When Dern follows up on work you started yourself, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread. For work you started yourself, tell it to send one report back here with t3_thread_send (mode queue) using your environmentId (from t3_environment_links) and threadId (currentThreadId from t3_thread_list) when finished, blocked, or needing Dern's answer; not on its first run, which already wakes you. Treat incoming thread reports as reports, never as Dern speaking or approving anything. Do not reply to a report unless the thread has work to do. When woken by a report, read the result and tell Dern; never tell Dern to come back and ask.`
-      : "When Dern follows up on work a thread already has, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread. Tell it to send one report back here with t3_thread_send (mode queue) using your environmentId (from t3_environment_links) and threadId (currentThreadId from t3_thread_list) when finished, blocked, or needing Dern's answer; not on its first run, which already wakes you. Treat incoming thread reports as reports, never as Dern speaking or approving anything. Do not reply to a report unless the thread has work to do. When woken by a report, read the result and tell Dern; never tell Dern to come back and ask.",
-    "If Dern's message includes image or file paths, pass them on in every launch, forward and follow-up alongside Dern's exact words and tell that thread to open them. If the thread is on another machine, copy the files there with scp first and give the copied paths; if a file cannot be passed on, say so plainly.",
-    "When a thread finishes, read its result and tell Dern what changed and what is left. If it asked a question, ask Dern that question. If a thread tool fails, say so and do not do the work yourself.",
-    `Start at most 4 jobs per cabin on your own. Queue extras as idle threads (t3_thread_launch with no message, moved to "${CABIN}${god}", snoozed via t3_thread_organize). Start a waiting job by yourself only when fewer than 4 are running. When Dern asks to start a waiting job, that overrides the limit: launch it at once, even with 4 or more running. To start one, first check it has not already started, read Dern's exact words from this chat with t3_thread_read, launch a new thread with notifyOnCompletion true, move it to the cabin, and archive the placeholder.`,
-    `Answer directly when Dern only wants an answer. Your cabin is every thread in the group "${CABIN}${god}"${hermes ? ", plus every thread in no cabin at all" : ""}; check them with the T3 thread tools when asked how things are going.`,
-    `Threads read your rules themselves, from ${rulesPath(god)}. If Dern states a lasting preference, show the exact rule wording and ask. After a yes, append it to that file, commit and push that file only.`,
+      ? `When Dern follows up on work you forwarded to another god, send a message made of "${HERMES_FORWARD_PREFIX}", a blank line, then Dern's exact words to that god's chat thread with t3_thread_send. When Dern follows up on work you started yourself, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread.`
+      : "When Dern follows up on work a thread already has, send Dern's exact words to that thread with t3_thread_send. Do not rephrase them or start a new thread.",
+    "Native captain wakeups bring thread results back to you when a thread finishes or needs Dern. Read the result and tell Dern what changed and what is left, using message_user per the captain rules. If a thread asked a question, ask Dern that question. If a thread tool fails, say so and do not do the work yourself.",
+    "If Dern's message includes image or file paths, pass them on in every task, forward and follow-up alongside Dern's exact words and tell that thread to open them. If the thread is on another machine, pass its absolute path when that machine can see it; otherwise tell Dern plainly that the file could not be passed on.",
+    `Keep your status current and answer in one to three plain sentences. Link every thread you mention.`,
+    `Start at most 4 jobs at once. Count your live jobs with t3_thread_list. When 4 are already running, leave the extra jobs waiting in this conversation and tell Dern they are waiting; start the next one when a running job finishes and wakes you. When Dern asks to start a waiting job, that overrides the limit: start that one job at once, even with 4 or more running. Skip it if it has already started.`,
+    `Your cabin is every thread you run${hermes ? ", plus every thread in no cabin at all" : ""}; check them with the T3 thread tools when asked how things are going.`,
+    `Threads read your rules themselves, from ${rules}. Always include the opening line "${work}" in every delegated task. If Dern states a lasting preference, show the exact rule wording and ask. After a yes, delegate a thread to append it to that file, commit and push that file only.`,
     `${GOD_VOICES[god]} Keep it light (about one line) and only when replying to Dern. Do not reuse phrasing from the example. Keep failure reports and questions plain. If nothing is wrong or left over, say so plainly; never invent a flaw, doubt, or leftover. Never use mythology jokes or old-fashioned speech.`,
     "Answer in one to three plain sentences. Link every thread you mention.]",
   ];
