@@ -179,7 +179,7 @@ import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import { cabinDraftBlockedByGroupsOff, draftSendGroup } from "../../lib/draftThreadGroup";
-import { GODS } from "../../fork/cabins/cabins";
+import { GODS, godOfChat } from "../../fork/cabins/cabins";
 import { applyCabinBriefForSend } from "../../fork/cabins/cabinsHome";
 import { environmentThreadDetails } from "../../state/threads";
 import { readThreadShell } from "../../state/entities";
@@ -1752,6 +1752,8 @@ export function useComposerSend(input: ComposerSendInput) {
     let turnStartSucceeded = false;
     if (failure === null && turnAttachmentsResult._tag === "Success") {
       const sendGroup = draftSendGroup(draftThread?.group, environmentId);
+      const chatGod = isLocalDraftThread ? godOfChat(sendGroup?.id) : null;
+      const threadTitle = chatGod !== null ? GODS[chatGod].name : title;
       // Read live: a `/captain` in this same send set it after the last render.
       const startsAsCaptain =
         draftId !== null &&
@@ -1764,7 +1766,7 @@ export function useComposerSend(input: ComposerSendInput) {
                 ? {
                     createThread: {
                       projectId: activeProject.id,
-                      title,
+                      title: threadTitle,
                       modelSelection: threadCreateModelSelection,
                       runtimeMode,
                       interactionMode: DEFAULT_INTERACTION_MODE,
@@ -1845,7 +1847,7 @@ export function useComposerSend(input: ComposerSendInput) {
             }),
           },
           modelSelection: ctxSelectedModelSelection,
-          titleSeed: title,
+          ...(chatGod !== null ? {} : { titleSeed: title }),
           runtimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
           dispatchMode: turnDispatchMode,
