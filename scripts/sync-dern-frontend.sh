@@ -156,9 +156,14 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
-git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || echo "warning: could not fetch origin/$BRANCH" >&2
-REMOTE_SHA="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
+# A lease protects changes after fetch only. Never replace history already missing locally.
+git fetch -q --no-tags origin "refs/heads/$BRANCH"
+REMOTE_SHA="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
 git checkout -q "$BRANCH"
+if ! git merge-base --is-ancestor "$REMOTE_SHA" HEAD; then
+  echo "origin/$BRANCH has commits missing locally. Reconcile them before syncing." >&2
+  exit 1
+fi
 
 lock_hash() {
   sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}' || true
