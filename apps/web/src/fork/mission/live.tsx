@@ -120,6 +120,7 @@ import {
 import { missionHarnessKey, type MissionFamily, type MissionThread } from "./model";
 import { canonicalRaceId } from "./mist";
 import { cabinBrief, cabinGroup, godOfThread, withBrief } from "../cabins/cabins";
+import { resolveCabinSubagentModel } from "../cabins/cabinAgents";
 import {
   missionActionFailure,
   missionActionSuccess,
@@ -2376,7 +2377,10 @@ function useLiveMissionActions(): MissionActions {
       const threadId = newThreadId();
       const createdAt = new Date().toISOString();
       const group = owner === "hermes" ? undefined : cabinGroup(owner);
-      const text = owner === "hermes" ? input.prompt : withBrief(cabinBrief(owner), input.prompt);
+      const text =
+        owner === "hermes"
+          ? input.prompt
+          : withBrief(cabinBrief(owner, resolveCabinSubagentModel(owner)), input.prompt);
       const result = await startTurn({
         environmentId: projectRef.environmentId,
         input: {

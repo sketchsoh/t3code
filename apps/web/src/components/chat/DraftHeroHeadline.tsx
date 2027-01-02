@@ -73,6 +73,7 @@ import {
   modelName,
   providerDisplayName,
 } from "../../fork/cabins/cabins";
+import { resolveCabinJobModel } from "../../fork/cabins/cabinAgents";
 import { GodFace } from "../../fork/cabins/GodFace";
 import { GodGreeting } from "../../fork/cabins/GodHelloView";
 import "../../fork/cabins/cabins.css";
@@ -121,7 +122,7 @@ export function DraftHeroHeadline({
     groupId !== null && godOfChat(groupId) === null && godOfThread(groupId) !== "hermes"
       ? godOfThread(groupId)
       : null;
-  const cabinWorkModel = cabinGod !== null ? GODS[cabinGod].work : null;
+  const cabinWorkModel = cabinGod !== null ? resolveCabinJobModel(cabinGod) : null;
   const draftCabinModelSelection = useComposerDraftStore((store) =>
     draftId && cabinWorkModel
       ? (store.getComposerDraft(draftId)?.modelSelectionByProvider?.[cabinWorkModel.instanceId] ??

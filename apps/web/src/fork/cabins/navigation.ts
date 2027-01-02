@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type AnyRouter, useNavigate, useRouter } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { toastManager } from "../../components/ui/toast";
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -27,6 +27,7 @@ import { environmentProjects } from "../../state/projects";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { cabinGroup, godChatGroup, GODS, type GodId } from "./cabins";
+import { resolveCabinJobModel } from "./cabinAgents";
 import {
   findGodChatDraft,
   findGodChatThread,
@@ -153,10 +154,12 @@ export function useNewCabinThread(): (god: GodId) => void {
       ...(group ? { group } : {}),
     }).then((opened) => {
       if (!opened) return;
-      useComposerDraftStore.getState().setModelSelection(opened.draftId, GODS[god].work, {
-        explicit: true,
-        replaceOptions: true,
-      });
+      useComposerDraftStore
+        .getState()
+        .setModelSelection(opened.draftId, resolveCabinJobModel(god), {
+          explicit: true,
+          replaceOptions: true,
+        });
     });
   };
 }
